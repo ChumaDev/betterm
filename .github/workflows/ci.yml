@@ -1,0 +1,150 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# Action references use major tags. SHA pinning is Planned: the commit SHAs could not be resolved in
+# the M0 pass. dtolnay/rust-toolchain publishes toolchain branches, not version tags.
+jobs:
+  fmt:
+    name: fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      # Every cargo command that accepts --locked passes it. cargo fmt does not accept it,
+      # because it does not resolve dependencies, so this step runs without it.
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+  clippy:
+    name: clippy (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+  dependency-rules:
+    name: dependency rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check crate dependency rules (ADR 0001) and licenses (ADR 0004)
+        run: node scripts/check-dependency-rules.mjs
+
+  cargo-deny:
+    name: cargo-deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+
+  msrv:
+    name: MSRV 1.85
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.85
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check on the minimum supported Rust version
+        run: cargo check --workspace --all-targets --locked
+
+  # apps/ui is Planned (M1) and is not in the repository yet. Until it is, the install step fails,
+  # because there is no package.json or pnpm-lock.yaml to install from (docs/i18n/README.md).
+  ui:
+    name: ui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install UI dependencies
+        run: pnpm --dir apps/ui install --frozen-lockfile
+
+      # Fails when the committed generated message module differs from en-US (ADR 0010).
+      - name: Check generated message module
+        run: pnpm --dir apps/ui gen:messages --check
+
+      - name: Check locale parity
+        run: pnpm --dir apps/ui check:locales
+
+      - name: Test
+        run: pnpm --dir apps/ui test
+
+      - name: Build
+        run: pnpm --dir apps/ui build
+
+  # Runs the betterm-core message tests (ADR 0010): ru against en-US, variables, and plural forms.
+  i18n-rust:
+    name: i18n-rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test betterm-core messages
+        run: cargo test -p betterm-core --locked

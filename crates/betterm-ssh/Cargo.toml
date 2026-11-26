@@ -1,0 +1,17 @@
+[package]
+name = "betterm-ssh"
+description = "SSH connections for Betterm, built on russh, with mandatory host key verification."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+# Depends on betterm-secret only (ADR 0001, section Dependency rules).
+[dependencies]
+betterm-secret.workspace = true
+russh.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,24 @@
+[package]
+name = "betterm-server"
+description = "Sync server for Betterm. Stores only encrypted item records."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "AGPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+# Depends on betterm-sync, betterm-crypto and betterm-secret only. It must never depend on
+# betterm-vault (ADR 0001, section Dependency rules).
+[dependencies]
+axum.workspace = true
+betterm-crypto.workspace = true
+betterm-secret.workspace = true
+betterm-sync.workspace = true
+serde = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }

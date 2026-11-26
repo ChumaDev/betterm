@@ -1,0 +1,89 @@
+use std::path::{Path, PathBuf};
+
+use crate::{
+    Capabilities, Cursor, Manifest, PutOutcome, RecordEnvelope, RecordId, RecordPage, SyncBackend,
+    SyncError, VaultHeader,
+};
+
+/// Syncs through a local or shared folder. Works with Syncthing, iCloud Drive, Dropbox, and git.
+///
+/// Placeholder. M1 defines the on-disk layout: one file per record, written atomically. Every operation
+/// returns `SyncError::Unavailable` until then.
+#[derive(Debug, Clone)]
+pub struct FileBackend {
+    root: PathBuf,
+}
+
+impl FileBackend {
+    /// Creates a backend that stores records under `root`.
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// The folder that holds the records.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+}
+
+impl SyncBackend for FileBackend {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            conditional_writes: false,
+        }
+    }
+
+    async fn list_records(&self, cursor: Option<Cursor>) -> Result<RecordPage, SyncError> {
+        // M1: not implemented.
+        let _ = cursor;
+        Err(SyncError::Unavailable)
+    }
+
+    async fn get_record(&self, record_id: RecordId) -> Result<Option<RecordEnvelope>, SyncError> {
+        // M1: not implemented.
+        let _ = record_id;
+        Err(SyncError::Unavailable)
+    }
+
+    async fn put_record(&self, record: &RecordEnvelope) -> Result<PutOutcome, SyncError> {
+        // M1: not implemented.
+        let _ = record;
+        Err(SyncError::Unavailable)
+    }
+
+    async fn get_header(
+        &self,
+        header_revision: Option<u64>,
+    ) -> Result<Option<VaultHeader>, SyncError> {
+        // M1: not implemented.
+        let _ = header_revision;
+        Err(SyncError::Unavailable)
+    }
+
+    async fn put_header(
+        &self,
+        header: &VaultHeader,
+        expected_header_revision: u64,
+    ) -> Result<(), SyncError> {
+        // M1: not implemented.
+        let _ = (header, expected_header_revision);
+        Err(SyncError::Unavailable)
+    }
+
+    async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError> {
+        // M1: not implemented.
+        Err(SyncError::Unavailable)
+    }
+
+    async fn put_manifest(
+        &self,
+        manifest: &Manifest,
+        expected_sequence: u64,
+    ) -> Result<(), SyncError> {
+        // M1: not implemented.
+        let _ = (manifest, expected_sequence);
+        Err(SyncError::Unavailable)
+    }
+}

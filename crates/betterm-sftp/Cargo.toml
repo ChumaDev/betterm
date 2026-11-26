@@ -1,0 +1,18 @@
+[package]
+name = "betterm-sftp"
+description = "SFTP client for Betterm, built on betterm-ssh and russh-sftp."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+# Depends on betterm-ssh and betterm-secret only (ADR 0001, section Dependency rules).
+[dependencies]
+betterm-secret.workspace = true
+betterm-ssh.workspace = true
+russh-sftp.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,9 @@
+# Localization configuration for fl!() and fluent_language_loader!() (ADR 0010).
+# en-US is the source of truth and the fallback for every message.
+fallback_language = "en-US"
+
+[fluent]
+# Message files are read from i18n/{language}/{domain}.ftl.
+assets_dir = "i18n"
+# Cargo's package name has a hyphen, but the file name uses an underscore.
+domain = "betterm_core"

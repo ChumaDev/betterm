@@ -1,0 +1,33 @@
+[package]
+name = "betterm-core"
+description = "Session manager and the single API surface that the Betterm UI calls."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+# Allowed internal dependencies are the row for betterm-core in ADR 0001 and in
+# scripts/check-dependency-rules.mjs. The server crate is not among them.
+[dependencies]
+betterm-crypto.workspace = true
+betterm-secret.workspace = true
+betterm-sftp.workspace = true
+betterm-ssh.workspace = true
+betterm-sync.workspace = true
+betterm-vault.workspace = true
+# Localization (ADR 0010). i18n-embed must stay a direct dependency: fluent_language_loader!() looks it up by name.
+i18n-embed.workspace = true
+i18n-embed-fl.workspace = true
+rust-embed.workspace = true
+unic-langid.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["sync"] }
+uuid.workspace = true
+
+[dev-dependencies]
+# Walks the message ASTs in the tests that compare variables between locales (ADR 0010, Rust).
+fluent-syntax.workspace = true

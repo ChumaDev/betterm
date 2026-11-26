@@ -1,0 +1,16 @@
+[package]
+name = "betterm-sync"
+description = "Sync wire types, the SyncBackend trait, and sync backends for Betterm."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+# No internal dependencies (ADR 0001, section Dependency rules).
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+thiserror.workspace = true

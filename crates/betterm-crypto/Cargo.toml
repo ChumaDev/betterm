@@ -1,0 +1,23 @@
+[package]
+name = "betterm-crypto"
+description = "Key derivation, AEAD and the key hierarchy for Betterm. Pure, no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+
+[lints]
+workspace = true
+
+# Depends on betterm-secret only (ADR 0001, section Dependency rules).
+[dependencies]
+argon2.workspace = true
+chacha20poly1305.workspace = true
+getrandom.workspace = true
+hkdf.workspace = true
+betterm-secret.workspace = true
+serde = { workspace = true, features = ["derive"] }
+sha2.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true

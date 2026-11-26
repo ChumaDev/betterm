@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+# Crates are not published before the first release. Each crate sets its own license (ADR 0004).
+publish = false
+
+# Versions were checked against the crates.io index with `cargo info`.
+# Where the newest release needs a Rust toolchain newer than 1.85, the line
+# below is capped at a release that builds on 1.85 (russh, sha2, uuid, sqlx).
+[workspace.dependencies]
+# Must equal the argon2 version that opaque-ke 4.0.1 uses. opaque-ke 4.0.1 requires argon2 "0.5"
+# through its "argon2" feature, and `cargo tree` with that feature resolves 0.5.3 (ADR 0009).
+argon2 = "0.5.3"
+axum = "0.8.9"
+chacha20poly1305 = "0.11.0"
+getrandom = "0.4.3"
+hkdf = "0.13.0"
+# Localization (ADR 0010). i18n-embed 0.16.0 depends on fluent 0.17.0 and unic-langid 0.9, and i18n-embed-fl 0.10.1
+# depends on i18n-embed 0.16.0, so all four share one version line. The "fluent-system" feature is what the fluent
+# module needs (it enables arc-swap and parking_lot). "desktop-requester" reads the system locale through sys-locale.
+# fluent-syntax 0.12.0 is the parser version fluent-bundle 0.16 uses, so tests can walk message ASTs without a second version.
+fluent = "0.17.0"
+fluent-syntax = "0.12.0"
+i18n-embed = { version = "0.16.0", features = ["desktop-requester", "fluent-system"] }
+i18n-embed-fl = "0.10.1"
+# OPAQUE for account login (ADR 0005). 4.0.1 is the newest 4.x release; 5.0.0-pre.0 is a pre-release and is not used.
+opaque-ke = "4"
+# 0.55 is the newest russh whose dependency graph has no pre-release crypto crates and that builds on 1.85.
+# 0.57 and later, and 0.60, pull rc versions of rsa, ecdsa, elliptic-curve, and related crates.
+# Default backend (aws-lc-rs) needs cmake and NASM on some platforms. ring builds on all CI runners.
+# The "rsa" feature is off until a stable rsa release that works with the russh graph is available.
+# The "flate2" feature is off: it pulls zlib-rs, whose Zlib license is not on the license allow list
+# in deny.toml (ADR 0004).
+# SSH compression is not used in v0.1. Enabling it needs a license decision first.
+russh = { version = "0.55.0", default-features = false, features = ["ring"] }
+russh-sftp = "4.0.0"
+# Embeds the .ftl message files in the binary (ADR 0010). The default features stay on.
+rust-embed = "8.14.0"
+serde = "1.0.229"
+serde_json = "1.0.154"
+# sha2 0.11.1 and later need Rust 1.88, so the requirement resolves to 0.11.0.
+sha2 = "0.11.0"
+# No member uses sqlx yet, so it is not in Cargo.lock. 0.9 needs Rust 1.94, so the 0.8 line is pinned.
+sqlx = "0.8.6"
+thiserror = "2.0.21"
+tokio = "1.54.1"
+tower = "0.5.3"
+# Parses BCP 47 language tags for the locale override (ADR 0010). Same major line as i18n-embed.
+unic-langid = "0.9.6"
+# Resolves to 1.26.1, the newest 1.x release the resolver accepts for rust-version 1.85 (1.29.3 needs 1.89).
+uuid = { version = "1", features = ["v7", "serde"] }
+zeroize = "1.9.2"
+
+# Workspace crates that other members depend on. Members refer to them with `.workspace = true`.
+betterm-crypto = { path = "crates/betterm-crypto" }
+betterm-secret = { path = "crates/betterm-secret" }
+betterm-sftp = { path = "crates/betterm-sftp" }
+betterm-ssh = { path = "crates/betterm-ssh" }
+betterm-sync = { path = "crates/betterm-sync" }
+betterm-vault = { path = "crates/betterm-vault" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Tests may allow these with cfg_attr(test, allow(...)).
+unwrap_used = "deny"
+expect_used = "deny"

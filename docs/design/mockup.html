@@ -1,0 +1,795 @@
+<!doctype html>
+<!--
+  Betterm UI mockup. Static design reference, not the app.
+  Desktop layout: 1440 x 900. Phone layout: 390 px wide (below 600 px the single-column screen applies).
+  No external requests, no framework. Vanilla script toggles the SFTP panel and the palette, and sets the accessory-row edge fades.
+  Items marked "v0.2" are outside the v0.1 build and appear here because the mockup shows the target state.
+  Draws the desktop main screen (command palette open) and the phone main screen only. The "Mockup coverage" table in docs/DESIGN.md lists every other screen as not drawn.
+  CSS custom properties mirror docs/design/tokens.json. Keep the two in sync when a token changes.
+  Dark is the default. Add data-theme="light" to <html> to preview the light theme.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Betterm mockup</title>
+<style>
+  /* ---------- Tokens (dark, default) ---------- */
+  :root {
+    color-scheme: dark;
+    --bg-0: #0A0C0F; --bg-1: #0F1217; --bg-2: #13171D; --bg-3: #1A1F27;
+    --surface: #1C222B; --surface-raised: #232A34; --scrim: rgba(5, 7, 10, 0.75);
+    --border-subtle: #1E242D; --border: #2A313C; --border-strong: #737E94;
+    --text: #E9EDF2; --text-2: #AEB7C4; --text-3: #8C97A6;
+    --accent: #EA8A4E; --accent-hover: #F29B63; --accent-subtle: #2E1F17; --on-accent: #1B0D05;
+    --focus: #F2A06A;
+    --success: #5CCB8A; --success-subtle: #13261C;
+    --warning: #E8C15A; --warning-subtle: #2B2412;
+    --danger: #F47171; --danger-subtle: #2F1719;
+    --info: #6CB4F5; --info-subtle: #13243A;
+    --term-bg: #0C0F13; --term-fg: #D6DCE4; --term-cursor: #EA8A4E; --term-selection: #2C3A52;
+    --ansi-black: #7D8696; --ansi-red: #F07A7A; --ansi-green: #7FD891; --ansi-yellow: #E6C46A;
+    --ansi-blue: #6FB5FF; --ansi-magenta: #C995EC; --ansi-cyan: #5ED6D2; --ansi-white: #C9D1DB;
+    --ansi-bright-black: #949EAE; --ansi-bright-red: #FF9292; --ansi-bright-green: #9CEBA9;
+    --ansi-bright-yellow: #F5D98A; --ansi-bright-blue: #8DC8FF; --ansi-bright-magenta: #DDB1FF;
+    --ansi-bright-cyan: #86E8E4; --ansi-bright-white: #EEF2F7;
+    --shadow-1: 0 4px 12px rgba(0, 0, 0, 0.35);
+    --shadow-2: 0 16px 48px rgba(0, 0, 0, 0.55);
+    --font-ui: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+    --dur-fast: 120ms;
+  }
+  /* ---------- Tokens (light) ---------- */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg-0: #E6E9EE; --bg-1: #EEF1F5; --bg-2: #FFFFFF; --bg-3: #F4F6F9;
+    --surface: #FFFFFF; --surface-raised: #FFFFFF; --scrim: rgba(17, 24, 39, 0.4);
+    --border-subtle: #E7EAF0; --border: #D5DAE2; --border-strong: #6B7589;
+    --text: #111418; --text-2: #3F4A5A; --text-3: #5B6676;
+    --accent: #A94A17; --accent-hover: #8F3D12; --accent-subtle: #FBEDE4; --on-accent: #FFFFFF;
+    --focus: #A94A17;
+    --success: #14693C; --success-subtle: #E5F5EC;
+    --warning: #8A5B00; --warning-subtle: #FBF1D6;
+    --danger: #B42318; --danger-subtle: #FDE8E7;
+    --info: #1D5FAD; --info-subtle: #E6F0FB;
+    --term-bg: #FAFBFC; --term-fg: #1E232B; --term-cursor: #A94A17; --term-selection: #CFE1F7;
+    --ansi-black: #3B4450; --ansi-red: #B42318; --ansi-green: #17703F; --ansi-yellow: #8A5B00;
+    --ansi-blue: #1D5FAD; --ansi-magenta: #8E3FA8; --ansi-cyan: #0E7490; --ansi-white: #4B5565;
+    --ansi-bright-black: #5B6676; --ansi-bright-red: #A3291F; --ansi-bright-green: #1E7F48;
+    --ansi-bright-yellow: #7A5000; --ansi-bright-blue: #2563B0; --ansi-bright-magenta: #7E3497;
+    --ansi-bright-cyan: #0B6F88; --ansi-bright-white: #2A313D;
+    --shadow-1: 0 4px 12px rgba(16, 24, 40, 0.10);
+    --shadow-2: 0 16px 40px rgba(16, 24, 40, 0.18);
+  }
+
+  /* ---------- Base ---------- */
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg-0); color: var(--text);
+    font: 400 14px/20px var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  h1, h2, p { margin: 0; }
+  h2 { font: 600 13px/18px var(--font-ui); color: var(--text); }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  kbd {
+    font: 500 11px/14px var(--font-mono); color: var(--text-2);
+    background: var(--surface); border: 1px solid var(--border); border-bottom-width: 2px;
+    border-radius: 4px; padding: 0 5px; min-width: 18px; text-align: center; white-space: nowrap;
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  .spacer { flex: 1; min-width: 0; }
+  .muted { color: var(--text-3); }
+  .mono { font-family: var(--font-mono); }
+  /* Scope marker for items that ship in a later release (v0.2 = M2). */
+  .tag-v02 {
+    display: inline-flex; align-items: center; height: 16px; padding: 0 5px; flex: none;
+    border: 1px solid var(--border); border-radius: 4px; color: var(--text-3);
+    font: 500 11px/14px var(--font-ui); letter-spacing: 0; text-transform: none; white-space: nowrap;
+  }
+
+  /* Icons: authored on a 24 grid, 1.5 stroke, round caps and joins. Shown at 20 px (dense) or 24 px (touch). */
+  .i {
+    width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor;
+    stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .i-lg { width: 24px; height: 24px; }
+
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .dot-ok { background: var(--success); }
+  .dot-off { border: 1.5px solid var(--text-3); }
+  .dot-info { background: var(--info); }
+  .dot-warn { background: var(--warning); }
+  .dot-danger { background: var(--danger); }
+
+  .icon-btn {
+    width: 28px; height: 28px; display: inline-grid; place-items: center; flex: none;
+    border: 0; border-radius: 6px; background: transparent; color: var(--text-2);
+    transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+  }
+  .icon-btn:hover { background: var(--bg-3); color: var(--text); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+    border-radius: 6px; border: 1px solid transparent; font: 500 13px/18px var(--font-ui);
+  }
+  .btn-sm { height: 28px; padding: 0 10px; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-ghost { background: transparent; color: var(--text-2); border-color: var(--border); }
+  .btn-ghost:hover { background: var(--bg-3); color: var(--text); }
+
+  /* ---------- Desktop shell ---------- */
+  .app { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100vh; }
+
+  .sidebar {
+    background: var(--bg-1); border-right: 1px solid var(--border-subtle);
+    display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px 0 16px; }
+  .mark-svg { width: 24px; height: 24px; flex: none; }
+  .wordmark { font: 600 15px/20px var(--font-ui); letter-spacing: -0.01em; }
+  .search {
+    display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 12px 12px;
+    padding: 0 8px 0 10px; background: var(--surface); border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text-3);
+  }
+  .search:focus-within { border-color: var(--focus); }
+  .search input {
+    flex: 1; min-width: 0; background: none; border: 0; outline: none;
+    color: var(--text); font: 400 13px/18px var(--font-ui);
+  }
+  .search input::placeholder { color: var(--text-3); }
+  .side-scroll { flex: 1; min-height: 0; overflow: auto; padding-bottom: 8px; }
+  .section-head {
+    display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 16px;
+    color: var(--text-3); font: 500 12px/16px var(--font-ui);
+  }
+  .section-head h2 { color: var(--text-2); }
+  .count { margin-left: auto; font: 500 12px/16px var(--font-mono); color: var(--text-3); }
+  .group-row {
+    display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; padding: 0 12px 0 8px;
+    margin: 0; border: 0; background: transparent; color: var(--text-2); text-align: left;
+    font: 500 13px/18px var(--font-ui);
+  }
+  .group-row:hover { color: var(--text); }
+  .group-row .count { margin-left: auto; }
+  .host {
+    display: flex; align-items: center; gap: 10px; height: 40px; margin: 0 8px;
+    padding: 0 10px 0 30px; border-radius: 6px; color: var(--text); text-decoration: none;
+    transition: background-color var(--dur-fast) var(--ease-standard);
+  }
+  .host:hover { background: var(--bg-3); }
+  .host.is-active { background: var(--accent-subtle); box-shadow: inset 2px 0 0 var(--accent); }
+  .host-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .host-name { font: 500 13px/16px var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .host-addr {
+    font: 400 12px/16px var(--font-mono); color: var(--text-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .host-flag { font: 500 12px/16px var(--font-ui); color: var(--danger); }
+  .nav-list { list-style: none; margin: 0; padding: 0; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; height: 36px; margin: 0 8px; padding: 0 12px;
+    border-radius: 6px; color: var(--text-2); text-decoration: none;
+    transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard);
+  }
+  .nav-item:hover { background: var(--bg-3); color: var(--text); }
+  .nav-item .count { font-size: 12px; }
+  .side-foot { border-top: 1px solid var(--border-subtle); padding: 8px 0 8px; }
+  .vault-state {
+    display: flex; align-items: center; gap: 8px; padding: 4px 16px 8px;
+    color: var(--text-2); font: 500 12px/16px var(--font-ui);
+  }
+  .vault-state .i { color: var(--success); width: 16px; height: 16px; }
+  .vault-state .muted { font-weight: 400; }
+
+  .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg-2); }
+  .tabbar {
+    display: flex; align-items: stretch; gap: 2px; height: 40px; padding: 0 8px 0 4px;
+    background: var(--bg-1); border-bottom: 1px solid var(--border-subtle); flex: none;
+  }
+  .tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; overflow: hidden; }
+  .tab { display: flex; align-items: center; gap: 2px; position: relative; color: var(--text-2); }
+  .tab-main {
+    display: flex; align-items: center; gap: 8px; height: 40px; min-width: 0; max-width: 200px;
+    padding: 0 4px 0 12px; border: 0; background: transparent; color: inherit;
+    font: 500 13px/18px var(--font-ui);
+  }
+  .tab-main span.name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab:hover { background: var(--bg-3); }
+  .tab.is-active { background: var(--bg-2); color: var(--text); }
+  .tab.is-active::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent);
+  }
+  .tab-x {
+    width: 22px; height: 22px; margin-right: 6px; display: inline-grid; place-items: center;
+    border: 0; border-radius: 4px; background: transparent; color: var(--text-3);
+  }
+  .tab-x:hover { background: var(--bg-3); color: var(--text); }
+  .tab-x .i { width: 14px; height: 14px; }
+  .tab-meta { font: 400 12px/16px var(--font-ui); color: var(--text-3); }
+  .activity { width: 6px; height: 6px; border-radius: 50%; background: var(--info); flex: none; }
+  .tabbar-right { display: flex; align-items: center; gap: 4px; margin-left: 4px; }
+
+  .work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; }
+  .app.sftp-collapsed .work { grid-template-columns: minmax(0, 1fr); }
+  .app.sftp-collapsed .sftp { display: none; }
+
+  .term-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .term-toolbar {
+    display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 6px 0 16px;
+    background: var(--bg-2); border-bottom: 1px solid var(--border-subtle); flex: none;
+    font: 500 13px/18px var(--font-ui);
+  }
+  .term-toolbar .sub { font: 400 12px/16px var(--font-mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .terminal {
+    flex: 1; min-height: 0; margin: 0; padding: 12px 16px; overflow: auto;
+    background: var(--term-bg); color: var(--term-fg);
+    font: 400 13px/18px var(--font-mono); white-space: pre; tab-size: 4;
+  }
+  .p-user { color: var(--ansi-green); font-weight: 600; }
+  .p-path { color: var(--ansi-blue); font-weight: 600; }
+  .c-dim { color: var(--ansi-bright-black); }
+  .c-red { color: var(--ansi-red); }
+  .c-green { color: var(--ansi-green); }
+  .c-yellow { color: var(--ansi-yellow); }
+  .c-blue { color: var(--ansi-blue); }
+  .c-magenta { color: var(--ansi-magenta); }
+  .c-cyan { color: var(--ansi-cyan); }
+  .c-white { color: var(--ansi-white); }
+  .c-bright-white { color: var(--ansi-bright-white); }
+  .c-bold { font-weight: 600; }
+  .sel { background: var(--term-selection); color: var(--term-fg); }
+  .cursor {
+    display: inline-block; width: 8px; height: 16px; margin-left: 1px;
+    background: var(--term-cursor); vertical-align: -3px;
+  }
+
+  .sftp { background: var(--bg-1); border-left: 1px solid var(--border-subtle); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .pane-head { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 6px 0 16px; flex: none; }
+  .pane-head .muted { font: 400 12px/16px var(--font-ui); }
+  .crumbs {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0; padding: 4px 12px 8px;
+    font: 400 12px/18px var(--font-mono); color: var(--text-3); flex: none;
+  }
+  .crumb {
+    padding: 2px 4px; border: 0; border-radius: 4px; background: transparent;
+    color: var(--text-2); font: inherit;
+  }
+  .crumb:hover { background: var(--bg-3); color: var(--text); }
+  .crumb[aria-current="location"] { color: var(--text); font-weight: 600; }
+  .crumb-sep { color: var(--text-3); padding: 0 1px; }
+  .filter {
+    display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 12px 8px; padding: 0 8px 0 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px; color: var(--text-3); flex: none;
+  }
+  .filter input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: 400 13px/18px var(--font-ui); }
+  .filter input::placeholder { color: var(--text-3); }
+  .filter:focus-within { border-color: var(--focus); }
+  .files-wrap { flex: 1; min-height: 0; overflow: auto; }
+  .files { width: 100%; border-collapse: collapse; table-layout: fixed; font: 400 13px/18px var(--font-ui); }
+  .files th {
+    position: sticky; top: 0; background: var(--bg-1); text-align: left; padding: 6px 8px;
+    font: 500 11px/14px var(--font-ui); color: var(--text-3); border-bottom: 1px solid var(--border-subtle);
+  }
+  .files td {
+    height: 32px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    border-bottom: 1px solid var(--border-subtle); color: var(--text);
+  }
+  .files .col-name { width: auto; }
+  .files .col-size { width: 68px; }
+  .files .col-mod { width: 68px; }
+  .files .num { text-align: right; font: 400 12px/16px var(--font-mono); color: var(--text-3); }
+  .files .name-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .files .name-cell span { overflow: hidden; text-overflow: ellipsis; }
+  .files .name-cell .i { color: var(--text-3); width: 18px; height: 18px; }
+  .files tr.is-selected td { background: var(--accent-subtle); }
+  .files tr.is-selected td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+  .files tr:hover td { background: var(--bg-3); }
+  .files tr.is-selected:hover td { background: var(--accent-subtle); }
+  .transfer { flex: none; padding: 12px 16px 14px; background: var(--surface); border-top: 1px solid var(--border-subtle); }
+  .transfer-top { display: flex; align-items: center; gap: 8px; min-width: 0; font: 500 13px/18px var(--font-ui); }
+  .transfer-top .i { color: var(--accent); width: 18px; height: 18px; }
+  .transfer-top .t-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .transfer-top .t-dest { color: var(--text-3); font-weight: 400; white-space: nowrap; }
+  .transfer-top .spacer { min-width: 4px; }
+  .progress { height: 4px; margin: 10px 0 8px; background: var(--bg-3); border-radius: 2px; overflow: hidden; }
+  .progress span { display: block; height: 100%; background: var(--accent); }
+  .t-meta { font: 400 12px/16px var(--font-mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .statusbar {
+    display: flex; align-items: center; gap: 16px; height: 28px; padding: 0 12px;
+    background: var(--bg-1); border-top: 1px solid var(--border-subtle);
+    color: var(--text-3); font: 400 12px/16px var(--font-ui); flex: none; white-space: nowrap; overflow: hidden;
+  }
+  .st { display: inline-flex; align-items: center; gap: 6px; }
+  .st .i { width: 14px; height: 14px; }
+  .st-ok { color: var(--text-2); }
+
+  /* Command palette */
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; }
+  .palette {
+    position: fixed; top: 96px; left: 50%; transform: translateX(-50%); z-index: 11;
+    width: 640px; max-width: calc(100vw - 32px);
+    background: var(--surface-raised); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: var(--shadow-2); overflow: hidden;
+  }
+  .pal-input { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--border-subtle); color: var(--text-3); }
+  .pal-input input { flex: 1; min-width: 0; background: none; border: 0; outline: none; color: var(--text); font: 400 15px/22px var(--font-ui); }
+  .pal-context { padding: 8px 16px 4px; font: 400 12px/16px var(--font-ui); color: var(--text-3); }
+  .pal-context strong { color: var(--text-2); font-weight: 500; }
+  .pal-list { list-style: none; margin: 0; padding: 4px 8px 8px; max-height: 360px; overflow: hidden; }
+  .pal-group { padding: 10px 8px 4px; font: 500 11px/14px var(--font-ui); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); }
+  .pal-item {
+    display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 10px;
+    border-radius: 6px; color: var(--text-2);
+  }
+  .pal-item.is-selected { background: var(--accent-subtle); color: var(--text); box-shadow: inset 2px 0 0 var(--accent); }
+  .pal-item .i { color: var(--text-3); }
+  .pal-item.is-selected .i { color: var(--accent); }
+  .pal-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+  .pal-title { font: 500 13px/18px var(--font-ui); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pal-sub { font: 400 12px/16px var(--font-mono); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pal-kind { font: 500 11px/14px var(--font-ui); color: var(--text-3); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+  .pal-keys { display: flex; gap: 4px; }
+  mark { background: none; color: var(--accent); font-weight: 600; }
+  .pal-foot {
+    display: flex; align-items: center; gap: 16px; height: 36px; padding: 0 16px;
+    border-top: 1px solid var(--border-subtle); color: var(--text-3); font: 400 12px/16px var(--font-ui);
+  }
+  .pal-foot span { display: inline-flex; align-items: center; gap: 6px; }
+
+  /* Phone elements. Hidden on desktop. */
+  .m-header, .m-bottom { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+
+  /* ---------- Phone: single-column screen below 600 px ---------- */
+  @media (max-width: 599px) {
+    .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+    .sidebar, .tabbar, .sftp, .statusbar, .term-toolbar, .scrim, .palette { display: none !important; }
+    .main { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--term-bg); }
+    .work { flex: 1; min-height: 0; display: flex; flex-direction: column; grid-template-columns: none; }
+    .term-pane { flex: 1; min-height: 0; }
+    .terminal {
+      flex: 1; padding: 8px; font: 400 12px/17px var(--font-mono); background: var(--term-bg);
+    }
+    .m-header {
+      display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 4px 0 4px;
+      background: var(--bg-1); border-bottom: 1px solid var(--border-subtle); flex: none;
+    }
+    .m-header .icon-btn { width: 44px; height: 44px; color: var(--text-2); }
+    .m-header .icon-btn .i { width: 24px; height: 24px; }
+    .m-title { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 0 4px; }
+    .m-name { font: 600 16px/24px var(--font-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .m-sub { display: flex; align-items: center; gap: 6px; font: 400 12px/16px var(--font-ui); color: var(--text-3); white-space: nowrap; }
+    .m-bottom { display: flex; flex-direction: column; flex: none; }
+    .m-accessory-wrap {
+      position: relative; flex: none; background: var(--bg-1); border-top: 1px solid var(--border-subtle);
+    }
+    .m-accessory {
+      display: flex; align-items: center; gap: 6px; height: 52px; padding: 4px 8px;
+      overflow-x: auto; overscroll-behavior-x: contain; scroll-padding-inline: 32px; scrollbar-width: none;
+    }
+    .m-accessory::-webkit-scrollbar { display: none; }
+    /* Edge fades show that keys continue past an edge. They sit over the keys and pass taps through. */
+    .m-accessory-wrap::before, .m-accessory-wrap::after {
+      content: ""; position: absolute; top: 0; bottom: 0; width: 28px; z-index: 1;
+      pointer-events: none; opacity: 0; transition: opacity var(--dur-fast) var(--ease-standard);
+    }
+    .m-accessory-wrap::before { left: 0; background: linear-gradient(to right, var(--bg-1), transparent); }
+    .m-accessory-wrap::after { right: 0; background: linear-gradient(to left, var(--bg-1), transparent); }
+    .m-accessory-wrap.has-left::before, .m-accessory-wrap.has-right::after { opacity: 1; }
+    .key {
+      flex: none; min-width: 44px; height: 44px; display: inline-grid; place-items: center; padding: 0 8px;
+      border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font: 500 13px/18px var(--font-mono);
+    }
+    .key .i { width: 20px; height: 20px; }
+    .key.is-on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .key-sep { flex: none; width: 1px; height: 28px; background: var(--border); margin: 0 2px; }
+    .m-tabs {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 56px;
+      background: var(--bg-1); border-top: 1px solid var(--border-subtle); flex: none;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .m-tab {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      min-height: 44px; color: var(--text-3); font: 500 11px/14px var(--font-ui); text-decoration: none;
+    }
+    .m-tab .i { width: 24px; height: 24px; }
+    .m-tab.is-active { color: var(--accent); }
+  }
+</style>
+</head>
+<body>
+
+<!-- Icon set. 24 grid, 1.5 stroke. Referenced with <use>. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2.5h8.5A1.5 1.5 0 0 1 21 10v7.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14.5 8.5l2 2"/></symbol>
+    <symbol id="i-snippet" viewBox="0 0 24 24"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 5.5l-3 13"/></symbol>
+    <symbol id="i-forward" viewBox="0 0 24 24"><path d="M4 8h11l-3-3M20 16H9l3 3"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7.5A1.5 1.5 0 0 0 6 4.5v15A1.5 1.5 0 0 0 7.5 21h9a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5V9H15"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.25" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l2.5-6 5 12 2.5-6H21"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9.5" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l8.5 15h-17z"/><path d="M12 10v4M12 17.2v.01"/></symbol>
+    <symbol id="i-x-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><path d="M9 9h6v6H9z"/><path d="M9 9V6.5A2.5 2.5 0 1 0 6.5 9H9"/><path d="M15 9V6.5A2.5 2.5 0 1 1 17.5 9H15"/><path d="M15 15v2.5a2.5 2.5 0 1 0 2.5-2.5H15"/><path d="M9 15v2.5A2.5 2.5 0 1 1 6.5 15H9"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-upload-cloud" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/></symbol>
+  </defs>
+</svg>
+
+<div class="app" id="app">
+
+  <!-- ============ Sidebar (desktop) ============ -->
+  <aside class="sidebar" aria-label="Navigation">
+    <div class="brand">
+      <svg class="mark-svg" viewBox="0 0 24 24" aria-hidden="true">
+        <rect width="24" height="24" rx="6" fill="var(--accent)"/>
+        <path d="M5 16.5C8.5 16 11 13.5 12 8c1 5.5 3.5 8 7 8.5" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="wordmark">Betterm</span>
+      <span class="spacer"></span>
+      <button class="icon-btn" aria-label="New host" title="New host (Ctrl+Shift+N)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    </div>
+
+    <label class="search">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+      <input type="search" placeholder="Search hosts, keys, snippets" aria-label="Search hosts, keys and snippets">
+      <kbd>Ctrl K</kbd>
+    </label>
+
+    <div class="side-scroll">
+      <div class="section-head">
+        <h2>Hosts</h2>
+        <span class="count">7</span>
+        <span class="spacer"></span>
+        <button class="icon-btn" aria-label="New group" title="New group"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg></button>
+      </div>
+
+      <button class="group-row" aria-expanded="true">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        <span>Production</span><span class="count">3</span>
+      </button>
+      <a class="host" href="#"><span class="dot dot-ok"></span><span class="host-text"><span class="host-name">api-01</span><span class="host-addr">deploy@10.0.4.11</span></span><span class="sr-only">Online</span></a>
+      <a class="host" href="#"><span class="dot dot-ok"></span><span class="host-text"><span class="host-name">api-02</span><span class="host-addr">deploy@10.0.4.12</span></span><span class="sr-only">Online</span></a>
+      <a class="host" href="#"><span class="dot dot-ok"></span><span class="host-text"><span class="host-name">db-primary</span><span class="host-addr">postgres@10.0.5.3</span></span><span class="sr-only">Online</span></a>
+
+      <button class="group-row" aria-expanded="false">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"/></svg>
+        <span>Staging</span><span class="count">1</span>
+      </button>
+
+      <button class="group-row" aria-expanded="true">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+        <span>Home lab</span><span class="count">2</span>
+      </button>
+      <a class="host" href="#"><span class="dot dot-ok"></span><span class="host-text"><span class="host-name">pi-nas</span><span class="host-addr">admin@192.168.1.20</span></span><span class="sr-only">Online</span></a>
+      <a class="host" href="#"><span class="dot dot-danger"></span><span class="host-text"><span class="host-name">router</span><span class="host-flag">Host key changed</span></span><span class="sr-only">Blocked: host key changed</span></a>
+
+      <div class="section-head" style="margin-top:8px"><h2>Ungrouped</h2><span class="count">1</span></div>
+      <a class="host is-active" href="#" aria-current="true"><span class="dot dot-ok"></span><span class="host-text"><span class="host-name">build-01</span><span class="host-addr">deploy@10.0.4.40</span></span><span class="sr-only">Online, active session</span></a>
+
+      <ul class="nav-list" style="margin-top:12px">
+        <li><a class="nav-item" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-key"/></svg><span>Keychain</span><span class="count">6</span></a></li>
+        <li><a class="nav-item" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-snippet"/></svg><span>Snippets</span><span class="tag-v02" title="Planned for v0.2 (M2)">v0.2</span><span class="count">24</span></a></li>
+        <li><a class="nav-item" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-forward"/></svg><span>Port forwarding</span><span class="tag-v02" title="Planned for v0.2 (M2)">v0.2</span><span class="count">2</span></a></li>
+        <li><a class="nav-item" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shield"/></svg><span>Known hosts</span><span class="count">11</span></a></li>
+      </ul>
+    </div>
+
+    <div class="side-foot">
+      <div class="vault-state">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-lock"/></svg>
+        <span>Vault unlocked</span>
+        <span class="muted">auto-lock 15 min</span>
+      </div>
+      <ul class="nav-list">
+        <li><a class="nav-item" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span><kbd>Ctrl ,</kbd></a></li>
+      </ul>
+    </div>
+  </aside>
+
+  <!-- ============ Main ============ -->
+  <main class="main">
+
+    <!-- Mobile header (phone only) -->
+    <header class="m-header">
+      <button class="icon-btn" aria-label="Session list"><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <div class="m-title">
+        <span class="m-name">build-01</span>
+        <span class="m-sub"><span class="dot dot-ok"></span>Connected · session 1 of 3</span>
+      </div>
+      <button class="icon-btn" aria-label="SFTP files"><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg></button>
+      <button class="icon-btn" aria-label="More actions"><svg class="i i-lg" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg></button>
+    </header>
+
+    <!-- Session tabs (desktop only) -->
+    <div class="tabbar">
+      <div class="tabs" role="tablist" aria-label="Sessions">
+        <div class="tab is-active">
+          <button class="tab-main" role="tab" aria-selected="true">
+            <span class="name">build-01</span>
+          </button>
+          <button class="tab-x" aria-label="Close build-01"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="tab">
+          <button class="tab-main" role="tab" aria-selected="false">
+            <span class="name">db-primary</span>
+            <span class="activity" aria-label="New output"></span>
+          </button>
+          <button class="tab-x" aria-label="Close db-primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <div class="tab">
+          <button class="tab-main" role="tab" aria-selected="false">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px;color:var(--text-3)"><use href="#i-x-circle"/></svg>
+            <span class="name">staging-web</span>
+            <span class="tab-meta">Disconnected</span>
+          </button>
+          <button class="tab-x" aria-label="Close staging-web"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"/></svg></button>
+        </div>
+        <button class="icon-btn" aria-label="New tab" title="New tab (Ctrl+Shift+T)" style="align-self:center"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </div>
+      <span class="spacer"></span>
+      <div class="tabbar-right">
+        <button class="btn btn-ghost btn-sm"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><use href="#i-bolt"/></svg><span>Quick connect</span><span class="tag-v02" title="Planned for v0.2 (M2)">v0.2</span></button>
+      </div>
+    </div>
+
+    <div class="work">
+
+      <!-- Terminal pane -->
+      <section class="term-pane" aria-label="Terminal, build-01">
+        <div class="term-toolbar">
+          <span>build-01</span>
+          <span class="sub">deploy@10.0.4.40:22 · ed25519 · zsh</span>
+          <span class="spacer"></span>
+          <button class="icon-btn" aria-label="Find in scrollback" title="Find (Ctrl+Shift+F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg></button>
+          <button class="icon-btn" aria-label="Snippets" title="Snippet runner (Ctrl+Shift+S), v0.2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-snippet"/></svg></button>
+          <button class="icon-btn" id="sftp-toggle" aria-label="Hide SFTP panel" aria-expanded="true" title="SFTP panel (Ctrl+Shift+E)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-panel-right"/></svg></button>
+          <button class="icon-btn" aria-label="More actions"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-more"/></svg></button>
+        </div>
+
+        <pre class="terminal" tabindex="0" aria-label="Terminal output, build-01"><span class="c-dim">Last login: Thu Nov 26 08:57:12 2026 from 10.0.1.5</span>
+<span class="p-user">deploy@build-01</span>:<span class="p-path">~</span>$ uname -srm &amp;&amp; uptime
+Linux 6.8.0-45-generic x86_64
+ 09:41:02 up 13 days,  4:18,  1 user,  load average: 0.42, 0.37, 0.31
+<span class="p-user">deploy@build-01</span>:<span class="p-path">~</span>$ systemctl status nginx --no-pager | head -n 4
+<span class="c-green">●</span> <span class="c-bold">nginx.service</span> - A high performance web server and a reverse proxy server
+     Loaded: loaded (/usr/lib/systemd/system/nginx.service; enabled; preset: enabled)
+     Active: <span class="c-green">active (running)</span> since Tue 2026-11-24 08:12:40 UTC; 1 day 13h ago
+<span class="p-user">deploy@build-01</span>:<span class="p-path">~</span>$ git -C ~/betterm status --short --branch
+<span class="c-green">## main...origin/main [ahead 2]</span>
+ <span class="c-yellow">M</span> crates/betterm-ssh/src/connection.rs
+<span class="c-red">??</span> docs/design/
+<span class="p-user">deploy@build-01</span>:<span class="p-path">~</span>$ tail -n 4 /var/log/nginx/access.log
+<span class="c-cyan">10.0.1.9</span>  - - <span class="c-dim">[26/Nov/2026:09:41:02 +0000]</span> "<span class="c-magenta">GET</span> /v1/health HTTP/1.1" <span class="c-green">200</span> 15
+<span class="c-cyan">10.0.4.21</span> - - <span class="c-dim">[26/Nov/2026:09:41:07 +0000]</span> "<span class="c-magenta">PUT</span> <span class="sel">/v1/records/5f0c2a9e7b64d1a38e0f4c9b2d7a6e11</span> HTTP/1.1" <span class="c-green">201</span> 0
+<span class="c-cyan">10.0.1.9</span>  - - <span class="c-dim">[26/Nov/2026:09:41:09 +0000]</span> "<span class="c-magenta">GET</span> /static/app.js HTTP/1.1" <span class="c-blue">304</span> 0
+<span class="c-cyan">10.0.4.30</span> - - <span class="c-dim">[26/Nov/2026:09:41:12 +0000]</span> "<span class="c-magenta">GET</span> /old HTTP/1.1" <span class="c-yellow">301</span> 178
+<span class="p-user">deploy@build-01</span>:<span class="p-path">~</span>$ <span class="cursor"></span></pre>
+      </section>
+
+      <!-- SFTP panel (collapsible) -->
+      <aside class="sftp" aria-label="SFTP, build-01">
+        <div class="pane-head">
+          <h2>SFTP</h2>
+          <span class="muted">build-01</span>
+          <span class="spacer"></span>
+          <button class="icon-btn" aria-label="Upload" title="Upload"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload"/></svg></button>
+          <button class="icon-btn" aria-label="New folder" title="New folder"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
+          <button class="icon-btn" aria-label="Refresh" title="Refresh"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+
+        <nav class="crumbs" aria-label="Remote path">
+          <span class="crumb-sep">…</span><span class="crumb-sep">/</span>
+          <button class="crumb">betterm</button><span class="crumb-sep">/</span>
+          <button class="crumb">docs</button><span class="crumb-sep">/</span>
+          <button class="crumb" aria-current="location">design</button>
+        </nav>
+
+        <div class="filter">
+          <svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><use href="#i-search"/></svg>
+          <input type="search" placeholder="Filter this folder" aria-label="Filter this folder">
+        </div>
+
+        <div class="files-wrap">
+          <table class="files">
+            <colgroup><col class="col-name"><col class="col-size"><col class="col-mod"></colgroup>
+            <thead>
+              <tr><th scope="col">Name</th><th scope="col" class="num">Size</th><th scope="col" class="num">Modified</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right" style="transform:rotate(-90deg);transform-origin:center"/></svg><span>..</span></span></td><td></td><td></td></tr>
+              <tr><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>icons</span></span></td><td class="num">—</td><td class="num">Nov 26</td></tr>
+              <tr><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-folder"/></svg><span>screens</span></span></td><td class="num">—</td><td class="num">Nov 26</td></tr>
+              <tr class="is-selected"><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg><span>mockup.html</span></span></td><td class="num">38 KB</td><td class="num">Nov 26</td></tr>
+              <tr><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg><span>tokens.json</span></span></td><td class="num">14 KB</td><td class="num">Nov 26</td></tr>
+              <tr><td><span class="name-cell"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-file"/></svg><span>check-contrast.mjs</span></span></td><td class="num">3 KB</td><td class="num">Nov 26</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="transfer" role="status">
+          <div class="transfer-top">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-upload-cloud"/></svg>
+            <span class="t-name">screenshot-1440.png</span>
+            <span class="t-dest">to design/</span>
+            <span class="spacer"></span>
+            <button class="icon-btn" aria-label="Cancel upload of screenshot-1440.png" title="Cancel"><svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="width:16px;height:16px"><use href="#i-x"/></svg></button>
+          </div>
+          <div class="progress" role="progressbar" aria-label="Upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62"><span style="width:62%"></span></div>
+          <div class="t-meta">2.4 MB of 3.9 MB · 4.1 MB/s · 2 s left</div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Status bar (desktop only) -->
+    <footer class="statusbar">
+      <span class="st st-ok"><span class="dot dot-ok"></span>Connected</span>
+      <span class="st"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-activity"/></svg>24 ms</span>
+      <span class="st">SSH-2.0 · OpenSSH_9.6</span>
+      <span class="spacer"></span>
+      <span class="st">UTF-8</span>
+      <span class="st">xterm-256color</span>
+      <span class="st">120 × 36</span>
+      <span class="st"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-clock"/></svg>00:42:17</span>
+    </footer>
+  </main>
+
+  <!-- Phone bottom: accessory keys above the tab bar (where the system keyboard docks), then tabs -->
+  <div class="m-bottom">
+    <div class="m-accessory-wrap has-right">
+    <div class="m-accessory" role="toolbar" aria-label="Terminal keys">
+      <button class="key" aria-label="Escape">Esc</button>
+      <button class="key" aria-label="Tab">Tab</button>
+      <button class="key is-on" aria-pressed="true" aria-label="Control, armed for next key">Ctrl</button>
+      <button class="key" aria-label="Alt">Alt</button>
+      <span class="key-sep" aria-hidden="true"></span>
+      <button class="key" aria-label="Left arrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-left"/></svg></button>
+      <button class="key" aria-label="Down arrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-down"/></svg></button>
+      <button class="key" aria-label="Up arrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
+      <button class="key" aria-label="Right arrow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+      <span class="key-sep" aria-hidden="true"></span>
+      <button class="key" aria-label="Pipe">|</button>
+      <button class="key" aria-label="Tilde">~</button>
+    </div>
+    </div>
+    <nav class="m-tabs" aria-label="Main">
+      <a class="m-tab" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-server"/></svg><span>Hosts</span></a>
+      <a class="m-tab is-active" href="#" aria-current="page"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-terminal"/></svg><span>Sessions</span></a>
+      <a class="m-tab" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-key"/></svg><span>Keys</span></a>
+      <a class="m-tab" href="#"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings</span></a>
+    </nav>
+  </div>
+</div>
+
+<!-- Command palette (Ctrl+K), open over the main screen -->
+<div class="scrim" id="scrim"></div>
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-labelledby="pal-input">
+  <div class="pal-input">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="pal-input" type="text" value="restart" aria-label="Command or search" autocomplete="off">
+    <kbd>Esc</kbd>
+  </div>
+  <div class="pal-context">Target: <strong>build-01</strong> · matches in snippets and actions</div>
+  <ul class="pal-list" role="listbox" aria-label="Results">
+    <li class="pal-group" role="presentation">Snippets <span class="tag-v02" title="Planned for v0.2 (M2)">v0.2</span></li>
+    <li class="pal-item is-selected" role="option" aria-selected="true">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-snippet"/></svg>
+      <span class="pal-main">
+        <span class="pal-title"><mark>Restart</mark> nginx</span>
+        <span class="pal-sub">sudo systemctl restart nginx</span>
+      </span>
+      <span class="pal-kind">Snippet</span>
+    </li>
+    <li class="pal-item" role="option" aria-selected="false">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-snippet"/></svg>
+      <span class="pal-main">
+        <span class="pal-title"><mark>Restart</mark> Docker Compose stack</span>
+        <span class="pal-sub">docker compose -f ~/app/compose.yml restart</span>
+      </span>
+      <span class="pal-kind">Snippet</span>
+    </li>
+    <li class="pal-group" role="presentation">Actions</li>
+    <li class="pal-item" role="option" aria-selected="false">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-refresh"/></svg>
+      <span class="pal-main">
+        <span class="pal-title"><mark>Restart</mark> session on build-01</span>
+        <span class="pal-sub">Disconnect and connect this tab again</span>
+      </span>
+      <span class="pal-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>R</kbd></span>
+    </li>
+  </ul>
+  <div class="pal-foot">
+    <span><kbd>↑</kbd><kbd>↓</kbd> Move</span>
+    <span><kbd>Enter</kbd> Run</span>
+    <span><kbd>Shift</kbd><kbd>Enter</kbd> Run in new tab</span>
+    <span><kbd>Esc</kbd> Close</span>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var app = document.getElementById('app');
+    var toggle = document.getElementById('sftp-toggle');
+    var palette = document.getElementById('palette');
+    var scrim = document.getElementById('scrim');
+    var palInput = document.getElementById('pal-input');
+    var accWrap = document.querySelector('.m-accessory-wrap');
+    var acc = accWrap.querySelector('.m-accessory');
+
+    // Edge fades: show a fade on each side where keys continue past the visible edge.
+    function updateAccessoryFades() {
+      var maxLeft = acc.scrollWidth - acc.clientWidth;
+      accWrap.classList.toggle('has-left', acc.scrollLeft > 1);
+      accWrap.classList.toggle('has-right', acc.scrollLeft < maxLeft - 1);
+    }
+    acc.addEventListener('scroll', updateAccessoryFades, { passive: true });
+    window.addEventListener('resize', updateAccessoryFades);
+    updateAccessoryFades();
+
+    function setSftp(open) {
+      app.classList.toggle('sftp-collapsed', !open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Hide SFTP panel' : 'Show SFTP panel');
+    }
+    function setPalette(open) {
+      palette.hidden = !open;
+      scrim.hidden = !open;
+      if (open) palInput.focus();
+    }
+    toggle.addEventListener('click', function () {
+      setSftp(app.classList.contains('sftp-collapsed'));
+    });
+    scrim.addEventListener('click', function () { setPalette(false); });
+    document.addEventListener('keydown', function (e) {
+      var key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key === 'k') {
+        e.preventDefault();
+        setPalette(palette.hidden);
+      } else if (e.key === 'Escape' && !palette.hidden) {
+        setPalette(false);
+      } else if (e.ctrlKey && e.shiftKey && key === 'e') {
+        e.preventDefault();
+        setSftp(app.classList.contains('sftp-collapsed'));
+      }
+    });
+  })();
+</script>
+</body>
+</html>

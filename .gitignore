@@ -1,0 +1,16 @@
+# Build output
+target/
+dist/
+
+# JavaScript dependencies (apps/ui, apps/desktop)
+node_modules/
+
+# Local secrets and overrides
+.env
+*.local
+
+# OS junk
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini

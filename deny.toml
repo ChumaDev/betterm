@@ -1,0 +1,37 @@
+# cargo-deny configuration (cargo-deny config format version 2).
+# Run locally with: cargo deny check
+# CI runs it in the cargo-deny job of .github/workflows/ci.yml.
+
+[advisories]
+version = 2
+# A known advisory fails the check. Add an ignore entry only with a written reason in the change description.
+ignore = []
+yanked = "deny"
+
+[licenses]
+version = 2
+# Permissive licenses for dependencies, MPL-2.0 for Betterm's own crates, and AGPL-3.0-or-later for betterm-server (ADR 0004).
+# Anything not listed fails the check.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "MPL-2.0",
+    "AGPL-3.0-or-later",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+highlight = "all"
+
+[sources]
+# Crates come from crates.io only. Git and other registries are refused.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
