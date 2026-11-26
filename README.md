@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/brand/logo/wordmark.svg" width="320" alt="betterm">
+</p>
+
 # Betterm
 
 Betterm is an open-source, self-hostable SSH client. The design target is native desktop and mobile apps with end-to-end encrypted sync. In the design, hosts, identities, keys, snippets and port forwards live in a vault that the client encrypts before it is stored or synced, so the sync server holds only ciphertext. The design requires every SSH connection to verify the server's host key, and a changed key to block the connection (Planned, M1). The status table below shows what is built now.

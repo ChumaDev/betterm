@@ -96,7 +96,15 @@ Phone, below 600 px: single column (section 8). Tablet widths are not designed i
 
 Spacing is on a 4 px grid, with panel padding of 12 or 16 px. Radii: 6 px for controls, 8 px for cards, 12 px for dialogs and the palette.
 
-Type: UI in Inter. Labels 13/18 medium, body 14/20, headings 16/24 semibold, window titles 20/28. Addresses, paths, fingerprints and sizes in JetBrains Mono at 12/16. Terminal at 13/18 on desktop and 12/17 on phone. The smallest text is 11 px, used only for micro labels.
+Type: UI in Geist. Labels 13/18 medium, body 14/20, headings 16/24 semibold, window titles 20/28. Addresses, paths, fingerprints and sizes in Geist Mono at 12/16. Terminal at 13/18 on desktop and 12/17 on phone. The smallest text is 11 px, used only for micro labels.
+
+Typefaces are Geist for interface text and Geist Mono for the terminal, code, addresses, paths and fingerprints. Both come from The Geist Project Authors and are licensed under the SIL Open Font License, Version 1.1 (OFL 1.1). The license texts are `docs/design/fonts/LICENSE-Geist.txt` and `docs/design/fonts/LICENSE-Geist-Mono.txt`.
+
+Geist and Geist Mono are chosen for legibility of interface and terminal text, as one matched pair from one design. OFL 1.1 allows the fonts to be bundled and redistributed with open-source software, which fits an open-source, self-hostable app. The app bundles the fonts at build time and the mockup loads them from `docs/design/fonts/`, so no font request leaves the device.
+
+Files: `docs/design/fonts/` holds WOFF2 files for Geist 400, 500 and 600 and Geist Mono 400 and 500, in the Latin, Latin Extended and Cyrillic subsets. They come from `@fontsource/geist` and `@fontsource/geist-mono`, version 5.3.0. Only these weights are bundled, so a Geist Mono 600 request renders at 500.
+
+Fallbacks: interface text falls back to system-ui, and terminal text falls back to ui-monospace. The type scale and line heights are unchanged. Line heights are set in pixels, so the new faces need no change to them.
 
 ## 5. Screens and states
 
