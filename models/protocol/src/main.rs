@@ -6,20 +6,40 @@
 //!
 //! * two devices, DevA and DevB, with writer identifiers A < B;
 //! * one item, with at most MAX_EDITS edits per device. The brief allows two. The
-//!   default run uses one, because two edits together with fork resolutions exceed
-//!   the memory budget of the checker (measured in the report);
+//!   default run uses one (see the report of the run in ADR 0007, open details 32
+//!   to 34);
 //! * a folder backend: a file reaches the other device only through a sync step of
 //!   that device, in any order and after any delay;
-//! * at most one rotation (epoch 0 to epoch 1) in total. The rotation writes the
-//!   epoch-1 copy of the item's single head, then commits a header at epoch 1;
+//! * at most one rotation (epoch 0 to epoch 1) in total. A rotation attempt writes the
+//!   epoch-1 copy of the item's single head, then commits a header at epoch 1, or
+//!   aborts. At most MAX_ROTATION_WRITES attempts;
 //! * header commits on the same epoch (password changes), at most once per base
 //!   revision per device. Two such commits on one base give two header files with
 //!   the same header_revision, which is the header fork of ADR 0006.
 //!
+//! Rules of ADR 0007 open details 32 to 34, as the model implements them:
+//!
+//! * R1 (open detail 32), action `Reencrypt`. A device whose selected header has a
+//!   higher key epoch than one of its own records re-encrypts each such record that is
+//!   still a head of its epoch. The new record has the old record as its only parent,
+//!   the new epoch and the new device's selected attempt id. Its id is derived from the
+//!   old record and the new epoch, so a second write of the same re-encryption is
+//!   identical and adds no record. Re-encryption applies to own records only, as the
+//!   rule says, so two devices never write the same re-encryption in this model.
+//! * R2 (open detail 33). The highest key epoch among the headers a device has seen is
+//!   a floor. A header below the floor is never selected. Inside the floor epoch the
+//!   tie-break of open detail 30 applies unchanged: the highest header_revision above
+//!   the high-water mark wins, and the higher writer identifier wins a tie.
+//! * R3 (open detail 34). Each rotation attempt draws an attempt id before its record is
+//!   written. The record and the committed header carry it. A password change keeps the
+//!   attempt id of the header it changes, so it stays in the same rotation. Heads count
+//!   only the records of the selected header's epoch and attempt id. A record of an
+//!   aborted attempt is not a head, and no record names it as a parent.
+//!
 //! Bounds that the brief does not state, added so that the state space is finite:
-//! at most one fork resolution per device, at most two rotation writes in total
-//! (the second one is a restart after an aborted commit), and header revisions up
-//! to MAX_HEADER_REVISION. These cut behaviour. The array sizes are derived from the
+//! at most one fork resolution per device, at most two rotation attempts in total (the
+//! second one is a restart after an aborted commit), and header revisions up to
+//! MAX_HEADER_REVISION. These cut behaviour. The array sizes are derived from the
 //! bounds, so the record and header arrays can never fill up.
 //!
 //! Modelling choices where the ADRs leave the point open:
@@ -27,23 +47,32 @@
 //! * Quiescence is "every file visible to both devices and no rotation attempt in
 //!   flight". An attempt in flight has a pending re-listing (ADR 0006 step 4), which
 //!   is pending sync. Without this rule, a rotation that wrote its record and stopped
-//!   would be a quiescent state with an orphan, a two-step counterexample.
+//!   would be a quiescent state with an orphan, a two-step counterexample. A pending
+//!   re-encryption (R1) is not counted as in-flight work by this definition, so a state
+//!   in which a device has not yet re-encrypted its head is quiescent. The run reports
+//!   the trace that this produces.
 //! * The rotation commit re-lists the folder. If the epoch-0 heads have moved from
 //!   the single head the epoch-1 copy was written from, the attempt aborts (ADR 0006
 //!   step 4 and ADR 0007 open detail 19). The epoch-1 copy stays as an orphan
 //!   (ADR 0006, Orphans) and the attempt restarts later.
-//! * Header selection is the rule of the brief: among the visible headers at or
-//!   above the high-water mark, the highest header_revision wins, and the higher
-//!   writer identifier wins a tie. The password-based candidate test of ADR 0007
-//!   (Header fork, steps 1 to 4), the write refusal during a fork (step 1), the
-//!   header MAC checks and the local unlock cache are not modelled.
-//! * A record of the other epoch is not used for heads. A record of an earlier
-//!   epoch is superseded history, and a record of a later epoch is pending.
+//! * The attempt id is a fresh value per attempt. With 128-bit random identifiers a
+//!   collision is negligible, so the model uses distinct values. Epoch-0 records and the
+//!   genesis header carry attempt id 0, which no rotation draws.
+//! * The password-based candidate test of ADR 0007 (Header fork, steps 1 to 4), the write
+//!   refusal during a fork (step 1), the header MAC checks and the local unlock cache are
+//!   not modelled.
+//! * A record of an earlier epoch is not used for heads. It is superseded history, and
+//!   R1 re-encrypts the own records of that kind that are still heads. A record of a
+//!   later epoch is pending.
+//! * Masks are u16, so that records and headers can each number up to 16.
 //!
-//! Properties 2 to 4 hold by construction: the selected header and the heads are
-//! functions of the visible files, and the high-water mark is set from the selected
-//! header. They are checked so that a later change that stores these values apart
-//! from the files is caught. Property 1 is the one the model can falsify.
+//! The selected header and the heads are functions of the visible files, and the
+//! high-water mark is set from the selected header. Property 4 holds for that reason.
+//! Properties 2 and 3 are checked so that a later change that stores these values apart
+//! from the files is caught. Under R2 they can fail: a device whose high-water mark is
+//! above the revision of the only header at the floor epoch selects no header. Property
+//! 3 counts a device that selects no header as failing, and property 2 fails when one
+//! device selects a header and the other does not.
 //!
 //! Run with `cargo run --release`. The exit status is 0 when every property holds
 //! and 1 when at least one property has a counterexample.
@@ -55,19 +84,30 @@ const DEV_A: usize = 0;
 const DEV_B: usize = 1;
 const DEVICE_NAMES: [&str; 2] = ["DevA", "DevB"];
 
+/// A set of record or header indices, one bit per index.
+type Mask = u16;
+
 /// Edits per device. The brief allows 2. The default run uses 1 (see the module comment).
+/// The bounds of the run are printed at the top of its output.
 const MAX_EDITS: u8 = 1;
 /// Fork resolutions per device. Model bound, not in the brief.
 const MAX_RESOLUTIONS: u8 = 1;
-/// Rotation writes in total, counting restarts after an aborted commit. Model bound.
+/// Rotation attempts in total, each writing one record. Model bound: a restart after
+/// an aborted commit is the second attempt.
 const MAX_ROTATION_WRITES: u8 = 2;
 /// Highest header_revision that a commit can produce. Model bound.
 const MAX_HEADER_REVISION: u8 = 2;
-/// Every record is an edit, a resolution or a rotation copy, so these bounds size the array.
-const MAX_RECORDS: usize =
-    2 * MAX_EDITS as usize + 2 * MAX_RESOLUTIONS as usize + MAX_ROTATION_WRITES as usize;
+/// The edits and the resolutions of both devices. Each one is a base record.
+const BASE_RECORDS: usize = 2 * MAX_EDITS as usize + 2 * MAX_RESOLUTIONS as usize;
+/// Every record is a base record, a re-encryption of a base record (R1 writes each base
+/// record at most once, because the id is derived from the record and the epoch), or a
+/// rotation copy.
+const MAX_RECORDS: usize = 2 * BASE_RECORDS + MAX_ROTATION_WRITES as usize;
 /// The genesis header, plus one commit per base revision and device.
 const MAX_HEADERS: usize = 1 + 2 * MAX_HEADER_REVISION as usize;
+
+const _: () = assert!(MAX_RECORDS <= Mask::BITS as usize);
+const _: () = assert!(MAX_HEADERS <= Mask::BITS as usize);
 
 const PROPERTY_TEXT: [(&str, &str); 4] = [
     (
@@ -94,15 +134,20 @@ enum RecordKind {
     Edit,
     Resolution,
     RotationCopy,
+    /// R1: an own record of an earlier epoch, written again under the new epoch.
+    Reencryption,
 }
 
-/// A record file. `parents` is a bit mask over record indices.
+/// A record file. `parents` is a mask over record indices.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct Record {
     writer: u8,
-    parents: u8,
+    parents: Mask,
     body: u8,
     epoch: u8,
+    /// The attempt id (R3). Epoch-0 records carry 0, and a rotation copy carries the
+    /// id of its attempt. Other records carry the attempt id of their selected header.
+    attempt: u8,
     kind: RecordKind,
 }
 
@@ -120,15 +165,18 @@ struct Header {
     writer: u8,
     rev: u8,
     epoch: u8,
+    /// The attempt id (R3). A rotation header carries the id of its attempt. A password
+    /// change carries the id of the header it changes.
+    attempt: u8,
     kind: HeaderKind,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Device {
     /// Bit i set: record i is visible to this device.
-    seen_records: u8,
+    seen_records: Mask,
     /// Bit j set: header j is visible to this device.
-    seen_headers: u8,
+    seen_headers: Mask,
     /// The header_revision high-water mark (ADR 0007, High-water marks and rollback).
     hwm: u8,
     /// Set by a transition that lowers the mark. Read by no_header_rollback.
@@ -136,17 +184,18 @@ struct Device {
     edits: u8,
     resolutions: u8,
     /// Bit r set: this device has already committed a header on base revision r.
-    committed_from: u8,
+    committed_from: Mask,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Rotation {
     NotStarted,
-    /// Device `dev` wrote the epoch-1 copy of the head `parent`, and has not yet decided
-    /// the commit.
+    /// Device `dev` wrote the epoch-1 copy of the head `parent` under attempt `attempt`,
+    /// and has not yet decided the commit.
     InFlight {
         dev: u8,
         parent: u8,
+        attempt: u8,
     },
     /// The last attempt aborted. A restart is pending.
     Aborted,
@@ -179,49 +228,62 @@ enum Action {
         dev: usize,
         body: u8,
         id: usize,
-        parents: u8,
+        parents: Mask,
     },
     /// A manual fork resolution: all heads as parents, one chosen body.
     Resolve {
         dev: usize,
         body: u8,
         id: usize,
-        parents: u8,
+        parents: Mask,
     },
     /// A resolution of heads with identical bodies, which needs no user choice.
     AutoResolve {
         dev: usize,
         body: u8,
         id: usize,
-        parents: u8,
+        parents: Mask,
+    },
+    /// R1: device `dev` re-encrypts its own record `source` under its selected header.
+    /// `id` is the derived id. If a record with that id exists, the write is identical.
+    Reencrypt {
+        dev: usize,
+        source: usize,
+        id: usize,
     },
     /// One file becomes visible to a device.
     Sync { dev: usize, file: File },
-    /// Rotation step 3: the epoch-1 copy of the single head `parent`.
+    /// Rotation step 3: the epoch-1 copy of the single head `parent`, under a new attempt.
     RotateWrite {
         dev: usize,
         parent: usize,
         id: usize,
+        attempt: u8,
     },
     /// Rotation step 4: the re-listing passes and the epoch-1 header is committed.
-    RotateCommit { dev: usize, header: usize, rev: u8 },
+    RotateCommit {
+        dev: usize,
+        header: usize,
+        rev: u8,
+        attempt: u8,
+    },
     /// Rotation step 4 and 5: the re-listing fails and the attempt aborts.
     RotateAbort { dev: usize },
     /// A header commit on the same epoch (password change).
     PasswordChange { dev: usize, header: usize, rev: u8 },
 }
 
-fn bit(mask: u8, i: usize) -> bool {
+fn bit(mask: Mask, i: usize) -> bool {
     (mask >> i) & 1 == 1
 }
 
-/// The mask of the first `n` bits, for n up to 8.
-fn mask(n: usize) -> u8 {
-    ((1u16 << n) - 1) as u8
+/// The mask of the first `n` bits.
+fn mask(n: usize) -> Mask {
+    ((1u32 << n) - 1) as Mask
 }
 
-fn id_list(mask: u8, prefix: &str) -> String {
-    let items: Vec<String> = (0..8)
+fn id_list(mask: Mask, prefix: &str) -> String {
+    let items: Vec<String> = (0..16)
         .filter(|&i| bit(mask, i))
         .map(|i| format!("{prefix}{i}"))
         .collect();
@@ -264,6 +326,11 @@ impl fmt::Display for Action {
                 DEVICE_NAMES[dev],
                 id_list(parents, "r")
             ),
+            Action::Reencrypt { dev, source, id } => write!(
+                f,
+                "{} re-encrypts its own record r{source} under the new epoch: writes r{id}, parent r{source}",
+                DEVICE_NAMES[dev]
+            ),
             Action::Sync {
                 dev,
                 file: File::Record(i),
@@ -272,14 +339,24 @@ impl fmt::Display for Action {
                 dev,
                 file: File::Header(j),
             } => write!(f, "{} syncs header h{j}", DEVICE_NAMES[dev]),
-            Action::RotateWrite { dev, parent, id } => write!(
+            Action::RotateWrite {
+                dev,
+                parent,
+                id,
+                attempt,
+            } => write!(
                 f,
-                "{} starts rotation: writes epoch-1 record r{id}, copy of r{parent}",
+                "{} starts rotation attempt {attempt}: writes epoch-1 record r{id}, copy of r{parent}",
                 DEVICE_NAMES[dev]
             ),
-            Action::RotateCommit { dev, header, rev } => write!(
+            Action::RotateCommit {
+                dev,
+                header,
+                rev,
+                attempt,
+            } => write!(
                 f,
-                "{} re-lists the folder, the check passes, and commits header h{header} (rev {rev}, epoch 1)",
+                "{} re-lists the folder, the check passes, and commits header h{header} (rev {rev}, epoch 1, attempt {attempt})",
                 DEVICE_NAMES[dev]
             ),
             Action::RotateAbort { dev } => write!(
@@ -302,6 +379,7 @@ impl State {
             writer: DEV_A as u8,
             rev: 0,
             epoch: 0,
+            attempt: 0,
             kind: HeaderKind::Genesis,
         };
         let device = Device {
@@ -342,14 +420,24 @@ impl State {
         &self.headers[..self.header_total()]
     }
 
-    /// The selected header of a device: among its visible headers at or above its
-    /// high-water mark, the highest revision wins and the higher writer wins a tie
-    /// (task brief; ADR 0006 and ADR 0007, Header fork).
+    /// The selected header of a device (task brief; ADR 0006 and ADR 0007, Header fork).
+    ///
+    /// R2 (open detail 33): the floor is the highest key_epoch among the visible headers,
+    /// and a header below the floor is never selected. Among the visible headers at the
+    /// floor epoch and at or above the high-water mark, the highest header_revision wins,
+    /// and the higher writer identifier wins a tie (open detail 30).
     fn selected(&self, dev: usize) -> Option<usize> {
         let device = self.devices[dev];
+        let floor = self
+            .headers()
+            .iter()
+            .enumerate()
+            .filter(|&(j, _)| bit(device.seen_headers, j))
+            .map(|(_, h)| h.epoch)
+            .max()?;
         let mut best: Option<usize> = None;
         for (j, h) in self.headers().iter().enumerate() {
-            if !bit(device.seen_headers, j) || h.rev < device.hwm {
+            if !bit(device.seen_headers, j) || h.epoch != floor || h.rev < device.hwm {
                 continue;
             }
             best = match best {
@@ -372,22 +460,66 @@ impl State {
         self.selected(dev).map(|j| self.headers[j].epoch)
     }
 
-    /// The heads of a device (ADR 0007, Heads): its visible records of its current
-    /// epoch that no other visible record of that epoch lists as a parent.
-    fn heads(&self, dev: usize) -> u8 {
-        let Some(epoch) = self.epoch(dev) else {
+    /// The epoch and the attempt id of the selected header of a device (R3).
+    fn group(&self, dev: usize) -> Option<(u8, u8)> {
+        self.selected(dev)
+            .map(|j| (self.headers[j].epoch, self.headers[j].attempt))
+    }
+
+    /// The heads of a device (ADR 0007, Heads, with R3): its visible records whose epoch and
+    /// attempt id equal those of its selected header, and that no other such record lists as
+    /// a parent.
+    fn heads(&self, dev: usize) -> Mask {
+        let Some((epoch, attempt)) = self.group(dev) else {
             return 0;
         };
         let device = self.devices[dev];
-        let mut current = 0u8;
-        let mut covered = 0u8;
+        let mut current: Mask = 0;
+        let mut covered: Mask = 0;
         for (i, r) in self.records().iter().enumerate() {
-            if bit(device.seen_records, i) && r.epoch == epoch {
-                current |= 1u8 << i;
+            if bit(device.seen_records, i) && r.epoch == epoch && r.attempt == attempt {
+                current |= 1u16 << i;
                 covered |= r.parents;
             }
         }
         current & !covered
+    }
+
+    /// R1 source test (open detail 32): record `i` is still a head of its own epoch and
+    /// attempt, as `dev` sees it. No visible record of that epoch and attempt names it as a
+    /// parent. A record that no visible record names as a parent passes this test too, so the
+    /// test covers both readings of "still a head or unreferenced".
+    fn is_head_of_its_group(&self, dev: usize, i: usize) -> bool {
+        let device = self.devices[dev];
+        let r = self.records[i];
+        !self.records().iter().enumerate().any(|(k, s)| {
+            bit(device.seen_records, k)
+                && s.epoch == r.epoch
+                && s.attempt == r.attempt
+                && bit(s.parents, i)
+        })
+    }
+
+    /// The re-encryption of record `source` under `epoch`, if the records hold it (R1). The
+    /// id is derived from the source and the epoch, so at most one such record exists.
+    fn reencryption_of(&self, source: usize, epoch: u8) -> Option<usize> {
+        self.records().iter().position(|r| {
+            r.kind == RecordKind::Reencryption && r.parents == 1u16 << source && r.epoch == epoch
+        })
+    }
+
+    /// The record that device `dev` writes to re-encrypt its own record `source` under its
+    /// selected header (R1). Its body is the body of `source`, and its parent is `source`.
+    fn reencrypt_record(&self, dev: usize, source: usize) -> Option<Record> {
+        let (epoch, attempt) = self.group(dev)?;
+        Some(Record {
+            writer: dev as u8,
+            parents: 1u16 << source,
+            body: self.records[source].body,
+            epoch,
+            attempt,
+            kind: RecordKind::Reencryption,
+        })
     }
 
     /// The high-water mark moves to the revision of the selected header
@@ -421,7 +553,7 @@ impl State {
         let base = after.selected(dev)?;
         let header = after.headers[base];
         let passes = header.epoch == 0
-            && after.heads(dev) == (1u8 << parent)
+            && after.heads(dev) == (1u16 << parent)
             && header.rev < MAX_HEADER_REVISION
             && (after.devices[dev].committed_from >> header.rev) & 1 == 0;
         if passes { Some(header.rev) } else { None }
@@ -435,7 +567,7 @@ impl State {
         }
         self.records[slot] = record;
         self.record_count += 1;
-        self.devices[usize::from(record.writer)].seen_records |= 1u8 << slot;
+        self.devices[usize::from(record.writer)].seen_records |= 1u16 << slot;
         Some(())
     }
 
@@ -559,6 +691,27 @@ impl Model for Protocol {
                 }
             }
 
+            // R1: once the device selects a header of a higher epoch, it re-encrypts each of
+            // its own records of an earlier epoch that are still heads of that epoch.
+            if let Some(epoch) = s.epoch(dev) {
+                for i in 0..records {
+                    let r = s.records[i];
+                    if usize::from(r.writer) != dev
+                        || !bit(device.seen_records, i)
+                        || r.epoch >= epoch
+                        || !s.is_head_of_its_group(dev, i)
+                    {
+                        continue;
+                    }
+                    let id = match s.reencryption_of(i, epoch) {
+                        Some(existing) => existing,
+                        None if room => records,
+                        None => continue,
+                    };
+                    out.push(Action::Reencrypt { dev, source: i, id });
+                }
+            }
+
             for i in 0..records {
                 if !bit(device.seen_records, i) {
                     out.push(Action::Sync {
@@ -586,12 +739,14 @@ impl Model for Protocol {
                     dev,
                     parent: head_ids[0],
                     id: records,
+                    attempt: s.rotation_writes + 1,
                 });
             }
 
             if let Rotation::InFlight {
                 dev: writer,
                 parent,
+                attempt,
             } = s.rotation
                 && usize::from(writer) == dev
             {
@@ -601,6 +756,7 @@ impl Model for Protocol {
                         dev,
                         header: s.header_total(),
                         rev: base_rev + 1,
+                        attempt,
                     }),
                     None => out.push(Action::RotateAbort { dev }),
                 }
@@ -631,13 +787,14 @@ impl Model for Protocol {
                 id,
                 parents,
             } => {
-                let epoch = s.epoch(dev)?;
+                let (epoch, attempt) = s.group(dev)?;
                 s.push_record(
                     Record {
                         writer: dev as u8,
                         parents,
                         body,
                         epoch,
+                        attempt,
                         kind: RecordKind::Edit,
                     },
                     id,
@@ -656,34 +813,58 @@ impl Model for Protocol {
                 id,
                 parents,
             } => {
-                let epoch = s.epoch(dev)?;
+                let (epoch, attempt) = s.group(dev)?;
                 s.push_record(
                     Record {
                         writer: dev as u8,
                         parents,
                         body,
                         epoch,
+                        attempt,
                         kind: RecordKind::Resolution,
                     },
                     id,
                 )?;
                 s.devices[dev].resolutions += 1;
             }
+            Action::Reencrypt { dev, source, id } => {
+                let record = s.reencrypt_record(dev, source)?;
+                if id < s.record_total() {
+                    // The record with the derived id exists. The write is identical, so it
+                    // changes nothing but the writer's view of it.
+                    if s.records[id] != record {
+                        return None;
+                    }
+                    s.devices[dev].seen_records |= 1u16 << id;
+                } else {
+                    s.push_record(record, id)?;
+                }
+            }
             Action::Sync { dev, file } => {
                 match file {
-                    File::Record(i) => s.devices[dev].seen_records |= 1u8 << i,
-                    File::Header(j) => s.devices[dev].seen_headers |= 1u8 << j,
+                    File::Record(i) => s.devices[dev].seen_records |= 1u16 << i,
+                    File::Header(j) => s.devices[dev].seen_headers |= 1u16 << j,
                 }
                 s.refresh_hwm(dev);
             }
-            Action::RotateWrite { dev, parent, id } => {
+            Action::RotateWrite {
+                dev,
+                parent,
+                id,
+                attempt,
+            } => {
+                // R3: the attempt id is drawn before the first record is written.
+                if attempt != s.rotation_writes + 1 {
+                    return None;
+                }
                 let body = s.records[parent].body;
                 s.push_record(
                     Record {
                         writer: dev as u8,
-                        parents: 1u8 << parent,
+                        parents: 1u16 << parent,
                         body,
                         epoch: 1,
+                        attempt,
                         kind: RecordKind::RotationCopy,
                     },
                     id,
@@ -692,17 +873,24 @@ impl Model for Protocol {
                 s.rotation = Rotation::InFlight {
                     dev: dev as u8,
                     parent: parent as u8,
+                    attempt,
                 };
             }
-            Action::RotateCommit { dev, header, rev } => {
+            Action::RotateCommit {
+                dev,
+                header,
+                rev,
+                attempt,
+            } => {
                 let Rotation::InFlight {
                     dev: writer,
                     parent,
+                    attempt: in_flight,
                 } = s.rotation
                 else {
                     return None;
                 };
-                if usize::from(writer) != dev {
+                if usize::from(writer) != dev || in_flight != attempt {
                     return None;
                 }
                 let base_rev = s.rotation_commit_base(dev, usize::from(parent))?;
@@ -715,12 +903,13 @@ impl Model for Protocol {
                         writer: dev as u8,
                         rev,
                         epoch: 1,
+                        attempt,
                         kind: HeaderKind::Rotation,
                     },
                     header,
                 )?;
-                s.devices[dev].seen_headers |= 1u8 << header;
-                s.devices[dev].committed_from |= 1u8 << base_rev;
+                s.devices[dev].seen_headers |= 1u16 << header;
+                s.devices[dev].committed_from |= 1u16 << base_rev;
                 s.refresh_hwm(dev);
                 s.rotation = Rotation::Committed;
             }
@@ -728,6 +917,7 @@ impl Model for Protocol {
                 let Rotation::InFlight {
                     dev: writer,
                     parent,
+                    ..
                 } = s.rotation
                 else {
                     return None;
@@ -751,12 +941,13 @@ impl Model for Protocol {
                         writer: dev as u8,
                         rev,
                         epoch: base_header.epoch,
+                        attempt: base_header.attempt,
                         kind: HeaderKind::PasswordChange,
                     },
                     header,
                 )?;
-                s.devices[dev].seen_headers |= 1u8 << header;
-                s.devices[dev].committed_from |= 1u8 << base_header.rev;
+                s.devices[dev].seen_headers |= 1u16 << header;
+                s.devices[dev].committed_from |= 1u16 << base_header.rev;
                 s.refresh_hwm(dev);
             }
         }
@@ -785,9 +976,10 @@ impl Model for Protocol {
 fn print_state(s: &State, indent: &str) {
     for (i, r) in s.records().iter().enumerate() {
         println!(
-            "{indent}r{i}: writer {}, epoch {}, body {}, parents {}, {:?}, seen by DevA: {}, DevB: {}",
+            "{indent}r{i}: writer {}, epoch {}, attempt {}, body {}, parents {}, {:?}, seen by DevA: {}, DevB: {}",
             DEVICE_NAMES[usize::from(r.writer)],
             r.epoch,
+            r.attempt,
             r.body,
             id_list(r.parents, "r"),
             r.kind,
@@ -797,10 +989,11 @@ fn print_state(s: &State, indent: &str) {
     }
     for (j, h) in s.headers().iter().enumerate() {
         println!(
-            "{indent}h{j}: writer {}, rev {}, epoch {}, {:?}, seen by DevA: {}, DevB: {}",
+            "{indent}h{j}: writer {}, rev {}, epoch {}, attempt {}, {:?}, seen by DevA: {}, DevB: {}",
             DEVICE_NAMES[usize::from(h.writer)],
             h.rev,
             h.epoch,
+            h.attempt,
             h.kind,
             bit(s.devices[DEV_A].seen_headers, j),
             bit(s.devices[DEV_B].seen_headers, j),
@@ -811,15 +1004,16 @@ fn print_state(s: &State, indent: &str) {
             .selected(dev)
             .map_or_else(|| "none".to_string(), |j| format!("h{j}"));
         println!(
-            "{indent}{}: selects {selected}, epoch {:?}, hwm {}, heads {}",
+            "{indent}{}: selects {selected}, epoch {:?}, attempt {:?}, hwm {}, heads {}",
             DEVICE_NAMES[dev],
             s.epoch(dev),
+            s.group(dev).map(|(_, a)| a),
             s.devices[dev].hwm,
             id_list(s.heads(dev), "r"),
         );
     }
     println!(
-        "{indent}rotation: {:?}, rotation writes {}",
+        "{indent}rotation: {:?}, rotation attempts {}",
         s.rotation, s.rotation_writes
     );
 }
@@ -860,6 +1054,9 @@ fn shortest_counterexample(name: &'static str, longest: usize) -> Option<(Vec<Ac
 fn main() {
     let checker = Protocol.checker().spawn_bfs().join();
     println!("Folder-backend sync protocol model, Stateright 0.31.0, breadth-first search");
+    println!(
+        "Bounds: MAX_EDITS {MAX_EDITS}, MAX_RESOLUTIONS {MAX_RESOLUTIONS}, MAX_ROTATION_WRITES {MAX_ROTATION_WRITES}, MAX_HEADER_REVISION {MAX_HEADER_REVISION}, MAX_RECORDS {MAX_RECORDS}, MAX_HEADERS {MAX_HEADERS}"
+    );
     println!("Distinct states explored: {}", checker.unique_state_count());
     println!("States generated, with repeats: {}", checker.state_count());
     println!();
