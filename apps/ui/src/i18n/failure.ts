@@ -31,6 +31,20 @@ export function failureText(t: TranslateFn, code: string, host: string): string 
       return t('error-sftp-closed');
     case 'invalid-path':
       return t('error-invalid-path');
+    case 'vault-locked':
+      return t('error-vault-locked');
+    case 'vault-absent':
+      return t('error-vault-absent');
+    case 'vault-exists':
+      return t('error-vault-exists');
+    case 'wrong-password':
+      return t('error-wrong-password');
+    case 'recovery-invalid':
+      return t('error-recovery-invalid');
+    case 'vault-integrity':
+      return t('error-vault-integrity');
+    case 'vault-io':
+      return t('error-vault-io');
     default:
       return t('error-unknown');
   }

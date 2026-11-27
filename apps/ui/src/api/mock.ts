@@ -1,7 +1,9 @@
 // In-memory backend for the browser and the tests. It implements the same contract as the Tauri commands, with the
 // same error codes and event order. Nothing is written to disk, and nothing is read from disk either: the SFTP tree,
-// the ssh config import and the file pickers are all stand-ins. The mock keeps no secret: it records only whether a
-// credential was given, so a password or key never sits in this module's state.
+// the ssh config import and the file pickers are all stand-ins. The mock keeps no host secret: it records only whether a
+// credential was given, so a password or key never sits in this module's state. The vault is the one exception. Its
+// master password is the fixed test value MOCK_VAULT_PASSWORD unless the mock created the vault, and it lives only in
+// this closure, for tests and screenshots. It is never logged and never stored outside the page.
 import { CoreErrorException } from './errors';
 import { decodeBase64, encodeBase64 } from './base64';
 import type {
@@ -10,9 +12,11 @@ import type {
   HostInput,
   HostView,
   ImportResult,
+  RecoveryCodeView,
   SessionEvent,
   SessionState,
   SftpEntry,
+  VaultStatus,
 } from './types';
 
 /** One call the mock's SFTP answered, recorded in order when the caller passes an array as sftpCalls. */
@@ -24,9 +28,19 @@ export interface SftpCall {
   isDir?: boolean;
 }
 
+/** The master password of the mock vault when the mock starts with a vault. It is a test value, not a secret. */
+export const MOCK_VAULT_PASSWORD = 'correct horse';
+/** The recovery code the mock returns from create_vault and accepts in restore_vault. It is a test value: 56 Base32 characters. */
+export const MOCK_RECOVERY_CODE = 'MOCK'.repeat(14);
+
 export interface MockOptions {
   /** Delay before a session reaches "connected", in milliseconds. Tests pass 0. */
   latencyMs?: number;
+  /**
+   * The vault at start. Unlocked by default, so the app shell renders at once. `locked` starts with a vault that opens
+   * with MOCK_VAULT_PASSWORD, and `absent` starts with no vault until create_vault runs.
+   */
+  vault?: VaultStatus;
   /** Host ids whose authentication fails. The session reports the error state with code auth-failed. */
   failAuthHostIds?: readonly string[];
   /** Host ids whose saved key differs from the key the server presents. These connect with host-key-changed. */
@@ -157,6 +171,11 @@ function validateSecret(auth: HostAuthInput): void {
   if (auth.kind === 'key' && !auth.keyPem.includes('PRIVATE KEY')) invalid();
 }
 
+/** The recovery code as the core compares it: no hyphens or spaces, and upper case. */
+function canonicalRecoveryCode(code: string): string {
+  return code.replace(/[\s-]/g, '').toUpperCase();
+}
+
 function seedSftpTree(): Map<string, MockNode> {
   const tree = new Map<string, MockNode>();
   const dir = (path: string) => tree.set(path, { kind: 'dir', size: null, modifiedMs: MOCK_MODIFIED_MS });
@@ -205,6 +224,9 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
   const sftpCalls = options.sftpCalls;
 
   const hosts = new Map<string, MockHost>();
+  let vaultStatus: VaultStatus = options.vault ?? 'unlocked';
+  // The mock's vault password. Null while no vault exists. See the module comment for why it is held at all.
+  let vaultPassword: string | null = vaultStatus === 'absent' ? null : MOCK_VAULT_PASSWORD;
   // The key the user trusted for each host. A host with no entry is unknown.
   const knownKeys = new Map<string, string>();
   const sessions = new Map<string, MockSession>();
@@ -237,6 +259,16 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
   function setState(session: MockSession, state: SessionState, code: string | null): void {
     session.state = state;
     emit({ sessionId: session.id, kind: 'state', state, code });
+  }
+
+  /** Host operations need an open vault, as the core needs the vault key to read the host records. */
+  function requireUnlocked(): void {
+    if (vaultStatus === 'absent') throw new CoreErrorException('vault-absent', null);
+    if (vaultStatus === 'locked') throw new CoreErrorException('vault-locked', null);
+  }
+
+  function requireVault(): void {
+    if (vaultStatus === 'absent') throw new CoreErrorException('vault-absent', null);
   }
 
   function requireHost(hostId: string): MockHost {
@@ -342,10 +374,47 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
 
   return {
     async listHosts() {
+      requireUnlocked();
       return [...hosts.values()].map((host) => cloneView(host.view));
     },
 
+    async vaultStatus() {
+      return vaultStatus;
+    },
+
+    async createVault(password) {
+      if (vaultStatus !== 'absent') throw new CoreErrorException('vault-exists', null);
+      if (password === '') invalid();
+      vaultPassword = password;
+      vaultStatus = 'unlocked';
+      const view: RecoveryCodeView = { code: MOCK_RECOVERY_CODE };
+      return view;
+    },
+
+    async unlockVault(password) {
+      requireVault();
+      if (vaultStatus === 'unlocked') return;
+      if (password !== vaultPassword) throw new CoreErrorException('wrong-password', null);
+      vaultStatus = 'unlocked';
+    },
+
+    async lockVault() {
+      requireVault();
+      vaultStatus = 'locked';
+    },
+
+    async restoreVault(recoveryCode, newPassword) {
+      requireVault();
+      if (canonicalRecoveryCode(recoveryCode) !== MOCK_RECOVERY_CODE) {
+        throw new CoreErrorException('recovery-invalid', null);
+      }
+      if (newPassword === '') invalid();
+      vaultPassword = newPassword;
+      vaultStatus = 'unlocked';
+    },
+
     async addHost(input) {
+      requireUnlocked();
       validateFields(input);
       // add_host never takes null: the credential is required for a new host.
       if (input.auth === null) invalid();
@@ -367,6 +436,7 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     },
 
     async updateHost(hostId, input) {
+      requireUnlocked();
       const host = requireHost(hostId);
       validateFields(input);
       // A null credential keeps the stored secret. A given one replaces it and must be valid.
@@ -386,12 +456,14 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     },
 
     async removeHost(hostId) {
+      requireUnlocked();
       requireHost(hostId);
       hosts.delete(hostId);
       knownKeys.delete(hostId);
     },
 
     async importSshConfig(_path) {
+      requireUnlocked();
       // The mock never reads a file. Every call looks at the same stand-in configuration.
       const imported: HostView[] = [];
       for (const entry of SSH_CONFIG_NEW_HOSTS) {
@@ -420,6 +492,7 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     },
 
     async connect(hostId, trustHostKey, cols, rows) {
+      requireUnlocked();
       const host = requireHost(hostId);
       checkHostKey(host, trustHostKey);
 
@@ -478,6 +551,7 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     },
 
     async sftpOpen(hostId, trustHostKey) {
+      requireUnlocked();
       const host = requireHost(hostId);
       checkHostKey(host, trustHostKey);
       if (!host.hasCredential || failAuth.has(hostId)) {

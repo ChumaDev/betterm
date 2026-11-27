@@ -22,7 +22,8 @@ export type ShortcutAction =
   | { type: 'reconnect' }
   | { type: 'toggle-sidebar' }
   | { type: 'settings' }
-  | { type: 'sftp-toggle' };
+  | { type: 'sftp-toggle' }
+  | { type: 'lock' };
 
 /** One key with its modifiers. `key` is lowercase for letters, as the matcher compares them. */
 export interface Chord {
@@ -55,6 +56,8 @@ export const KEYMAP: readonly Binding[] = [
   { action: { type: 'toggle-sidebar' }, mac: [ctrl('b', true)], other: [ctrl('b', true)] },
   { action: { type: 'settings' }, mac: [ctrl(',')], other: [ctrl(',')] },
   { action: { type: 'sftp-toggle' }, mac: [cmd('m', true)], other: [ctrl('m', true)] },
+  // Lock vault (docs/DESIGN.md section 5.3, ux-conventions Shortcuts).
+  { action: { type: 'lock' }, mac: [cmd('l', true)], other: [ctrl('l', true)] },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(
     (index): Binding => ({
       action: { type: 'go-to-tab', index },

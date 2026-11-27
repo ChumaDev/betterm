@@ -30,6 +30,8 @@ interface SidebarProps {
   onEdit: (host: HostView) => void;
   onRemove: (host: HostView) => void;
   onOpenPalette: () => void;
+  /** Locks the vault. The footer button shows only when the shell has a lock action. */
+  onLock?: () => void;
 }
 
 const HOST_STATUS_KEY: Record<DotStatus, 'host-status-connected' | 'host-status-blocked' | 'host-status-offline'> = {
@@ -141,6 +143,7 @@ export function Sidebar(props: SidebarProps) {
     onEdit,
     onRemove,
     onOpenPalette,
+    onLock,
   } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   // The tag filter is one tag at a time. It is null when no chip is selected.
@@ -353,6 +356,21 @@ export function Sidebar(props: SidebarProps) {
           {navItem('settings', 'settings', t('nav-settings'))}
         </ul>
       </div>
+
+      {onLock && (
+        <div className="side-foot">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm side-lock"
+            onClick={() => onLock()}
+            title={`${t('action-lock-vault')} (${shortcutLabel({ type: 'lock' }, CURRENT_PLATFORM) ?? ''})`}
+          >
+            <Icon name="lock" className="btn-icon" />
+            <span>{t('action-lock-vault')}</span>
+            <kbd>{shortcutLabel({ type: 'lock' }, CURRENT_PLATFORM)}</kbd>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

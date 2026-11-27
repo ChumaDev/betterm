@@ -47,7 +47,25 @@ export type CoreErrorCode =
   | 'path-exists'
   | 'permission-denied'
   | 'sftp-closed'
-  | 'invalid-path';
+  | 'invalid-path'
+  | 'vault-locked'
+  | 'vault-absent'
+  | 'vault-exists'
+  | 'wrong-password'
+  | 'recovery-invalid'
+  | 'vault-integrity'
+  | 'vault-io';
+
+/** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */
+export type VaultStatus = 'absent' | 'locked' | 'unlocked';
+
+/**
+ * The recovery code, returned once by create_vault. The UI shows it, keeps it only while the create screen is open,
+ * and drops it when the user continues. Nothing else in the UI holds it.
+ */
+export interface RecoveryCodeView {
+  code: string;
+}
 
 export interface CoreError {
   code: CoreErrorCode | (string & {});
@@ -117,6 +135,16 @@ export interface BettermApi {
   sftpRemove(sftpId: string, path: string, isDir: boolean): Promise<void>;
   sftpRename(sftpId: string, fromPath: string, toPath: string): Promise<void>;
   sftpClose(sftpId: string): Promise<void>;
+  /** Reports whether the vault is absent, locked or unlocked. The first screen follows it. */
+  vaultStatus(): Promise<VaultStatus>;
+  /** Creates the vault. The recovery code comes back once, and the caller must show it before it is dropped. */
+  createVault(password: string): Promise<RecoveryCodeView>;
+  /** Opens the vault with the master password. Fails with wrong-password when the password does not open it. */
+  unlockVault(password: string): Promise<void>;
+  /** Locks the vault and drops its keys from memory. */
+  lockVault(): Promise<void>;
+  /** Opens the vault with a recovery code and sets a new master password. The code is not changed. */
+  restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
 }

@@ -2,19 +2,24 @@
 // Run `pnpm gen:messages` after changing en-US and commit the result (ADR 0010).
 
 export const MESSAGE_IDS = [
+  "action-back-to-unlock",
   "action-cancel",
   "action-clear-search",
   "action-close",
   "action-close-tab",
   "action-connect",
+  "action-continue",
   "action-copy",
   "action-copy-address",
   "action-create-folder",
+  "action-create-vault",
+  "action-creating-vault",
   "action-delete",
   "action-discard-changes",
   "action-edit-host",
   "action-import-ssh-config",
   "action-keep-editing",
+  "action-lock-vault",
   "action-new-group",
   "action-new-host",
   "action-new-tab",
@@ -24,9 +29,13 @@ export const MESSAGE_IDS = [
   "action-refresh",
   "action-remove-host",
   "action-rename",
+  "action-restore-vault",
+  "action-restore-with-code",
+  "action-restoring",
   "action-retry",
   "action-save-host",
   "action-trust-and-connect",
+  "action-unlocking",
   "add-host-discard-body",
   "add-host-discard-title",
   "add-host-memory-note",
@@ -34,6 +43,8 @@ export const MESSAGE_IDS = [
   "app-name",
   "auth-key",
   "auth-password",
+  "create-intro",
+  "create-title",
   "edit-host-discard-body",
   "edit-host-title",
   "empty-body",
@@ -46,19 +57,31 @@ export const MESSAGE_IDS = [
   "error-invalid-path",
   "error-key-format",
   "error-key-required",
+  "error-master-password-required",
   "error-name-required",
   "error-not-found",
   "error-not-implemented",
+  "error-password-mismatch",
   "error-password-required",
+  "error-password-too-short",
   "error-path-exists",
   "error-permission-denied",
   "error-port-range",
+  "error-recovery-code-required",
+  "error-recovery-code-typing",
+  "error-recovery-invalid",
   "error-session-closed",
   "error-sftp-closed",
   "error-sftp-failed",
   "error-unknown",
   "error-unreachable",
   "error-username-required",
+  "error-vault-absent",
+  "error-vault-exists",
+  "error-vault-integrity",
+  "error-vault-io",
+  "error-vault-locked",
+  "error-wrong-password",
   "field-auth",
   "field-group",
   "field-group-hint",
@@ -138,8 +161,20 @@ export const MESSAGE_IDS = [
   "quick-error-host",
   "quick-error-port",
   "quick-error-user",
+  "recovery-code-hint",
+  "recovery-code-label",
+  "recovery-copied",
+  "recovery-copy-failed",
+  "recovery-intro",
+  "recovery-stored-label",
+  "recovery-stored-required",
+  "recovery-title",
   "remove-host-body",
   "remove-host-title",
+  "restore-confirm-label",
+  "restore-intro",
+  "restore-password-label",
+  "restore-title",
   "rotation-help-text",
   "search-hosts-label",
   "search-hosts-placeholder",
@@ -203,24 +238,33 @@ export const MESSAGE_IDS = [
   "terminal-banner-closed",
   "terminal-banner-connecting",
   "terminal-label",
+  "unlock-intro",
+  "vault-confirm-label",
+  "vault-password-hint",
+  "vault-password-label",
 ] as const;
 
 export type MessageId = (typeof MESSAGE_IDS)[number];
 
 export interface MessageVariables {
+  "action-back-to-unlock": Record<never, never>;
   "action-cancel": Record<never, never>;
   "action-clear-search": Record<never, never>;
   "action-close": Record<never, never>;
   "action-close-tab": Record<never, never>;
   "action-connect": Record<never, never>;
+  "action-continue": Record<never, never>;
   "action-copy": Record<never, never>;
   "action-copy-address": Record<never, never>;
   "action-create-folder": Record<never, never>;
+  "action-create-vault": Record<never, never>;
+  "action-creating-vault": Record<never, never>;
   "action-delete": Record<never, never>;
   "action-discard-changes": Record<never, never>;
   "action-edit-host": Record<never, never>;
   "action-import-ssh-config": Record<never, never>;
   "action-keep-editing": Record<never, never>;
+  "action-lock-vault": Record<never, never>;
   "action-new-group": Record<never, never>;
   "action-new-host": Record<never, never>;
   "action-new-tab": Record<never, never>;
@@ -230,9 +274,13 @@ export interface MessageVariables {
   "action-refresh": Record<never, never>;
   "action-remove-host": Record<never, never>;
   "action-rename": Record<never, never>;
+  "action-restore-vault": Record<never, never>;
+  "action-restore-with-code": Record<never, never>;
+  "action-restoring": Record<never, never>;
   "action-retry": Record<never, never>;
   "action-save-host": Record<never, never>;
   "action-trust-and-connect": Record<never, never>;
+  "action-unlocking": Record<never, never>;
   "add-host-discard-body": Record<never, never>;
   "add-host-discard-title": Record<never, never>;
   "add-host-memory-note": Record<never, never>;
@@ -240,6 +288,8 @@ export interface MessageVariables {
   "app-name": Record<never, never>;
   "auth-key": Record<never, never>;
   "auth-password": Record<never, never>;
+  "create-intro": Record<never, never>;
+  "create-title": Record<never, never>;
   "edit-host-discard-body": Record<never, never>;
   "edit-host-title": Record<never, never>;
   "empty-body": Record<never, never>;
@@ -252,19 +302,31 @@ export interface MessageVariables {
   "error-invalid-path": Record<never, never>;
   "error-key-format": Record<never, never>;
   "error-key-required": Record<never, never>;
+  "error-master-password-required": Record<never, never>;
   "error-name-required": Record<never, never>;
   "error-not-found": Record<never, never>;
   "error-not-implemented": Record<never, never>;
+  "error-password-mismatch": Record<never, never>;
   "error-password-required": Record<never, never>;
+  "error-password-too-short": Record<never, never>;
   "error-path-exists": Record<never, never>;
   "error-permission-denied": Record<never, never>;
   "error-port-range": Record<never, never>;
+  "error-recovery-code-required": Record<never, never>;
+  "error-recovery-code-typing": Record<never, never>;
+  "error-recovery-invalid": Record<never, never>;
   "error-session-closed": Record<never, never>;
   "error-sftp-closed": Record<never, never>;
   "error-sftp-failed": Record<never, never>;
   "error-unknown": Record<never, never>;
   "error-unreachable": { host: string };
   "error-username-required": Record<never, never>;
+  "error-vault-absent": Record<never, never>;
+  "error-vault-exists": Record<never, never>;
+  "error-vault-integrity": Record<never, never>;
+  "error-vault-io": Record<never, never>;
+  "error-vault-locked": Record<never, never>;
+  "error-wrong-password": Record<never, never>;
   "field-auth": Record<never, never>;
   "field-group": Record<never, never>;
   "field-group-hint": Record<never, never>;
@@ -344,8 +406,20 @@ export interface MessageVariables {
   "quick-error-host": Record<never, never>;
   "quick-error-port": Record<never, never>;
   "quick-error-user": Record<never, never>;
+  "recovery-code-hint": Record<never, never>;
+  "recovery-code-label": Record<never, never>;
+  "recovery-copied": Record<never, never>;
+  "recovery-copy-failed": Record<never, never>;
+  "recovery-intro": Record<never, never>;
+  "recovery-stored-label": Record<never, never>;
+  "recovery-stored-required": Record<never, never>;
+  "recovery-title": Record<never, never>;
   "remove-host-body": Record<never, never>;
   "remove-host-title": { host: string };
+  "restore-confirm-label": Record<never, never>;
+  "restore-intro": Record<never, never>;
+  "restore-password-label": Record<never, never>;
+  "restore-title": Record<never, never>;
   "rotation-help-text": Record<never, never>;
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
@@ -409,6 +483,10 @@ export interface MessageVariables {
   "terminal-banner-closed": Record<never, never>;
   "terminal-banner-connecting": { host: string };
   "terminal-label": { host: string };
+  "unlock-intro": Record<never, never>;
+  "vault-confirm-label": Record<never, never>;
+  "vault-password-hint": Record<never, never>;
+  "vault-password-label": Record<never, never>;
 }
 
 /** The arguments a message takes: an empty tuple when the message has no placeholders. */

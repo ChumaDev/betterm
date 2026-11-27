@@ -10,8 +10,10 @@ import {
   type HostInput,
   type HostView,
   type ImportResult,
+  type RecoveryCodeView,
   type SessionEvent,
   type SftpEntry,
+  type VaultStatus,
 } from './types';
 
 /** True when the page runs inside a Tauri webview. Tauri sets this global before the page scripts run. */
@@ -50,6 +52,11 @@ export function createTauriBackend(): BettermApi {
     sftpRemove: (sftpId, path, isDir) => call<void>('sftp_remove', { sftpId, path, isDir }),
     sftpRename: (sftpId, fromPath, toPath) => call<void>('sftp_rename', { sftpId, fromPath, toPath }),
     sftpClose: (sftpId) => call<void>('sftp_close', { sftpId }),
+    vaultStatus: () => call<VaultStatus>('vault_status'),
+    createVault: (password) => call<RecoveryCodeView>('create_vault', { password }),
+    unlockVault: (password) => call<void>('unlock_vault', { password }),
+    lockVault: () => call<void>('lock_vault'),
+    restoreVault: (recoveryCode, newPassword) => call<void>('restore_vault', { recoveryCode, newPassword }),
     onSessionEvent(handler) {
       let unlisten: UnlistenFn | null = null;
       let stopped = false;
@@ -69,4 +76,4 @@ export function createTauriBackend(): BettermApi {
  * The backend the app uses by default. The runtime is detected once, when this module loads, because Tauri sets its
  * global before the page scripts run. Tests replace this value through ApiProvider.
  */
-export const api: BettermApi = isTauriRuntime() ? createTauriBackend() : createMockBackend();
+export const api: BettermApi = isTauriRuntime() ? createTauriBackend() : createMockBackend({ vault: 'locked' });

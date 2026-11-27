@@ -43,7 +43,15 @@ type DialogState =
   /** `replaceTabId` names a tab that the connection replaces, such as a failed Quick connect tab being reconnected. */
   | { kind: 'quick-connect'; initial: string; replaceTabId: string | null };
 
-export function App() {
+interface AppProps {
+  /**
+   * Locks the vault. The gate supplies it, and it unmounts this shell once the vault is locked. Without it, the app has
+   * no lock action, so the tests that render the shell alone keep their behaviour.
+   */
+  onLock?: () => Promise<void>;
+}
+
+export function App({ onLock }: AppProps = {}) {
   const api = useApi();
   const { t } = useI18n();
   const [hosts, setHosts] = useState<HostView[]>([]);
@@ -71,6 +79,8 @@ export function App() {
   useEffect(() => {
     tabsRef.current = tabs;
   });
+  // Set once a lock starts. A connection that completes after it is closed at once, because the lock clears the tabs.
+  const lockingRef = useRef(false);
 
   const current = activeTab(tabs);
   const modalOpen = dialog !== null || paletteOpen || panelModal;
@@ -130,8 +140,9 @@ export function App() {
     const size = sizes.current.get(tabId) ?? DEFAULT_SIZE;
     try {
       const sessionId = await api.connect(host.id, trust, size.cols, size.rows);
-      if (!tabsRef.current.tabs.some((tab) => tab.id === tabId)) {
-        // The tab closed while the connection was opening, so the new session has no owner and closes at once.
+      if (lockingRef.current || !tabsRef.current.tabs.some((tab) => tab.id === tabId)) {
+        // The tab closed, or the vault is locking, while the connection was opening. The new session has no owner
+        // and closes at once.
         void api.sessionClose(sessionId).catch(() => undefined);
         return;
       }
@@ -310,6 +321,26 @@ export function App() {
     setDialog({ kind: 'quick-connect', initial: '', replaceTabId: null });
   }
 
+  /**
+   * Locks the vault (docs/DESIGN.md section 5.3). The open sessions are closed first, because the lock clears the tabs
+   * that own them, and a session with no tab could not be closed later. Then the gate locks the vault and unmounts this
+   * shell. If the backend refuses the lock, the shell stays open and says why.
+   */
+  async function lockNow() {
+    if (!onLock || lockingRef.current) return;
+    lockingRef.current = true;
+    const openSessions = tabsRef.current.tabs.flatMap((tab) =>
+      tab.sessionId !== null && tab.status !== 'closed' ? [tab.sessionId] : [],
+    );
+    await Promise.all(openSessions.map((sessionId) => api.sessionClose(sessionId).catch(() => undefined)));
+    try {
+      await onLock();
+    } catch (thrown) {
+      lockingRef.current = false;
+      setNotice(failureText(t, toCoreError(thrown).code, ''));
+    }
+  }
+
   function runShortcut(action: ShortcutAction) {
     const state = tabsRef.current;
     const active = activeTab(state);
@@ -348,6 +379,9 @@ export function App() {
         break;
       case 'sftp-toggle':
         if (active) toggleSftp(active.id);
+        break;
+      case 'lock':
+        void lockNow();
         break;
     }
   }
@@ -469,6 +503,7 @@ export function App() {
           onImport={() => void importHosts()}
           onRemove={(host) => setDialog({ kind: 'remove-host', host })}
           onOpenPalette={() => setPaletteOpen(true)}
+          onLock={onLock ? () => void lockNow() : undefined}
         />
       )}
 

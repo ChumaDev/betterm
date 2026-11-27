@@ -272,3 +272,46 @@ error-path-exists = An item with this name already exists here. Choose another n
 error-permission-denied = The server does not allow this for your account. Choose another folder.
 error-sftp-closed = The file connection is closed. Open the panel again to reconnect.
 error-invalid-path = That name or path is not valid. Remove any slash from the name, then try again.
+
+## Vault: create, unlock, restore and lock (docs/DESIGN.md sections 5.2 to 5.4)
+## The copy says plainly that the master password and the recovery code are the only way back into the vault.
+
+create-title = Create your vault
+create-intro = Your master password and recovery code are the only way back into this vault. Betterm cannot reset either one for you.
+vault-password-label = Master password
+vault-password-hint = At least 12 characters.
+vault-confirm-label = Confirm master password
+action-create-vault = Create vault
+action-creating-vault = Creating vault…
+recovery-title = Save your recovery code
+recovery-intro = Betterm shows this code once and does not keep a copy. Together with your master password, it is the only way back into this vault. Store it somewhere safe before you continue.
+recovery-code-label = Recovery code
+recovery-copied = Recovery code copied.
+recovery-copy-failed = Could not copy the code. Select it and copy it by hand.
+recovery-stored-label = I stored the recovery code
+recovery-stored-required = Confirm that you stored the recovery code before you continue.
+action-continue = Continue
+unlock-intro = Enter your master password to unlock the vault.
+action-unlocking = Unlocking…
+action-restore-with-code = Restore with recovery code
+restore-title = Restore with recovery code
+restore-intro = Enter the recovery code from when you created the vault, then choose a new master password. The recovery code does not change.
+recovery-code-hint = Hyphens and spaces are optional.
+restore-password-label = New master password
+restore-confirm-label = Confirm new master password
+action-restore-vault = Restore vault
+action-restoring = Restoring…
+action-back-to-unlock = Back to unlock
+action-lock-vault = Lock vault
+error-password-too-short = Use at least 12 characters for the master password.
+error-password-mismatch = The two passwords do not match.
+error-master-password-required = Enter the master password.
+error-recovery-code-required = Enter the recovery code.
+error-recovery-code-typing = This recovery code has a typing error. Check each group.
+error-vault-locked = The vault is locked. Unlock it to continue.
+error-vault-absent = No vault exists yet. Create one to continue.
+error-vault-exists = A vault already exists. Unlock it instead.
+error-wrong-password = Could not unlock with this password.
+error-recovery-invalid = That recovery code does not match this vault.
+error-vault-integrity = Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.
+error-vault-io = Betterm could not read or write the vault. Check that its folder is available, then try again.
