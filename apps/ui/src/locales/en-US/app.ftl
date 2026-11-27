@@ -198,7 +198,6 @@ host-picker-empty = No hosts yet. Add a host first, then open it in a tab.
 term-search-label = Search output
 term-sftp-label = SFTP panel
 term-more-label = More actions
-term-latency-label = Latency
 status-size = { $cols } × { $rows }
 status-size-label = Terminal size
 status-encoding-label = Text encoding

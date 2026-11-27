@@ -147,7 +147,6 @@ export const MESSAGE_IDS = [
   "tag-planned",
   "tag-planned-m2",
   "tag-remove",
-  "term-latency-label",
   "term-more-label",
   "term-search-label",
   "term-sftp-label",
@@ -304,7 +303,6 @@ export interface MessageVariables {
   "tag-planned": Record<never, never>;
   "tag-planned-m2": Record<never, never>;
   "tag-remove": { tag: string };
-  "term-latency-label": Record<never, never>;
   "term-more-label": Record<never, never>;
   "term-search-label": Record<never, never>;
   "term-sftp-label": Record<never, never>;

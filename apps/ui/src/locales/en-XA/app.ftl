@@ -195,7 +195,6 @@ host-picker-empty = [Ñö ĥöšţš ÿéţ. Àđđ à ĥöšţ ƒïŗšţ, ţĥ
 term-search-label = [Šéàŗçĥ öüţþüţ~~~~]
 term-sftp-label = [ŠƑŢÞ þàñéļ~~~]
 term-more-label = [Ɱöŗé àçţïöñš~~~~]
-term-latency-label = [Ļàţéñçÿ~~~]
 status-size = [{ $cols } × { $rows }]
 status-size-label = [Ţéŗɱïñàļ šïžé~~~~]
 status-encoding-label = [Ţéẋţ éñçöđïñĝ~~~~]

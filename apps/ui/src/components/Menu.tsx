@@ -98,7 +98,11 @@ export function Menu({ label, items, placement, except, onClose }: MenuProps) {
       className="menu"
       style={style}
       onKeyDown={handleKeyDown}
-      onContextMenu={(event) => event.preventDefault()}
+      onContextMenu={(event) => {
+        // A right click inside the menu must not reach the row it belongs to, which would open the menu again.
+        event.preventDefault();
+        event.stopPropagation();
+      }}
     >
       {items.map((item) => (
         <button

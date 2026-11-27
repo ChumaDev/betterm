@@ -199,7 +199,6 @@ host-picker-empty = Хостов пока нет. Сначала добавьт�
 term-search-label = Поиск в выводе
 term-sftp-label = Панель SFTP
 term-more-label = Другие действия
-term-latency-label = Задержка
 status-size = { $cols } × { $rows }
 status-size-label = Размер терминала
 status-encoding-label = Кодировка текста
