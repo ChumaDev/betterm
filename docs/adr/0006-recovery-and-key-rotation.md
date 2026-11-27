@@ -1,6 +1,6 @@
 # ADR 0006: Recovery Key, recovery authentication and key rotation
 
-Status: Proposed, 2026-11-26. Blocked: open high-severity inconsistencies remain; no protocol code until a human cryptographic review closes them.
+Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 
 ## Context
 

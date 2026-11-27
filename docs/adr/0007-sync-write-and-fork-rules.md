@@ -1,6 +1,6 @@
 # ADR 0007: Sync write and fork rules
 
-Status: Proposed, 2026-11-26. Blocked: open high-severity inconsistencies remain; no protocol code until a human cryptographic review closes them. Amended 2026-11-26: record envelope and AAD, integer encoding, key epochs, missing references, headroom, the definition of a head, the step-up actions for header writes, the header MAC and its encoding, the header check order after a key epoch change, the header fork procedure and its tie-break, and the orphans of a rotation. Supersedes the record format and AAD of ADR 0002, and the acceptance, fork, manifest and folder rules of ADR 0003.
+Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 
 ## Context
 

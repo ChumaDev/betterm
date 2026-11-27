@@ -1,6 +1,6 @@
 # ADR 0008: Transport, abuse control and enumeration resistance
 
-Status: Proposed, 2026-11-26. Blocked: open high-severity inconsistencies remain; no protocol code until a human cryptographic review closes them. Amended 2026-11-26: the step-up actions and the routes that check them, the password change and recovery reset routes, the step-up timing of a password change and of a rotation, invite consumption, the registration modes and the verification flow, the hmac dependency, and the status of the code and of the tests.
+Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 
 ## Context
 
