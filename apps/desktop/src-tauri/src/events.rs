@@ -47,8 +47,15 @@ mod tests {
     /// A connect to a port where nothing listens fails at once, and it emits `connecting` then `error`.
     #[test]
     fn a_failed_connect_reaches_the_webview_under_the_contract_event_name() {
+        let scratch = crate::test_support::Scratch::new("events");
+        let core = Betterm::with_vault_path(scratch.path().join("betterm.vault"));
+        core.create_vault(betterm_core::SecretString::new(
+            "correct horse battery".to_owned(),
+        ))
+        .expect("the test vault is created");
         let app = mock_builder()
-            .manage(Betterm::new())
+            .manage(scratch)
+            .manage(core)
             .build(mock_context(noop_assets()))
             .expect("the test app builds");
         let (sender, received) = mpsc::channel::<Value>();

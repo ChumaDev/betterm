@@ -15,6 +15,28 @@ use tokio::time::timeout;
 
 /// No single wait in this test may exceed this.
 const EVENT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// A temporary folder for the vault file, removed when the test ends, even when it fails.
+struct Scratch(std::path::PathBuf);
+
+impl Scratch {
+    fn new() -> Self {
+        let path =
+            std::env::temp_dir().join(format!("betterm-core-integration-{}", uuid::Uuid::now_v7()));
+        std::fs::create_dir_all(&path).expect("a temporary folder");
+        Self(path)
+    }
+
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
 /// The message the test needs when the fixture is missing.
 const SETUP_HINT: &str =
     "run scripts/ssh-integration.sh, which starts the fixture and sets these variables";
@@ -80,7 +102,11 @@ async fn a_confirmed_host_key_opens_a_shell_that_streams_output() {
     let user = env_var("BETTERM_TEST_USER");
     let password = env_var("BETTERM_TEST_PASSWORD");
 
-    let betterm = Betterm::new();
+    let scratch = Scratch::new();
+    let betterm = Betterm::with_vault_path(scratch.path().join("vault.betterm"));
+    betterm
+        .create_vault(SecretString::new("integration-vault-password".to_owned()))
+        .expect("the vault is created");
     let mut events = betterm
         .event_receiver()
         .expect("the event receiver is free");

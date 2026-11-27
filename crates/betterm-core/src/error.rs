@@ -1,7 +1,9 @@
 use core::fmt;
 
+use betterm_crypto::CryptoError;
 use betterm_sftp::SftpError;
 use betterm_ssh::SshError;
+use betterm_vault::VaultError;
 use serde::Serialize;
 use thiserror::Error;
 
@@ -41,6 +43,22 @@ pub enum ErrorCode {
     SftpClosed,
     /// An SFTP path is empty or holds a NUL byte. The detail is always absent.
     InvalidPath,
+    /// The vault exists but is locked, so the hosts and known hosts cannot be read or written. The detail is always
+    /// absent.
+    VaultLocked,
+    /// No vault file is at the configured path, or no path is configured. The detail is always absent.
+    VaultAbsent,
+    /// A vault already exists at the path, so nothing was created. The detail is always absent.
+    VaultExists,
+    /// The password does not open the vault. The detail is always absent.
+    WrongPassword,
+    /// The recovery code is malformed, or it does not open the vault. The detail is always absent.
+    RecoveryInvalid,
+    /// The vault file fails its integrity check, or its layout is malformed. The detail is always absent.
+    VaultIntegrity,
+    /// The vault file could not be read or written, or the operating system random source failed. The detail is
+    /// always absent.
+    VaultIo,
 }
 
 impl ErrorCode {
@@ -62,6 +80,13 @@ impl ErrorCode {
             Self::PermissionDenied => "permission-denied",
             Self::SftpClosed => "sftp-closed",
             Self::InvalidPath => "invalid-path",
+            Self::VaultLocked => "vault-locked",
+            Self::VaultAbsent => "vault-absent",
+            Self::VaultExists => "vault-exists",
+            Self::WrongPassword => "wrong-password",
+            Self::RecoveryInvalid => "recovery-invalid",
+            Self::VaultIntegrity => "vault-integrity",
+            Self::VaultIo => "vault-io",
         }
     }
 }
@@ -104,6 +129,31 @@ impl CoreError {
     #[must_use]
     pub fn detail(&self) -> Option<&str> {
         self.detail.as_deref()
+    }
+}
+
+/// Maps every betterm-vault error to a contract code. The vault codes carry no detail.
+///
+/// `NotFound` maps to `not-found`, which is right for an item. Opening or restoring a vault maps a missing file to
+/// `vault-absent` before this mapping runs. A failed random source is `vault-io`, and every other crypto failure is
+/// `vault-integrity`, because the file or its keys did not check out.
+impl From<VaultError> for CoreError {
+    fn from(error: VaultError) -> Self {
+        let code = match error {
+            VaultError::NotImplemented => ErrorCode::NotImplemented,
+            VaultError::WrongPassword => ErrorCode::WrongPassword,
+            VaultError::RecoveryInvalid => ErrorCode::RecoveryInvalid,
+            VaultError::NotFound => ErrorCode::NotFound,
+            // The core removes a key only when no host refers to it, and it ignores this refusal. No command returns
+            // it, so the code is a fixed fallback.
+            VaultError::InUse => ErrorCode::InvalidInput,
+            VaultError::AlreadyExists => ErrorCode::VaultExists,
+            VaultError::Io(_) | VaultError::Crypto(CryptoError::RandomSource) => ErrorCode::VaultIo,
+            VaultError::Format | VaultError::Integrity | VaultError::Crypto(_) => {
+                ErrorCode::VaultIntegrity
+            }
+        };
+        Self::of(code)
     }
 }
 
@@ -279,6 +329,13 @@ mod tests {
             ErrorCode::PermissionDenied,
             ErrorCode::SftpClosed,
             ErrorCode::InvalidPath,
+            ErrorCode::VaultLocked,
+            ErrorCode::VaultAbsent,
+            ErrorCode::VaultExists,
+            ErrorCode::WrongPassword,
+            ErrorCode::RecoveryInvalid,
+            ErrorCode::VaultIntegrity,
+            ErrorCode::VaultIo,
         ];
         for code in codes {
             assert_eq!(
@@ -290,6 +347,31 @@ mod tests {
         let strings: std::collections::BTreeSet<&str> =
             codes.iter().map(|code| code.as_str()).collect();
         assert_eq!(strings.len(), codes.len());
+    }
+
+    #[test]
+    fn every_vault_error_maps_to_its_code_with_no_detail() {
+        let cases = [
+            (VaultError::NotImplemented, "not-implemented"),
+            (VaultError::WrongPassword, "wrong-password"),
+            (VaultError::RecoveryInvalid, "recovery-invalid"),
+            (VaultError::NotFound, "not-found"),
+            (VaultError::InUse, "invalid-input"),
+            (VaultError::AlreadyExists, "vault-exists"),
+            (VaultError::Io(std::io::ErrorKind::Other), "vault-io"),
+            (VaultError::Format, "vault-integrity"),
+            (VaultError::Integrity, "vault-integrity"),
+            (VaultError::Crypto(CryptoError::RandomSource), "vault-io"),
+            (
+                VaultError::Crypto(CryptoError::MacMismatch),
+                "vault-integrity",
+            ),
+        ];
+        for (error, code) in cases {
+            let mapped = CoreError::from(error);
+            assert_eq!(mapped.code().as_str(), code);
+            assert_eq!(mapped.detail(), None);
+        }
     }
 
     #[test]

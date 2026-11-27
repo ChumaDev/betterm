@@ -16,6 +16,8 @@ workspace = true
 [dependencies]
 betterm-core.workspace = true
 tauri.workspace = true
+# Derives the one IPC view type the shell defines (RecoveryCodeView). The workspace pin has no derive feature.
+serde = { workspace = true, features = ["derive"] }
 # File pickers in the webview (ADR 0001). The 2.x line, pinned in the root Cargo.toml, because 3.0 is alpha.
 tauri-plugin-dialog.workspace = true
 

@@ -1,13 +1,21 @@
-//! Hosts, held in memory for the life of the process. This slice writes nothing to disk. Vault persistence is M1.
+//! Hosts: the input and view types of the UI, and their conversion to and from the vault records (ADR 0002).
 //!
-//! A host's secrets are [`SecretString`] and [`SecretBytes`] values. A login gets fresh copies of them, and the
-//! host keeps its own until it is removed or its secret is replaced.
+//! A host is stored in the vault. This module builds the vault records from the input and reads them back as a view.
+//! The password of a host is a [`SecretString`] from input to vault to connect, and no copy of it is made on the way.
+//!
+//! A key login is stored in its own `SshKey` record, and the host refers to that record by id. The PEM and the
+//! passphrase live in the key record only. A group name is stored in a `Group` record, and the host refers to it by
+//! id. Connecting loads the key record for one login, and the secret values leave the session with that login.
+//!
+//! The functions here build records and read views. They do not write: the facade writes the records under the
+//! vault lock, so a refused input writes nothing.
 
 use core::fmt;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use betterm_secret::{SecretBytes, SecretString};
 use betterm_ssh::{ConnectOptions, Credentials};
+use betterm_vault::{Group, Host as VaultHost, HostAuth as VaultAuth, ItemId, SshKey};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
@@ -23,14 +31,14 @@ pub enum AuthKind {
     Key,
 }
 
-/// The secret login material of a host.
+/// The secret login material of a host, as the UI sends it.
 ///
 /// It derives neither `Clone` nor `PartialEq`, and it has no `Serialize`. Its `Debug` names the kind only.
 /// Deserialization reads the secret fields straight into secret types.
 pub enum HostAuth {
     /// A login password.
     Password(SecretString),
-    /// A private key in PEM text, with the passphrase when the key is encrypted.
+    /// A private key in PEM text, with the passphrase when the key is encrypted. It is stored as its own record.
     Key {
         /// The PEM text of the key.
         key_pem: SecretBytes,
@@ -46,25 +54,6 @@ impl HostAuth {
         match self {
             Self::Password(_) => AuthKind::Password,
             Self::Key { .. } => AuthKind::Key,
-        }
-    }
-
-    /// Makes fresh copies of the secrets for one login. Each copy is zeroized when the login drops it. The host
-    /// keeps the originals.
-    fn credentials(&self) -> Credentials {
-        match self {
-            Self::Password(password) => {
-                Credentials::Password(SecretString::new(password.expose_secret().to_owned()))
-            }
-            Self::Key {
-                key_pem,
-                passphrase,
-            } => Credentials::PrivateKey {
-                pem: SecretBytes::new(key_pem.expose_secret().to_vec()),
-                passphrase: passphrase
-                    .as_ref()
-                    .map(|secret| SecretString::new(secret.expose_secret().to_owned())),
-            },
         }
     }
 }
@@ -128,7 +117,7 @@ where
 pub struct HostInput {
     /// The label shown in the UI.
     pub name: String,
-    /// The group the host sits in, or `None`.
+    /// The group the host sits in, or `None`. The group is found by its exact name, or created when no group has it.
     pub group: Option<String>,
     /// The host name or address.
     pub hostname: String,
@@ -200,9 +189,9 @@ impl fmt::Debug for HostInput {
 }
 
 impl HostInput {
-    /// Refuses input that cannot connect: an empty name, host name, or user name, a host name with spaces or
-    /// control characters, a port of zero, or an empty key. It does not require `auth`, because an update may keep
-    /// the stored secret. The error carries no detail, so it names no field.
+    /// Refuses input that cannot connect: an empty name, host name, user name, or group name, a host name with
+    /// spaces or control characters, a port of zero, or an empty key. It does not require `auth`, because an update
+    /// may keep the stored secret. The error carries no detail, so it names no field.
     pub(crate) fn validate(&self) -> Result<(), CoreError> {
         let blank = |text: &str| text.trim().is_empty();
         let bad_hostname = self
@@ -213,9 +202,11 @@ impl HostInput {
             self.auth.as_ref(),
             Some(HostAuth::Key { key_pem, .. }) if key_pem.expose_secret().is_empty()
         );
+        let blank_group = self.group.as_deref().is_some_and(blank);
         if blank(&self.name)
             || blank(&self.hostname)
             || blank(&self.username)
+            || blank_group
             || bad_hostname
             || self.port == 0
             || empty_key
@@ -259,141 +250,161 @@ impl fmt::Debug for HostView {
     }
 }
 
-/// One stored host: its id, its fields, and its login secret.
-struct HostRecord {
+/// The vault id of a host. A host id is a UUID v7, and the vault item id is the same 16 bytes.
+pub(crate) fn item_id(id: Uuid) -> ItemId {
+    ItemId(id.into_bytes())
+}
+
+/// The records one host input turns into. Nothing is written by the functions that build it.
+pub(crate) struct HostRecords {
+    /// The host record. Its `group` is `None` until the caller resolves [`HostRecords::group`] to an id.
+    pub(crate) host: VaultHost,
+    /// The key record of a key login. The host refers to it by id, and it is `None` for a password login.
+    pub(crate) key: Option<SshKey>,
+    /// The group name the input names, or `None`.
+    pub(crate) group: Option<String>,
+}
+
+/// Builds the records of a host from input that the caller has not checked yet. `kept` is the login the host keeps
+/// when the input sends none (an update); an add passes `None`, and then the input must carry a secret.
+///
+/// A key login gets a new key record. Its name is the host's label followed by " key", and its PEM and passphrase
+/// are moved into it, so no copy is made.
+///
+/// # Errors
+///
+/// Returns `invalid-input` for input that fails [`HostInput::validate`], or for a missing login with no kept login
+/// to use.
+pub(crate) fn host_records(
     id: Uuid,
-    name: String,
-    group: Option<String>,
-    hostname: String,
-    port: u16,
-    username: String,
-    tags: Vec<String>,
-    auth: HostAuth,
+    input: HostInput,
+    kept: Option<VaultAuth>,
+) -> Result<HostRecords, CoreError> {
+    input.validate()?;
+    let HostInput {
+        name,
+        group,
+        hostname,
+        port,
+        username,
+        tags,
+        auth,
+    } = input;
+    let (auth, key) = match auth {
+        Some(HostAuth::Password(password)) => (VaultAuth::Password(password), None),
+        Some(HostAuth::Key {
+            key_pem,
+            passphrase,
+        }) => {
+            let key_id = item_id(Uuid::now_v7());
+            let key = SshKey {
+                id: key_id,
+                name: format!("{name} key"),
+                pem: key_pem,
+                passphrase,
+            };
+            (VaultAuth::Key(key_id), Some(key))
+        }
+        None => (
+            kept.ok_or_else(|| CoreError::of(ErrorCode::InvalidInput))?,
+            None,
+        ),
+    };
+    Ok(HostRecords {
+        host: VaultHost {
+            id: item_id(id),
+            name,
+            group: None,
+            hostname,
+            port,
+            username: Some(username),
+            tags,
+            auth,
+        },
+        key,
+        group,
+    })
 }
 
-impl HostRecord {
-    /// Builds the record from input that has passed validation. Input without a secret is refused.
-    fn new(id: Uuid, input: HostInput) -> Result<Self, CoreError> {
-        let HostInput {
-            name,
-            group,
-            hostname,
-            port,
-            username,
-            tags,
-            auth,
-        } = input;
-        let auth = auth.ok_or_else(|| CoreError::of(ErrorCode::InvalidInput))?;
-        Ok(Self {
-            id,
-            name,
-            group,
-            hostname,
-            port,
-            username,
-            tags,
-            auth,
+/// The group names by id, from the stored groups. A host whose group is not in this map shows no group.
+pub(crate) fn group_names(groups: Vec<Group>) -> HashMap<ItemId, String> {
+    groups
+        .into_iter()
+        .map(|group| (group.id, group.name))
+        .collect()
+}
+
+/// The view of a stored host, with the name of its group (`None` for no group). A login the core cannot use (a
+/// prompt or an agent) has no view, because this build never writes one.
+pub(crate) fn host_view(host: &VaultHost, group: Option<&str>) -> Option<HostView> {
+    let auth_kind = match &host.auth {
+        VaultAuth::Password(_) => AuthKind::Password,
+        VaultAuth::Key(_) => AuthKind::Key,
+        VaultAuth::Prompt | VaultAuth::Agent => return None,
+    };
+    Some(HostView {
+        id: Uuid::from_bytes(host.id.0).to_string(),
+        name: host.name.clone(),
+        group: group.map(str::to_owned),
+        hostname: host.hostname.clone(),
+        port: host.port,
+        username: host.username.clone().unwrap_or_default(),
+        auth_kind,
+        tags: host.tags.clone(),
+    })
+}
+
+/// The views of stored hosts in id order. Ids are UUID v7 values, so that order is creation order. `groups` names
+/// the groups of the hosts.
+pub(crate) fn host_views(
+    mut hosts: Vec<VaultHost>,
+    groups: &HashMap<ItemId, String>,
+) -> Vec<HostView> {
+    hosts.sort_by_key(|host| host.id.0);
+    hosts
+        .iter()
+        .filter_map(|host| {
+            let group = host
+                .group
+                .and_then(|group| groups.get(&group))
+                .map(String::as_str);
+            host_view(host, group)
         })
-    }
+        .collect()
+}
 
-    fn view(&self) -> HostView {
-        HostView {
-            id: self.id.to_string(),
-            name: self.name.clone(),
-            group: self.group.clone(),
-            hostname: self.hostname.clone(),
-            port: self.port,
-            username: self.username.clone(),
-            auth_kind: self.auth.kind(),
-            tags: self.tags.clone(),
+/// The options for one login to a stored host. The password, or the key and its passphrase, moves into the
+/// credentials, so no copy is made. `key` is the key record of a key login, and the caller loads it.
+///
+/// # Errors
+///
+/// Returns `not-found` for a key login whose key record is not given, `not-implemented` for a login the core cannot
+/// use, and `invalid-input` for a host with no user name.
+pub(crate) fn login_options(
+    host: VaultHost,
+    key: Option<SshKey>,
+) -> Result<ConnectOptions, CoreError> {
+    let VaultHost {
+        hostname,
+        port,
+        username,
+        auth,
+        ..
+    } = host;
+    let credentials = match auth {
+        VaultAuth::Password(password) => Credentials::Password(password),
+        VaultAuth::Key(_) => {
+            let SshKey {
+                pem, passphrase, ..
+            } = key.ok_or_else(|| CoreError::of(ErrorCode::NotFound))?;
+            Credentials::PrivateKey { pem, passphrase }
         }
-    }
-}
-
-impl fmt::Debug for HostRecord {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // The record holds a secret, so the debug view names the id and the kind of login only.
-        f.debug_struct("HostRecord")
-            .field("id", &self.id)
-            .field("auth_kind", &self.auth.kind())
-            .finish_non_exhaustive()
-    }
-}
-
-/// The hosts in memory, keyed by id. A `BTreeMap` keeps the listing in id order. Ids are UUID v7 values, so that
-/// order is creation order.
-#[derive(Debug, Default)]
-pub(crate) struct HostStore {
-    hosts: BTreeMap<Uuid, HostRecord>,
-}
-
-fn not_found() -> CoreError {
-    CoreError::of(ErrorCode::NotFound)
-}
-
-impl HostStore {
-    /// Validates `input`, stores it under a new id, and returns the view. Input without a secret is refused.
-    pub(crate) fn add(&mut self, input: HostInput) -> Result<HostView, CoreError> {
-        input.validate()?;
-        let record = HostRecord::new(Uuid::now_v7(), input)?;
-        let view = record.view();
-        self.hosts.insert(record.id, record);
-        Ok(view)
-    }
-
-    /// Replaces the fields of a host. A `None` secret keeps the stored one. The old secret is zeroized when it is
-    /// replaced. Input that fails validation leaves the host as it was.
-    pub(crate) fn update(&mut self, id: Uuid, input: HostInput) -> Result<HostView, CoreError> {
-        let record = self.hosts.get_mut(&id).ok_or_else(not_found)?;
-        input.validate()?;
-        let HostInput {
-            name,
-            group,
-            hostname,
-            port,
-            username,
-            tags,
-            auth,
-        } = input;
-        record.name = name;
-        record.group = group;
-        record.hostname = hostname;
-        record.port = port;
-        record.username = username;
-        record.tags = tags;
-        if let Some(auth) = auth {
-            record.auth = auth;
+        VaultAuth::Prompt | VaultAuth::Agent => {
+            return Err(CoreError::of(ErrorCode::NotImplemented));
         }
-        Ok(record.view())
-    }
-
-    /// Removes the host and drops its secrets, which zeroizes them.
-    pub(crate) fn remove(&mut self, id: Uuid) -> Result<(), CoreError> {
-        self.hosts.remove(&id).map(drop).ok_or_else(not_found)
-    }
-
-    /// Every host, in id order.
-    pub(crate) fn list(&self) -> Vec<HostView> {
-        self.hosts.values().map(HostRecord::view).collect()
-    }
-
-    /// Whether a host with this name and host name is already stored. An import uses it to skip duplicates.
-    pub(crate) fn has(&self, name: &str, hostname: &str) -> bool {
-        self.hosts
-            .values()
-            .any(|record| record.name == name && record.hostname == hostname)
-    }
-
-    /// The options for one login to the host. The secrets in them are fresh copies.
-    pub(crate) fn connect_options(&self, id: Uuid) -> Result<ConnectOptions, CoreError> {
-        let record = self.hosts.get(&id).ok_or_else(not_found)?;
-        Ok(ConnectOptions::new(
-            record.hostname.clone(),
-            record.port,
-            record.username.clone(),
-            record.auth.credentials(),
-        ))
-    }
+    };
+    let username = username.ok_or_else(|| CoreError::of(ErrorCode::InvalidInput))?;
+    Ok(ConnectOptions::new(hostname, port, username, credentials))
 }
 
 #[cfg(test)]
@@ -409,7 +420,7 @@ mod tests {
     fn password_input() -> HostInput {
         HostInput {
             name: "Build box".to_owned(),
-            group: Some("lab".to_owned()),
+            group: None,
             hostname: HOSTNAME.to_owned(),
             port: 22,
             username: USERNAME.to_owned(),
@@ -435,74 +446,23 @@ mod tests {
         }
     }
 
-    /// The stored password of a host, for the tests that check a secret was kept or replaced.
-    fn stored_password(store: &HostStore, id: Uuid) -> String {
-        match &store.hosts[&id].auth {
-            HostAuth::Password(password) => password.expose_secret().to_owned(),
-            HostAuth::Key { .. } => panic!("expected a password"),
-        }
-    }
-
     #[test]
-    fn an_added_host_is_listed_with_its_view() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        assert_eq!(view.name, "Build box");
-        assert_eq!(view.group.as_deref(), Some("lab"));
-        assert_eq!(view.auth_kind, AuthKind::Password);
-        assert_eq!(store.list(), vec![view]);
-    }
-
-    #[test]
-    fn a_removed_host_is_gone_and_a_second_removal_is_not_found() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
-        store.remove(id).expect("first removal succeeds");
-        assert!(store.list().is_empty());
-        let again = store.remove(id).expect_err("second removal fails");
-        assert_eq!(again.code(), ErrorCode::NotFound);
-        assert_eq!(again.detail(), None);
-    }
-
-    #[test]
-    fn a_list_holds_every_added_host() {
-        let mut store = HostStore::default();
-        store.add(password_input()).expect("valid input");
-        store.add(key_input()).expect("valid input");
-        let views = store.list();
-        assert_eq!(views.len(), 2);
-        assert_eq!(views[1].auth_kind, AuthKind::Key);
-    }
-
-    #[test]
-    fn invalid_input_is_refused_and_nothing_is_stored() {
+    fn invalid_input_is_refused_before_any_conversion() {
         let cases: Vec<fn(&mut HostInput)> = vec![
             |input| input.name = "   ".to_owned(),
             |input| input.hostname = String::new(),
             |input| input.hostname = "two words".to_owned(),
             |input| input.username.clear(),
             |input| input.port = 0,
+            |input| input.group = Some("  ".to_owned()),
         ];
         for mutate in cases {
             let mut input = password_input();
             mutate(&mut input);
-            let mut store = HostStore::default();
-            let error = store.add(input).expect_err("invalid input is refused");
+            let error = input.validate().expect_err("invalid input is refused");
             assert_eq!(error.code(), ErrorCode::InvalidInput);
             assert_eq!(error.detail(), None);
-            assert!(store.list().is_empty());
         }
-    }
-
-    #[test]
-    fn an_add_without_a_secret_is_invalid_input() {
-        let mut input = password_input();
-        input.auth = None;
-        let mut store = HostStore::default();
-        let error = store.add(input).expect_err("add needs a secret");
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
-        assert!(store.list().is_empty());
     }
 
     #[test]
@@ -512,93 +472,174 @@ mod tests {
             key_pem: SecretBytes::new(Vec::new()),
             passphrase: None,
         });
-        let error = HostStore::default()
-            .add(input)
-            .expect_err("empty key is refused");
+        let error = input.validate().expect_err("an empty key is refused");
+        assert_eq!(error.code(), ErrorCode::InvalidInput);
+    }
+
+    /// The host record of an input that converts, with no group id resolved yet.
+    fn record_of(id: Uuid, input: HostInput, kept: Option<VaultAuth>) -> VaultHost {
+        host_records(id, input, kept)
+            .expect("the input converts")
+            .host
+    }
+
+    #[test]
+    fn a_password_host_converts_to_a_vault_record_and_back_to_a_view() {
+        let id = Uuid::now_v7();
+        let record = record_of(id, password_input(), None);
+        assert_eq!(record.id, item_id(id));
+        assert_eq!(record.group, None);
+        assert_eq!(record.username.as_deref(), Some(USERNAME));
+        let view = host_view(&record, None).expect("a password host has a view");
+        assert_eq!(view.id, id.to_string());
+        assert_eq!(view.name, "Build box");
+        assert_eq!(view.auth_kind, AuthKind::Password);
+        assert_eq!(view.tags, vec!["ci".to_owned()]);
+        assert!(!format!("{view:?}").contains(SECRET_PASSWORD));
+    }
+
+    #[test]
+    fn an_add_without_a_secret_is_invalid_input() {
+        let mut input = password_input();
+        input.auth = None;
+        let error = host_records(Uuid::now_v7(), input, None)
+            .err()
+            .expect("add needs a secret");
         assert_eq!(error.code(), ErrorCode::InvalidInput);
     }
 
     #[test]
-    fn an_update_replaces_the_fields_and_keeps_the_secret_when_auth_is_none() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
-
+    fn an_update_without_a_secret_keeps_the_kept_login() {
+        let kept = VaultAuth::Password(SecretString::new(SECRET_PASSWORD.to_owned()));
         let mut input = password_input();
-        input.name = "Renamed".to_owned();
-        input.port = 2222;
-        input.tags = Vec::new();
         input.auth = None;
-        let updated = store.update(id, input).expect("the host exists");
-
-        assert_eq!(updated.id, view.id);
-        assert_eq!(updated.name, "Renamed");
-        assert_eq!(updated.port, 2222);
-        assert!(updated.tags.is_empty());
-        assert_eq!(updated.auth_kind, AuthKind::Password);
-        assert_eq!(stored_password(&store, id), SECRET_PASSWORD);
-        assert_eq!(store.list(), vec![updated]);
+        let record = record_of(Uuid::now_v7(), input, Some(kept));
+        let VaultAuth::Password(password) = &record.auth else {
+            panic!("expected the kept password");
+        };
+        assert_eq!(password.expose_secret(), SECRET_PASSWORD);
     }
 
     #[test]
-    fn an_update_with_a_secret_replaces_it_and_can_change_the_kind() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
+    fn a_key_login_becomes_a_key_record_that_the_host_refers_to() {
+        let id = Uuid::now_v7();
+        let records = host_records(id, key_input(), None).expect("a key converts");
+        let key = records.key.as_ref().expect("a key record is built");
+        let VaultAuth::Key(key_ref) = &records.host.auth else {
+            panic!("the host refers to a key");
+        };
+        assert_eq!(key.id, *key_ref, "the host refers to the key record");
+        assert_eq!(key.name, "Key box key", "the label plus ' key'");
+        assert_eq!(key.pem.expose_secret(), b"not-a-real-key-test-only");
+        assert!(key.passphrase.is_none());
+        assert_eq!(records.host.group, None);
+        assert_eq!(records.group, None);
 
-        let updated = store.update(id, key_input()).expect("the host exists");
-        assert_eq!(updated.auth_kind, AuthKind::Key);
-        assert_eq!(updated.hostname, "key.internal.test");
-        assert!(matches!(store.hosts[&id].auth, HostAuth::Key { .. }));
+        let view = host_view(&records.host, None).expect("a key host has a view");
+        assert_eq!(view.auth_kind, AuthKind::Key);
+        assert!(!format!("{view:?}").contains("Key box"));
     }
 
     #[test]
-    fn an_update_of_an_unknown_host_is_not_found() {
-        let mut store = HostStore::default();
-        let error = store
-            .update(Uuid::nil(), password_input())
-            .expect_err("no such host");
+    fn a_group_name_is_passed_to_the_caller_to_resolve() {
+        let mut grouped = password_input();
+        grouped.group = Some("lab".to_owned());
+        let records = host_records(Uuid::now_v7(), grouped, None).expect("a group converts");
+        assert_eq!(records.group.as_deref(), Some("lab"));
+        assert_eq!(records.host.group, None, "the caller sets the id");
+        assert!(records.key.is_none());
+    }
+
+    #[test]
+    fn a_key_update_without_a_secret_keeps_the_stored_key_reference() {
+        let kept_key = ItemId([0x44; 16]);
+        let mut input = key_input();
+        input.auth = None;
+        let record = record_of(Uuid::now_v7(), input, Some(VaultAuth::Key(kept_key)));
+        assert!(matches!(record.auth, VaultAuth::Key(key) if key == kept_key));
+    }
+
+    #[test]
+    fn a_stored_prompt_or_agent_login_has_no_view_and_no_connect_options() {
+        let mut record = record_of(Uuid::now_v7(), password_input(), None);
+        record.auth = VaultAuth::Agent;
+        assert!(host_view(&record, None).is_none());
+        let error = login_options(record, None).expect_err("an agent login is not used");
+        assert_eq!(error.code(), ErrorCode::NotImplemented);
+    }
+
+    #[test]
+    fn host_views_come_in_id_order_and_name_their_group() {
+        let first = Uuid::now_v7();
+        let second = Uuid::now_v7();
+        let lab = ItemId([0x55; 16]);
+        let mut second_record = record_of(second, password_input(), None);
+        second_record.group = Some(lab);
+        // The records come in the opposite order to their ids, so the sort does the work.
+        let hosts = vec![second_record, record_of(first, password_input(), None)];
+        let groups = HashMap::from([(lab, "lab".to_owned())]);
+        let views = host_views(hosts, &groups);
+        let ids: Vec<String> = views.iter().map(|view| view.id.clone()).collect();
+        assert_eq!(ids, vec![first.to_string(), second.to_string()]);
+        assert_eq!(views[0].group, None, "the first host has no group");
+        assert_eq!(views[1].group.as_deref(), Some("lab"));
+    }
+
+    #[test]
+    fn a_host_whose_group_is_not_stored_shows_no_group() {
+        let mut record = record_of(Uuid::now_v7(), password_input(), None);
+        record.group = Some(ItemId([0x66; 16]));
+        let views = host_views(vec![record], &HashMap::new());
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].group, None);
+    }
+
+    #[test]
+    fn login_options_move_the_password_and_need_a_user_name() {
+        let record = record_of(Uuid::now_v7(), password_input(), None);
+        let options = login_options(record, None).expect("a password login");
+        assert!(!format!("{options:?}").contains(SECRET_PASSWORD));
+        assert!(!format!("{options:?}").contains(HOSTNAME));
+
+        let mut no_user = record_of(Uuid::now_v7(), password_input(), None);
+        no_user.username = None;
+        let error = login_options(no_user, None).expect_err("no user name");
+        assert_eq!(error.code(), ErrorCode::InvalidInput);
+    }
+
+    #[test]
+    fn a_key_login_takes_its_key_record_into_the_credentials() {
+        let records = host_records(Uuid::now_v7(), key_input(), None).expect("converts");
+        let key = records.key.expect("a key record");
+        let options = login_options(records.host, Some(key)).expect("a key login");
+        let rendered = format!("{options:?}");
+        assert!(rendered.contains("Credentials::PrivateKey"));
+        assert!(!rendered.contains("not-a-real-key"));
+    }
+
+    #[test]
+    fn a_key_login_whose_key_record_is_missing_is_not_found() {
+        let records = host_records(Uuid::now_v7(), key_input(), None).expect("converts");
+        let error = login_options(records.host, None).expect_err("the key record is missing");
         assert_eq!(error.code(), ErrorCode::NotFound);
         assert_eq!(error.detail(), None);
     }
 
     #[test]
-    fn an_invalid_update_leaves_the_stored_host_unchanged() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
-
-        let mut input = password_input();
-        input.port = 0;
-        input.name = "Changed".to_owned();
-        let error = store.update(id, input).expect_err("port zero is refused");
-        assert_eq!(error.code(), ErrorCode::InvalidInput);
-        assert_eq!(store.list(), vec![view]);
-        assert_eq!(stored_password(&store, id), SECRET_PASSWORD);
-    }
-
-    #[test]
-    fn has_matches_on_name_and_host_name_together() {
-        let mut store = HostStore::default();
-        store.add(password_input()).expect("valid input");
-        assert!(store.has("Build box", HOSTNAME));
-        assert!(!store.has("Build box", "other.internal.test"));
-        assert!(!store.has("Other", HOSTNAME));
-    }
-
-    #[test]
     fn debug_output_shows_no_host_name_user_or_secret() {
         let input = password_input();
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
-        let rendered = [
-            format!("{input:?}"),
-            format!("{:?}", HostAuth::Password(SecretString::new(String::new()))),
-            format!("{view:?}"),
-            format!("{store:?}"),
-            format!("{:?}", store.hosts[&id]),
-        ];
+        let auth_debug = format!("{:?}", HostAuth::Password(SecretString::new(String::new())));
+        let view = HostView {
+            id: "id".to_owned(),
+            name: "Build box".to_owned(),
+            group: None,
+            hostname: HOSTNAME.to_owned(),
+            port: 22,
+            username: USERNAME.to_owned(),
+            auth_kind: AuthKind::Password,
+            tags: vec![],
+        };
+        let rendered = [format!("{input:?}"), auth_debug, format!("{view:?}")];
         for text in &rendered {
             assert!(!text.contains(SECRET_PASSWORD), "secret in {text}");
             assert!(!text.contains(HOSTNAME), "host name in {text}");
@@ -683,7 +724,16 @@ mod tests {
 
     #[test]
     fn the_view_serializes_with_the_contract_keys() {
-        let view = HostStore::default().add(key_input()).expect("valid input");
+        let view = HostView {
+            id: "id".to_owned(),
+            name: "Key box".to_owned(),
+            group: None,
+            hostname: "key.internal.test".to_owned(),
+            port: 2200,
+            username: "keyuser".to_owned(),
+            auth_kind: AuthKind::Key,
+            tags: vec![],
+        };
         let value = serde_json::to_value(&view).expect("serializes");
         assert_eq!(value["authKind"], json!("key"));
         assert_eq!(value["port"], json!(2200));
@@ -701,24 +751,5 @@ mod tests {
             assert!(keys.contains(&key), "missing {key}");
         }
         assert_eq!(keys.len(), 8);
-    }
-
-    #[test]
-    fn connect_options_copy_the_secret_and_leave_the_host_intact() {
-        let mut store = HostStore::default();
-        let view = store.add(password_input()).expect("valid input");
-        let id = Uuid::parse_str(&view.id).expect("a UUID");
-        let first = store.connect_options(id).expect("host exists");
-        let second = store.connect_options(id).expect("the host is still there");
-        assert_eq!(format!("{first:?}"), format!("{second:?}"));
-        assert_eq!(store.list(), vec![view]);
-    }
-
-    #[test]
-    fn connect_options_for_an_unknown_host_are_not_found() {
-        let error = HostStore::default()
-            .connect_options(Uuid::nil())
-            .expect_err("no such host");
-        assert_eq!(error.code(), ErrorCode::NotFound);
     }
 }

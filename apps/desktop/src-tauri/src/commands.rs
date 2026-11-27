@@ -1,6 +1,11 @@
-//! The IPC commands of the contract: the seven session and host commands, `update_host`, `import_ssh_config`, and the
-//! nine SFTP commands. Each one is a thin wrapper: it calls [`Betterm`] and returns its result, which Tauri
-//! serializes to JSON. Argument names are snake_case here and camelCase in JavaScript, which is how Tauri maps them.
+//! The IPC commands of the contract that the shell registers: `vault_status` and `lock_vault`, the seven session and
+//! host commands, `update_host`, `import_ssh_config`, and the nine SFTP commands. Each one is a thin wrapper: it calls
+//! [`Betterm`] and returns its result, which Tauri serializes to JSON. Argument names are snake_case here and camelCase
+//! in JavaScript, which is how Tauri maps them.
+//!
+//! `create_vault`, `unlock_vault` and `restore_vault` take a password, and the core takes it as a `SecretString`. The
+//! shell may depend on betterm-core only (ADR 0001), and betterm-core does not yet re-export that type, so those three
+//! commands are not registered in this module.
 //!
 //! The commands hold no secrets and log nothing. Their arguments can carry a password, a key, a host name or a path,
 //! so they are passed on and never printed.
@@ -8,8 +13,61 @@
 //! The file pickers are not in this module. The webview opens them with the dialog plugin, which the capabilities
 //! file allows for open and save only.
 
-use betterm_core::{Betterm, CoreError, HostInput, HostView, ImportResult, SftpEntryView};
+use betterm_core::{
+    Betterm, CoreError, HostInput, HostView, ImportResult, SftpEntryView, VaultStatus,
+};
 use tauri::{Runtime, State, ipc::Invoke};
+
+/// Whether the vault is absent, locked, or unlocked. It answers `"absent"`, `"locked"` or `"unlocked"`.
+#[tauri::command]
+pub fn vault_status(core: State<'_, Betterm>) -> VaultStatus {
+    core.vault_status()
+}
+
+/// Closes the vault and drops its keys. The open sessions stay open.
+#[tauri::command]
+pub fn lock_vault(core: State<'_, Betterm>) {
+    core.lock_vault();
+}
+
+/// The recovery code shown once after a vault is created. The shell keeps no copy of it.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryCodeView {
+    /// The code text, grouped in fours. Shown once; never logged or stored.
+    pub code: String,
+}
+
+/// Creates the vault file with `password`, and leaves it unlocked. Returns the recovery code for the one display.
+#[tauri::command]
+pub fn create_vault(
+    core: State<'_, Betterm>,
+    password: String,
+) -> Result<RecoveryCodeView, CoreError> {
+    let code = core.create_vault(betterm_core::SecretString::new(password))?;
+    Ok(RecoveryCodeView {
+        code: code.expose_secret().to_owned(),
+    })
+}
+
+/// Unlocks the vault with `password`.
+#[tauri::command]
+pub fn unlock_vault(core: State<'_, Betterm>, password: String) -> Result<(), CoreError> {
+    core.unlock_vault(betterm_core::SecretString::new(password))
+}
+
+/// Restores access with the recovery code and sets a new password.
+#[tauri::command]
+pub fn restore_vault(
+    core: State<'_, Betterm>,
+    recovery_code: String,
+    new_password: String,
+) -> Result<(), CoreError> {
+    core.restore_vault(
+        betterm_core::SecretString::new(recovery_code),
+        betterm_core::SecretString::new(new_password),
+    )
+}
 
 /// Lists the stored hosts.
 #[tauri::command]
@@ -178,6 +236,11 @@ pub async fn sftp_close(core: State<'_, Betterm>, sftp_id: String) -> Result<(),
 /// The handler that registers every command of the contract. `main` and the tests both use it, so there is one list.
 pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
+        vault_status,
+        lock_vault,
+        create_vault,
+        unlock_vault,
+        restore_vault,
         list_hosts,
         add_host,
         update_host,
@@ -202,6 +265,8 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
+    use std::fs;
+
     use betterm_core::Betterm;
     use serde_json::{Value, json};
     use tauri::ipc::{CallbackFn, InvokeBody};
@@ -212,14 +277,35 @@ mod tests {
     use tauri::{WebviewWindow, WebviewWindowBuilder};
 
     use super::handler;
+    use crate::test_support::Scratch;
+    use tauri::Manager;
 
     /// A nil UUID names no host or session, so it is `not-found`.
     const NO_SUCH_ID: &str = "00000000-0000-0000-0000-000000000000";
 
     /// A test app with the real handler, a managed `Betterm`, and one window to send IPC calls to.
     fn test_window() -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
+        let scratch = Scratch::new("window");
+        let core = unlocked_core(&scratch);
+        let (app, window) = test_window_with(core);
+        let _ = app.manage(scratch);
+        (app, window)
+    }
+
+    /// A Betterm whose vault is created and unlocked in `scratch`, so the host and SFTP commands can run.
+    fn unlocked_core(scratch: &Scratch) -> Betterm {
+        let core = Betterm::with_vault_path(scratch.path().join("betterm.vault"));
+        core.create_vault(betterm_core::SecretString::new(
+            "correct horse battery".to_owned(),
+        ))
+        .expect("the test vault is created");
+        core
+    }
+
+    /// The same test app, with `core` as its managed `Betterm`.
+    fn test_window_with(core: Betterm) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
         let app = mock_builder()
-            .manage(Betterm::new())
+            .manage(core)
             .invoke_handler(handler())
             .build(mock_context(noop_assets()))
             .expect("the test app builds");
@@ -280,6 +366,46 @@ mod tests {
             .collect();
         keys.sort();
         keys
+    }
+
+    #[test]
+    fn vault_status_and_lock_use_the_contract_names_and_answer_the_vault_state() {
+        let scratch = Scratch::new("status");
+        let vault_file = scratch.path().join("betterm.vault");
+        let (_app, window) = test_window_with(Betterm::with_vault_path(vault_file.clone()));
+
+        // No file at the path: the vault is absent. Nothing is open, so lock answers null and changes nothing.
+        assert_eq!(
+            call(&window, "vault_status", json!({})),
+            Ok(json!("absent"))
+        );
+        assert_eq!(call(&window, "lock_vault", json!({})), Ok(Value::Null));
+        assert_eq!(
+            call(&window, "vault_status", json!({})),
+            Ok(json!("absent"))
+        );
+
+        // A file at the path is a locked vault. Status does not open the file, so its content does not matter here.
+        fs::write(&vault_file, b"not a vault").expect("a file is written");
+        assert_eq!(
+            call(&window, "vault_status", json!({})),
+            Ok(json!("locked"))
+        );
+        assert_eq!(call(&window, "lock_vault", json!({})), Ok(Value::Null));
+        assert_eq!(
+            call(&window, "vault_status", json!({})),
+            Ok(json!("locked"))
+        );
+    }
+
+    #[test]
+    fn a_shell_with_no_vault_path_reports_the_vault_as_absent() {
+        let (_app, window) = test_window_with(Betterm::new());
+        assert_eq!(
+            call(&window, "vault_status", json!({})),
+            Ok(json!("absent"))
+        );
+        assert_eq!(call(&window, "lock_vault", json!({})), Ok(Value::Null));
     }
 
     #[test]
