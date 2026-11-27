@@ -21,12 +21,22 @@ allow = [
     "Unicode-3.0",
     "MPL-2.0",
     "AGPL-3.0-or-later",
+    # Zlib is an OSI-approved permissive license (foldhash, through dom_query in the Tauri build graph).
+    "Zlib",
 ]
 confidence-threshold = 0.93
+
+# Build-time crates of the Tauri shell (cfg-expr through target-lexicon). The LLVM exception is an OSI-approved
+# permissive exception to Apache-2.0, so the crate is allowed by name.
+[[licenses.exceptions]]
+allow = ["Apache-2.0 WITH LLVM-exception"]
+crate = "target-lexicon"
 
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Workspace members depend on each other by path, which has no version. Those are not wildcards in the registry sense.
+allow-wildcard-paths = true
 highlight = "all"
 
 [sources]

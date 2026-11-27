@@ -5,13 +5,13 @@ members = ["crates/*", "apps/desktop/src-tauri"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 # Crates are not published before the first release. Each crate sets its own license (ADR 0004).
 publish = false
 
 # Versions were checked against the crates.io index with `cargo info`.
-# Where the newest release needs a Rust toolchain newer than 1.85, the line
-# below is capped at a release that builds on 1.85 (russh, sha2, uuid, sqlx).
+# The workspace MSRV is 1.89, because the newest russh release requires it. Where a newer release needs
+# a newer toolchain, the line below is capped at a release that builds on 1.89.
 [workspace.dependencies]
 # Must equal the argon2 version that opaque-ke 4.0.1 uses. opaque-ke 4.0.1 requires argon2 "0.5"
 # through its "argon2" feature, and `cargo tree` with that feature resolves 0.5.3 (ADR 0009).
@@ -33,14 +33,15 @@ i18n-embed = { version = "0.16.0", features = ["desktop-requester", "fluent-syst
 i18n-embed-fl = "0.10.1"
 # OPAQUE for account login (ADR 0005). 4.0.1 is the newest 4.x release; 5.0.0-pre.0 is a pre-release and is not used.
 opaque-ke = "4"
-# 0.55 is the newest russh whose dependency graph has no pre-release crypto crates and that builds on 1.85.
-# 0.57 and later, and 0.60, pull rc versions of rsa, ecdsa, elliptic-curve, and related crates.
+# 0.65.4 fixes the russh advisories RUSTSEC-2026-0153, -0154, -0492 to -0496 and builds on 1.89. Its graph has
+# no pre-release RustCrypto crates. It pulls ssh-key 0.7.0-rc.12, a pre-release key parser (not a primitive, so
+# CLAUDE.md rule 1 does not forbid it). Accepted until russh depends on a stable ssh-key.
 # Default backend (aws-lc-rs) needs cmake and NASM on some platforms. ring builds on all CI runners.
 # The "rsa" feature is off until a stable rsa release that works with the russh graph is available.
 # The "flate2" feature is off: it pulls zlib-rs, whose Zlib license is not on the license allow list
 # in deny.toml (ADR 0004).
 # SSH compression is not used in v0.1. Enabling it needs a license decision first.
-russh = { version = "0.55.0", default-features = false, features = ["ring"] }
+russh = { version = "0.65.4", default-features = false, features = ["ring"] }
 russh-sftp = "4.0.0"
 # Embeds the .ftl message files in the binary (ADR 0010). The default features stay on.
 rust-embed = "8.14.0"
@@ -63,7 +64,7 @@ tokio = "1.54.1"
 tower = "0.5.3"
 # Parses BCP 47 language tags for the locale override (ADR 0010). Same major line as i18n-embed.
 unic-langid = "0.9.6"
-# Resolves to 1.26.1, the newest 1.x release the resolver accepts for rust-version 1.85 (1.29.3 needs 1.89).
+# The newest 1.x release that the resolver accepts for rust-version 1.89.
 uuid = { version = "1", features = ["v7", "serde"] }
 zeroize = "1.9.2"
 

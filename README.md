@@ -42,7 +42,7 @@ The account, sync and recovery routes are Planned (M2). They are described in `d
 
 ## Requirements
 
-Rust 1.85 or later. The Tauri desktop app is Planned (M1) in `apps/desktop`. It is not a workspace member and needs its own system dependencies.
+Rust 1.89 or later. The Tauri desktop app is Planned (M1) in `apps/desktop`. It is not a workspace member and needs its own system dependencies.
 
 ## Build and test
 

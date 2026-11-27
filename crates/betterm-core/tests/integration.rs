@@ -59,10 +59,10 @@ async fn wait_for_state(
         if let SessionEventView::State {
             session_id, state, ..
         } = event
+            && session_id == session
+            && state == want
         {
-            if session_id == session && state == want {
-                return;
-            }
+            return;
         }
     }
 }
@@ -83,11 +83,10 @@ async fn output_until(
             session_id,
             data_b64,
         } = event
+            && session_id == session
         {
-            if session_id == session {
-                let bytes = STANDARD.decode(data_b64).expect("output is base64");
-                collected.push_str(&String::from_utf8_lossy(&bytes));
-            }
+            let bytes = STANDARD.decode(data_b64).expect("output is base64");
+            collected.push_str(&String::from_utf8_lossy(&bytes));
         }
     }
     collected

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use betterm_secret::{SecretBytes, SecretString};
 use russh::client::{self, AuthResult, Handle, Handler, Msg};
-use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, decode_secret_key, ssh_key};
+use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, decode_secret_key};
 use russh::{Channel, ChannelMsg, Error as RusshError};
 use tokio::sync::mpsc;
 
@@ -185,9 +185,14 @@ impl Handler for ClientHandler {
 
     async fn check_server_key(
         &mut self,
-        server_public_key: &ssh_key::PublicKey,
+        server_public_key: &russh::keys::PublicKeyOrCertificate,
     ) -> Result<bool, Self::Error> {
-        let presented = match HostKey::from_ssh_key(server_public_key) {
+        // Host certificates are not supported: only a plain public key can be checked against known hosts.
+        let russh::keys::PublicKeyOrCertificate::PublicKey { key, .. } = server_public_key else {
+            self.refuse(SshError::InvalidKey);
+            return Ok(false);
+        };
+        let presented = match HostKey::from_ssh_key(key) {
             Ok(key) => key,
             Err(error) => {
                 self.refuse(error);
@@ -333,9 +338,13 @@ mod tests {
             verifier: Arc::new(Fixed(status)),
             refusal: Arc::clone(&refusal),
         };
-        let key = ssh_key::PublicKey::from_openssh(UNIT_KEY_LINE).expect("fixture key parses");
+        let key = russh::keys::PublicKey::from_openssh(UNIT_KEY_LINE).expect("fixture key parses");
+        let presented = russh::keys::PublicKeyOrCertificate::PublicKey {
+            key,
+            hash_alg: None,
+        };
         let accepted = handler
-            .check_server_key(&key)
+            .check_server_key(&presented)
             .await
             .expect("the check itself does not fail");
         let recorded = refusal.lock().expect("refusal lock").clone();
