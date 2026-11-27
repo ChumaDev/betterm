@@ -12,10 +12,10 @@ Betterm is an open-source, self-hostable SSH client. The design target is native
 |---|---|
 | Cargo workspace, dependency-rule check, sync server bind rules, `GET /v1/health` | Implemented (M0) |
 | Secret value types (`betterm-secret`) | Implemented (M0) |
-| Vault, SSH and session operations in `betterm-core` | Implemented (M0) as "not implemented" stubs; real behavior Planned (M1) |
-| Cryptographic primitives | Planned (M1) |
-| Local vault: create, unlock, lock, recovery code | Planned (M1) |
-| SSH sessions, host-key verification and known hosts | Planned (M1) |
+| Vault, SSH and session operations in `betterm-core` | Implemented (M1): local vault, password and key logins, host-key verification. Planned (M1): agent logins, known-host reset |
+| Cryptographic primitives | Implemented (M1). Betterm known-answer vectors: Planned (M1) |
+| Local vault: create, unlock, lock, recovery code | Implemented (M1) |
+| SSH sessions, host-key verification and known hosts | Implemented (M1). Planned (M1): agent logins, known-host reset |
 | Folder sync | Planned (M1) |
 | Server sync, OPAQUE login, server storage of ciphertext only | Planned (M2) |
 | Snippets and port forwards | Planned (M2) |
@@ -42,7 +42,7 @@ The account, sync and recovery routes are Planned (M2). They are described in `d
 
 ## Requirements
 
-Rust 1.89 or later. The Tauri desktop app is Planned (M1) in `apps/desktop`. It is not a workspace member and needs its own system dependencies.
+Rust 1.89 or later. The Tauri desktop app in `apps/desktop/src-tauri` is a workspace member. On Linux it needs the GTK and WebKit development packages listed in `.github/workflows/ci.yml`.
 
 ## Build and test
 
