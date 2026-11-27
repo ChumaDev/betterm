@@ -99,6 +99,9 @@ PermitRootLogin no
 StrictModes yes
 UsePAM no
 LogLevel INFO
+# The test binaries open many connections at once. The default MaxStartups (10:30:100) drops
+# unauthenticated connections past 10, which the tests see as Unreachable.
+MaxStartups 100:30:200
 CONFIG_EOF
     chmod 600 "$CONFIG"
 }
