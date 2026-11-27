@@ -45,6 +45,7 @@ export function tab(overrides: Partial<Tab> & { status?: TabStatus } = {}): Tab 
     errorCode: null,
     connectedAt: null,
     activity: false,
+    size: null,
     ...overrides,
   };
 }

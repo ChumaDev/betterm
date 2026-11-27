@@ -17,6 +17,18 @@ export interface Tab {
   connectedAt: number | null;
   /** True when output arrived while the tab was not focused. The dot clears on focus. */
   activity: boolean;
+  /** The terminal size the pane reported, in columns and rows. Null before the first fit. */
+  size: TermSize | null;
+  /**
+   * True for a Quick connect tab. Its host record is temporary: the app removes it once the connection opens, so the
+   * tab keeps its address for a reconnect but the host is never kept.
+   */
+  temporary?: boolean;
+}
+
+export interface TermSize {
+  cols: number;
+  rows: number;
 }
 
 export interface TabsState {
@@ -28,7 +40,8 @@ export interface TabsState {
 export const initialTabsState: TabsState = { tabs: [], activeId: null, orphans: {} };
 
 export type TabsAction =
-  | { type: 'open'; id: string; hostId: string; hostName: string }
+  | { type: 'open'; id: string; hostId: string; hostName: string; temporary?: boolean }
+  | { type: 'size'; tabId: string; cols: number; rows: number }
   | { type: 'connecting'; tabId: string }
   | { type: 'bind'; tabId: string; sessionId: string; at: number }
   | { type: 'fail'; tabId: string; code: string }
@@ -86,6 +99,8 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
         errorCode: null,
         connectedAt: null,
         activity: false,
+        size: null,
+        temporary: action.temporary,
       };
       return { ...state, tabs: [...state.tabs, tab], activeId: action.id };
     }
@@ -134,6 +149,12 @@ export function tabsReducer(state: TabsState, action: TabsAction): TabsState {
       }
       return updateTab(state, owner.id, (tab) => applySessionState(tab, action.state, action.code, action.at));
     }
+
+    case 'size':
+      return updateTab(state, action.tabId, (tab) => {
+        const unchanged = tab.size !== null && tab.size.cols === action.cols && tab.size.rows === action.rows;
+        return unchanged ? tab : { ...tab, size: { cols: action.cols, rows: action.rows } };
+      });
 
     case 'activity': {
       const owner = state.tabs.find((tab) => tab.sessionId === action.sessionId);
