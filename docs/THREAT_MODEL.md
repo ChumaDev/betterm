@@ -4,7 +4,7 @@ Status: draft. Covers v0.1 (desktop) in full and v0.2 (server sync with OPAQUE) 
 
 Numbering: adversaries A1 to A12 and invariants I1 to I50 are stable identifiers. Section 10 keeps its item numbers; closed items are named in its introduction.
 
-Status labels. Each control carries one label. **Implemented (Mx)**: present in the code at that milestone. **Decided (ADR n, Mx)**: fixed by the ADR and built in that milestone. **Planned (Mx)**: a requirement with no ADR yet, built in that milestone. **Proposed**: a value that an ADR names but that is not yet confirmed; it is confirmed at the milestone the control names. Controls are written as requirements ("must"). Only an Implemented control is described as in effect. **Implemented (SSH slice)** marks the SSH vertical slice, which is part of M0 scope for the desktop shell and holds hosts and secrets in memory only (ARCHITECTURE, status legend).
+Status labels. Each control carries one label. **Implemented (Mx)**: present in the code at that milestone. **Decided (ADR n, Mx)**: fixed by the ADR and built in that milestone. **Planned (Mx)**: a requirement with no ADR yet, built in that milestone. **Proposed**: a value that an ADR names but that is not yet confirmed; it is confirmed at the milestone the control names. Controls are written as requirements ("must"). Only an Implemented control is described as in effect. **Implemented (SSH slice)** is defined once, in the ARCHITECTURE status legend.
 
 ## 1. Scope and assumptions
 
@@ -56,7 +56,7 @@ Ranked by impact of exposure or modification.
 
 Root material unlocks all of the above: the master password, the Vault Key and the Recovery Key, and, while in use, the OPAQUE export key and the Wrap Key. The local cache and its device salt are root material for one device. Server setup material is root material for its operator: the OPAQUE OPRF seed and server key pair. Losing it locks out every account on that server, and leaking it enables offline guessing for every account (A1, I41).
 
-Session output must not be written to disk in v0.1 (Planned M1). The SSH slice writes no files, caps scrollback at 10,000 lines, and disposes its terminal when the pane unmounts (Implemented, SSH slice). When no keychain or keystore is available, the local unlock cache is disabled and the master password is required at every launch (Decided ADR 0005, M1). Betterm must never write a plaintext copy of the Vault Key (Planned M1).
+Session output must not be written to disk in v0.1 (Planned M1). The SSH slice holds hosts and secrets in memory only, writes no files, caps scrollback at 10,000 lines, and disposes its terminal when the pane unmounts (Implemented, SSH slice). When no keychain or keystore is available, the local unlock cache is disabled and the master password is required at every launch (Decided ADR 0005, M1). Betterm must never write a plaintext copy of the Vault Key (Planned M1).
 
 ## 4. Trust boundaries
 
@@ -363,7 +363,7 @@ Each invariant is testable. The status shown is that of the control it tests.
 - The webview holds the master password and the recovery code as JavaScript strings, which cannot be wiped (Planned M1; ADR 0006; ADR 0009). Locking the vault does not close open SSH sessions in v0.1 (A5; ARCHITECTURE 5.1).
 - SSH slice, password copy. Status: Residual. A host password is copied into an owned `String`, because russh's password API takes a `String`, and russh drops that copy without zeroizing it. The slice's own copies are `SecretString`. No decision exists to change this (ARCHITECTURE 4).
 - SSH slice, russh private key copy. Status: Residual, not verified. russh holds the parsed private key while authentication runs, and `betterm-ssh` does not check whether `ssh-key` zeroizes it on drop.
-- SSH slice, terminal input and IPC. Status: Residual until M1. Typed input is held as `SecretBytes` until it is sent, and `ShellSession::write` makes one plain copy of the caller's slice. Outside that copy, the base64 text of input, and the host passwords and key text that the webview sends with `add_host`, travel over IPC as ordinary strings that are not zeroized. Question 29 decides the input path.
+- SSH slice, terminal input and IPC. Status: Residual until M1. Typed input is held as `SecretBytes` until it is sent, and `ShellSession::write` makes one plain copy of the caller's slice. Outside that copy, the base64 text of input, and the host passwords and key text that the webview sends with `add_host`, travel over IPC as ordinary strings that are not zeroized. Question 29 covers the master password input path; no decision covers the slice's host secrets.
 - Same-user malware, cold-boot and DMA attacks are not defended (A5, A6). Coercion and rubber-hose attacks are not addressed.
 - The webview engines, xterm.js, russh, russh-sftp and opaque-ke are third-party parsers and renderers. Betterm does not control their vulnerabilities.
 - Sync backends rely on third-party tools for atomicity and history. A publicly readable shared folder is a user error that Betterm can only warn about.
