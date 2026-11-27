@@ -102,6 +102,10 @@ LogLevel INFO
 # The test binaries open many connections at once. The default MaxStartups (10:30:100) drops
 # unauthenticated connections past 10, which the tests see as Unreachable.
 MaxStartups 100:30:200
+# OpenSSH 9.8 and later penalise a source address that disconnects before authentication, and the tests do that on
+# purpose (unknown host key, wrong password). The penalties then refuse later connections from 127.0.0.1, which the
+# tests see as Protocol errors. OpenSSH 9.6 has no such option; main() removes this line when sshd rejects it.
+PerSourcePenalties no
 CONFIG_EOF
     chmod 600 "$CONFIG"
 }
@@ -144,6 +148,10 @@ main() {
 
     # sshd needs this directory for privilege separation.
     install -d -m 755 /run/sshd
+    if ! "$SSHD_BIN" -t -f "$CONFIG" 2>/dev/null; then
+        # The option is unknown to this OpenSSH. Drop it and keep the rest of the fixture.
+        sed -i '/^PerSourcePenalties /d' "$CONFIG"
+    fi
     "$SSHD_BIN" -t -f "$CONFIG"
     "$SSHD_BIN" -f "$CONFIG" -E "$LOG_FILE"
     wait_for_port
