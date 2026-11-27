@@ -12,8 +12,12 @@ use thiserror::Error;
 pub enum ErrorCode {
     /// The server's host key is not trusted yet. The detail is its fingerprint.
     HostKeyUnknown,
-    /// The server's host key differs from the stored key, or the verifier refused it. This is a hard block.
+    /// The server's host key differs from the stored key. This is a hard block. The detail is the fingerprint of
+    /// the key the server presented.
     HostKeyChanged,
+    /// The verifier refused the host key for a reason other than unknown or changed, for example because its store
+    /// could not be read. This is a hard block with no override. It carries no detail.
+    HostKeyRejected,
     /// The server refused the credentials.
     AuthFailed,
     /// The host could not be reached, or the SSH handshake did not complete.
@@ -35,6 +39,7 @@ impl ErrorCode {
         match self {
             Self::HostKeyUnknown => "host-key-unknown",
             Self::HostKeyChanged => "host-key-changed",
+            Self::HostKeyRejected => "host-key-rejected",
             Self::AuthFailed => "auth-failed",
             Self::Unreachable => "unreachable",
             Self::SessionClosed => "session-closed",
@@ -53,8 +58,8 @@ impl fmt::Display for ErrorCode {
 
 /// An error returned to the UI layer. It serializes as `{ "code": string, "detail": string | null }`.
 ///
-/// `detail` is the fingerprint for `host-key-unknown` and `None` otherwise. It never holds a secret or a host
-/// name, so the message and the detail are safe to show.
+/// `detail` is the fingerprint for `host-key-unknown` and `host-key-changed`, and `None` otherwise. It never holds a
+/// secret or a host name, so the message and the detail are safe to show.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Error)]
 #[error("backend error: {}", .code.as_str())]
 pub struct CoreError {
@@ -79,7 +84,7 @@ impl CoreError {
         self.code
     }
 
-    /// The detail, if the code has one. For `host-key-unknown` this is the fingerprint.
+    /// The detail, if the code has one. For `host-key-unknown` and `host-key-changed` this is the fingerprint.
     #[must_use]
     pub fn detail(&self) -> Option<&str> {
         self.detail.as_deref()
@@ -89,18 +94,22 @@ impl CoreError {
 /// Maps every betterm-ssh error to a contract code. The mapping is fixed, so the UI sees the same code for the
 /// same failure.
 ///
-/// Three betterm-ssh errors have no contract code of their own, so they map to the nearest one:
-/// [`SshError::HostKeyRejected`] to `host-key-changed` (a hard block with no override), [`SshError::Protocol`] to
-/// `unreachable` (the peer did not complete the session), and [`SshError::InvalidKey`] to `invalid-input`.
+/// The host key errors keep the fingerprint of the presented key as their detail, except
+/// [`SshError::HostKeyRejected`], which has no fingerprint and maps to `host-key-rejected` with no detail.
+///
+/// Two betterm-ssh errors have no contract code of their own, so they map to the nearest one:
+/// [`SshError::Protocol`] to `unreachable` (the peer did not complete the session), and [`SshError::InvalidKey`] to
+/// `invalid-input`.
 impl From<SshError> for CoreError {
     fn from(error: SshError) -> Self {
         match error {
             SshError::HostKeyUnknown { fingerprint } => {
                 Self::new(ErrorCode::HostKeyUnknown, Some(fingerprint))
             }
-            SshError::HostKeyChanged { .. } | SshError::HostKeyRejected => {
-                Self::of(ErrorCode::HostKeyChanged)
+            SshError::HostKeyChanged { fingerprint } => {
+                Self::new(ErrorCode::HostKeyChanged, Some(fingerprint))
             }
+            SshError::HostKeyRejected => Self::of(ErrorCode::HostKeyRejected),
             SshError::AuthFailed => Self::of(ErrorCode::AuthFailed),
             SshError::Unreachable | SshError::Protocol => Self::of(ErrorCode::Unreachable),
             SshError::Closed => Self::of(ErrorCode::SessionClosed),
@@ -130,7 +139,7 @@ mod tests {
                 },
                 ErrorCode::HostKeyChanged,
             ),
-            (SshError::HostKeyRejected, ErrorCode::HostKeyChanged),
+            (SshError::HostKeyRejected, ErrorCode::HostKeyRejected),
             (SshError::AuthFailed, ErrorCode::AuthFailed),
             (SshError::Unreachable, ErrorCode::Unreachable),
             (SshError::Protocol, ErrorCode::Unreachable),
@@ -144,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn only_host_key_unknown_carries_a_detail() {
+    fn host_key_unknown_and_changed_carry_the_presented_fingerprint() {
         let unknown = CoreError::from(SshError::HostKeyUnknown {
             fingerprint: "SHA256:abc".to_owned(),
         });
@@ -152,8 +161,29 @@ mod tests {
         let changed = CoreError::from(SshError::HostKeyChanged {
             fingerprint: "SHA256:abc".to_owned(),
         });
-        assert_eq!(changed.detail(), None);
+        assert_eq!(changed.code(), ErrorCode::HostKeyChanged);
+        assert_eq!(changed.detail(), Some("SHA256:abc"));
+    }
+
+    #[test]
+    fn host_key_rejected_maps_to_its_own_code_with_no_detail() {
+        let rejected = CoreError::from(SshError::HostKeyRejected);
+        assert_eq!(rejected.code(), ErrorCode::HostKeyRejected);
+        assert_eq!(rejected.code().as_str(), "host-key-rejected");
+        assert_ne!(rejected.code(), ErrorCode::HostKeyChanged);
+        assert_eq!(rejected.detail(), None);
+        assert_eq!(
+            serde_json::to_value(&rejected).expect("serializes"),
+            json!({ "code": "host-key-rejected", "detail": null })
+        );
+    }
+
+    #[test]
+    fn errors_without_a_fingerprint_carry_no_detail() {
         assert_eq!(CoreError::from(SshError::AuthFailed).detail(), None);
+        assert_eq!(CoreError::from(SshError::Unreachable).detail(), None);
+        assert_eq!(CoreError::from(SshError::Protocol).detail(), None);
+        assert_eq!(CoreError::from(SshError::HostKeyRejected).detail(), None);
     }
 
     #[test]
@@ -175,6 +205,7 @@ mod tests {
         let codes = [
             ErrorCode::HostKeyUnknown,
             ErrorCode::HostKeyChanged,
+            ErrorCode::HostKeyRejected,
             ErrorCode::AuthFailed,
             ErrorCode::Unreachable,
             ErrorCode::SessionClosed,
@@ -188,6 +219,10 @@ mod tests {
                 json!(code.as_str())
             );
         }
+        // The contract strings are unique, so no two codes share one.
+        let strings: std::collections::BTreeSet<&str> =
+            codes.iter().map(|code| code.as_str()).collect();
+        assert_eq!(strings.len(), codes.len());
     }
 
     #[test]
