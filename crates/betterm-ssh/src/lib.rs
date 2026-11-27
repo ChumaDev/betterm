@@ -6,9 +6,10 @@
 //! handshake and refuses to authenticate unless the verifier trusts the key. No accept-any mode exists.
 //!
 //! A caller builds [`ConnectOptions`] from a host, a port, a user name, and [`Credentials`]. It connects, then
-//! opens a shell with [`SshConnection::open_shell`]. The [`ShellSession`] it gets back writes, resizes, and
-//! closes the shell, and the [`SessionEvent`] receiver carries the output and the end of the shell. russh types
-//! do not appear in this API (ADR 0001, rule 4 of the stack rules).
+//! opens a shell with [`SshConnection::open_shell`], or starts a subsystem such as `sftp` with
+//! [`SshConnection::open_subsystem`], which returns a [`SubsystemStream`] of bytes. The [`ShellSession`] it gets
+//! back writes, resizes, and closes the shell, and the [`SessionEvent`] receiver carries the output and the end
+//! of the shell. russh types do not appear in this API (ADR 0001, rule 4 of the stack rules).
 //!
 //! # Secrets
 //!
@@ -27,9 +28,11 @@ mod error;
 mod host_key;
 mod options;
 mod shell;
+mod subsystem;
 
 pub use connection::SshConnection;
 pub use error::SshError;
 pub use host_key::{HostKey, HostKeyStatus, HostKeyVerifier};
 pub use options::{ConnectOptions, Credentials, DEFAULT_CONNECT_TIMEOUT};
 pub use shell::{CloseReason, SessionEvent, ShellSession};
+pub use subsystem::SubsystemStream;

@@ -9,6 +9,7 @@ use russh::{Channel, ChannelMsg, Error as RusshError};
 use tokio::sync::mpsc;
 
 use crate::shell::{self, SessionEvent};
+use crate::subsystem::SubsystemStream;
 use crate::{
     ConnectOptions, Credentials, HostKey, HostKeyStatus, HostKeyVerifier, ShellSession, SshError,
 };
@@ -130,6 +131,36 @@ impl SshConnection {
 
         let (read, write) = channel.split();
         Ok(shell::spawn(handle, read, write, early))
+    }
+
+    /// Starts the subsystem `name`, such as `sftp`, on a new channel, and returns the channel as a byte stream.
+    ///
+    /// The stream keeps the connection open. Dropping it closes the channel and then the connection. The stream
+    /// carries bytes only, so the protocol of the subsystem runs on top of it.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SshError::Protocol`] when the server refuses the subsystem, or when it sends data before it
+    /// confirms the request. Returns [`SshError::Closed`] when the connection ends first.
+    pub async fn open_subsystem(self, name: &str) -> Result<SubsystemStream, SshError> {
+        let handle = self.handle;
+        let mut channel = handle
+            .channel_open_session()
+            .await
+            .map_err(map_channel_error)?;
+        let mut early = Vec::new();
+
+        channel
+            .request_subsystem(true, name)
+            .await
+            .map_err(map_channel_error)?;
+        await_reply(&mut channel, &mut early).await?;
+        // The subsystem's protocol starts only after the client speaks, so data before the reply is refused.
+        if !early.is_empty() {
+            return Err(SshError::Protocol);
+        }
+
+        Ok(SubsystemStream::new(handle, channel.into_stream()))
     }
 }
 

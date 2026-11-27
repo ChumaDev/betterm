@@ -340,3 +340,17 @@ async fn zero_size_is_refused_before_the_shell_opens() {
         other => panic!("expected InvalidInput, got {other:?}"),
     }
 }
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture; run scripts/ssh-integration.sh"]
+async fn an_unknown_subsystem_is_refused() {
+    let fx = fixture();
+    let store = trusted_store(&fx).await;
+    let connection = SshConnection::connect(password_options(&fx, &fx.password), store)
+        .await
+        .expect("password login succeeds");
+    match connection.open_subsystem("betterm-no-such-subsystem").await {
+        Err(SshError::Protocol) => {}
+        other => panic!("expected Protocol, got {other:?}"),
+    }
+}

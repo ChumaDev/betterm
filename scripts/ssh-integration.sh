@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Runs the ignored betterm-ssh integration tests against a throwaway OpenSSH server.
+# Runs the ignored betterm-ssh and betterm-sftp integration tests against a throwaway OpenSSH server.
 #
 # Run as root. The script creates the test user bmtest with its password and an ed25519 key pair, makes a host
-# key, and writes an sshd configuration. All of these live in /tmp/claude-0/betterm-sshd/. It starts sshd on
-# 127.0.0.1:2222, runs `cargo test -p betterm-ssh --locked -- --ignored`, and stops sshd on exit.
+# key, and writes an sshd configuration with the sftp subsystem. All of these live in /tmp/claude-0/betterm-sshd/.
+# It starts sshd on 127.0.0.1:2222, runs `cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored`, and
+# stops sshd on exit.
 #
 # The user bmtest and its password exist for these tests only. They are not real credentials, and nothing else
 # uses them. The script is idempotent: a second run reuses the user and the keys, rewrites the configuration,
@@ -16,6 +17,8 @@ readonly TEST_USER="bmtest"
 # Throwaway password for the test user only.
 readonly TEST_PASSWORD="bm-test-pass"
 readonly SSHD_BIN="/usr/sbin/sshd"
+# The SFTP server that sshd starts for the "sftp" subsystem. OpenSSH installs it here on Debian and Ubuntu.
+readonly SFTP_SERVER_BIN="/usr/lib/openssh/sftp-server"
 readonly CONFIG="$FIXTURE_DIR/sshd_config"
 readonly PID_FILE="$FIXTURE_DIR/sshd.pid"
 readonly LOG_FILE="$FIXTURE_DIR/sshd.log"
@@ -86,6 +89,7 @@ AuthorizedKeysFile .ssh/authorized_keys
 PasswordAuthentication yes
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
+Subsystem sftp $SFTP_SERVER_BIN
 PermitRootLogin no
 StrictModes yes
 UsePAM no
@@ -115,6 +119,10 @@ main() {
         echo "$SSHD_BIN is missing. Install OpenSSH server to run the integration tests." >&2
         exit 1
     fi
+    if [[ ! -x "$SFTP_SERVER_BIN" ]]; then
+        echo "$SFTP_SERVER_BIN is missing. Install the OpenSSH SFTP server to run the SFTP tests." >&2
+        exit 1
+    fi
 
     install -d -m 700 "$FIXTURE_DIR"
     trap stop_sshd EXIT
@@ -136,9 +144,11 @@ main() {
     export BETTERM_TEST_USER="$TEST_USER"
     export BETTERM_TEST_PASSWORD="$TEST_PASSWORD"
     export BETTERM_TEST_KEY_PATH="$CLIENT_KEY"
+    BETTERM_TEST_HOME="$(getent passwd "$TEST_USER" | cut -d: -f6)"
+    export BETTERM_TEST_HOME
 
     cd "$REPO_ROOT"
-    cargo test -p betterm-ssh --locked -- --ignored
+    cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored
 }
 
 main "$@"

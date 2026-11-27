@@ -11,8 +11,15 @@ license = "MPL-2.0"
 workspace = true
 
 # Depends on betterm-ssh and betterm-secret only (ADR 0001, section Dependency rules).
+# tokio is the runtime russh-sftp already runs on. Its fs and io-util features give the local file I/O of the
+# transfers, and rt is the runtime that tokio::fs needs. The version is the workspace pin.
 [dependencies]
 betterm-secret.workspace = true
 betterm-ssh.workspace = true
 russh-sftp.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "rt"] }
+
+# The tests use the Tokio test macro and the runtime.
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
