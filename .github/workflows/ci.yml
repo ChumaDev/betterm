@@ -133,11 +133,14 @@ jobs:
       - name: Run the SSH, SFTP and core integration tests
         env:
           BETTERM_SSH_FIXTURE_DIR: ${{ runner.temp }}/betterm-sshd
-        run: sudo -E env "PATH=$PATH" bash scripts/ssh-integration.sh
+        # sudo ignores -E here, so the toolchain variables are passed explicitly: root must find the runner's rustup.
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=$CARGO_HOME" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            bash scripts/ssh-integration.sh
 
-      - name: Hand the build directory back to the runner
+      - name: Hand the build directory and the cargo registry back to the runner
         if: always()
-        run: sudo chown -R "$(id -u):$(id -g)" target || true
+        run: sudo chown -R "$(id -u):$(id -g)" target "$CARGO_HOME/registry" 2>/dev/null || true
 
   # Exhaustive check of the folder sync protocol (ADR 0005 to 0007). The model is its own workspace, so it is run
   # with its own manifest. It takes about 4 minutes at the bounds in models/protocol/src/main.rs.
