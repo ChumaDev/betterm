@@ -1,6 +1,6 @@
 # Betterm architecture
 
-Last revised 2026-11-26. This document covers Betterm through milestone M4. It applies the ADRs in docs/adr. Where an open detail of an ADR conflicts with that ADR's decision text, the decision text wins, and section 14.2 records the resolution. Section 14.1 lists what is still open. Question numbers are kept from earlier revisions because other documents cite them.
+Last revised 2026-11-27. This document covers Betterm through milestone M4. It applies the ADRs in docs/adr. Where an open detail of an ADR conflicts with that ADR's decision text, the decision text wins, and section 14.2 records the resolution. Section 14.1 lists what is still open. Question numbers are kept from earlier revisions because other documents cite them.
 
 Every control carries one status label:
 
@@ -8,21 +8,21 @@ Every control carries one status label:
 - **Decided (ADR n, Mx):** accepted, not yet built, delivered in Mx.
 - **Planned (Mx):** scheduled work with no accepted decision. **Proposed:** a value not yet confirmed; it is not a control.
 
-Behavior is written as a requirement ("must") or as a procedure in imperative form. Only controls labelled Implemented exist in the repository.
+Behavior is written as a requirement ("must") or as a procedure in imperative form. Only controls labelled Implemented, or Implemented (SSH slice), exist in the repository. **Implemented (SSH slice)** labels the SSH vertical slice: betterm-ssh, betterm-core, the Tauri shell and the UI shell. The slice is part of M0 scope for the desktop shell. It is not the M1 desktop: it holds hosts, known host keys and secrets in memory only, with no vault, unlock, sync, keychain or persistence.
 
 ## 1. Overview
 
-Betterm is a self-hostable SSH client for desktop and mobile. It keeps hosts, identities, keys, known host keys, snippets, port forwards, and settings in an encrypted vault. The vault syncs through a backend the user chooses: a shared folder, S3-compatible storage, or the Betterm server. Items are encrypted on the device before they leave it. A backend holds ciphertext and the plaintext envelope fields of section 7.1. It must not be able to read item content, item types, item identifiers, passwords, or keys. Status: Decided (ADR 0002, 0005, 0007), M1 and M2.
+Betterm is a self-hostable SSH client for desktop and mobile. The design keeps hosts, identities, keys, known host keys, snippets, port forwards, and settings in an encrypted vault. The vault is designed to sync through a backend the user chooses: a shared folder, S3-compatible storage, or the Betterm server. Items are encrypted on the device before they leave it. A backend holds ciphertext and the plaintext envelope fields of section 7.1. It must not be able to read item content, item types, item identifiers, passwords, or keys. Status: Decided (ADR 0002, 0005, 0007), M1 and M2; the vault itself is Planned (M1). The SSH slice holds hosts and secrets in memory only.
 
 Five rules shape the design:
 
-1. Protocol, cryptography, storage, and sync live in Rust crates. The UI calls one API surface, `betterm-core`, and holds no key material.
-2. Secrets live in memory only, in zeroizing types. Plaintext secrets are never written to disk.
-3. Every SSH connection verifies the host key. A changed key is a hard block. There is no accept-anything mode.
+1. Protocol, cryptography, storage, and sync live in Rust crates. The UI calls one API surface, `betterm-core`, and holds no key material (Decided, M1). The SSH slice is an exception: its webview sends host passwords and key text to core over IPC (section 1, trust boundaries).
+2. Secrets live in memory only, in zeroizing types. Plaintext secrets are never written to disk (Implemented, SSH slice, for the slice; the encrypted vault is Planned, M1).
+3. Every SSH connection verifies the host key. A changed key is a hard block. There is no accept-anything mode (Implemented, SSH slice).
 4. Sync never discards an edit. Concurrent edits stay in immutable history as a fork, and the user chooses the resulting body (ADR 0007).
 5. The server never receives the master password or a value derived from it that could log in or unwrap the vault (ADR 0005).
 
-Trust boundaries. The Rust core is trusted while the vault is unlocked. The webview shows decrypted data and receives the master password (Q29). The sync backend is untrusted for the confidentiality and integrity of item content and trusted only for availability. Devices detect rollback and omission only as far as their high-water marks and manifests allow (ADR 0007). The OPAQUE OPRF seed and server key pair are root secrets: an operator who holds them and a stored header can test password guesses offline (ADR 0005). The OS keychain holds the device salt and the session token.
+Trust boundaries. The Rust core is trusted while the vault is unlocked. The webview will show decrypted data and receive the master password (Q29; Planned, M1). In the SSH slice the webview sends host passwords and key text to core over IPC, and its JavaScript copies cannot be wiped (THREAT_MODEL section 9). The sync backend is untrusted for the confidentiality and integrity of item content and trusted only for availability. Devices detect rollback and omission only as far as their high-water marks and manifests allow (ADR 0007). The OPAQUE OPRF seed and server key pair are root secrets: an operator who holds them and a stored header can test password guesses offline (ADR 0005). The OS keychain will hold the device salt and the session token (Planned, M1 and M2).
 
 ## 2. Components
 
@@ -40,17 +40,17 @@ flowchart TB
   Sync --> S3["S3-compatible storage"]
 ```
 
-The diagram shows runtime links; Rust dependency rules are in section 4.
+The diagram shows the planned runtime links. The SSH slice implements its UI, `betterm-core`, `betterm-ssh` and the link to SSH hosts (Implemented, SSH slice). Rust dependency rules are in section 4.
 
 ## 3. Repository layout
 
 ```text
 Cargo.toml               workspace, members = crates/*; lints in the manifest (Implemented, M0)
-crates/betterm-*         seven stub crates: crypto, vault, ssh, sftp, sync, core, server (Implemented, M0 as stubs)
+crates/betterm-*         seven crates: ssh and core (Implemented, SSH slice); crypto (key types and constants), vault, sftp, sync and server are M0 stubs (Implemented, M0)
 crates/betterm-secret    secret types, no internal dependencies (Implemented, M0; section 4)
 crates/*/i18n/<locale>/  Fluent message files for Rust code (Decided, ADR 0010, M1)
-apps/desktop, apps/ui    Tauri shell and React frontend; documented, not created (Decided, ADR 0001, M1)
-scripts/                 check-dependency-rules.mjs (Implemented, M0); generate-ui-messages.mjs (Decided, ADR 0010, M1)
+apps/desktop, apps/ui    Tauri shell with the seven IPC commands, and React UI shell (Implemented, SSH slice); keychain, known-hosts and settings screens are Planned (M1)
+scripts/                 check-dependency-rules.mjs (Implemented, M0); ssh-integration.sh (Implemented, SSH slice); generate-ui-messages.mjs (Decided, ADR 0010, M1; the UI's current generator is apps/ui/scripts/gen-messages.mjs, Implemented, SSH slice)
 ```
 
 ## 4. Crate responsibilities
@@ -61,10 +61,10 @@ Dependency rules (Decided, ADR 0001, section "Dependency rules", with the better
 - **betterm-crypto** (betterm-secret). Implemented (M0): the key newtypes `WrapKey`, `LocalUnlockKey`, `VaultKey`, `RecoveryKey`, `RecoveryAuthKey` and `ManifestKey`, with `[redacted]` `Debug`; the Argon2id limits and defaults as constants; the OPAQUE key-stretching set as the constant `OPAQUE_KSF_PROPOSED`, with its test (its values are Proposed, section 14.1, question 31); `validate_kdf_params`; the `argon2` pin at 0.5.3, the version that `opaque-ke` 4.0.1 uses through its `argon2` feature (ADR 0005, open detail 11; ADR 0009). Decided (ADR 0005, 0006, 0009), M1: Argon2id with those limits, validated before any allocation (project rule 14); HKDF-SHA256 for `betterm/wrap`, `betterm/recovery-auth`, `betterm/header` and `betterm/manifest`; XChaCha20-Poly1305 with caller-supplied AAD; HMAC-SHA256 for the header MAC (ADR 0008); Recovery Key generation and code encoding. The Argon2id primitive that uses the pin is Planned, M1 (the M1 change re-checks it with `cargo tree -i argon2`). Decided (ADR 0005), M2: the OPAQUE ciphersuite wrapper. Pure: no I/O beyond `getrandom`.
 - **betterm-sync** (no internal dependencies). Decided (ADR 0007), M1: the wire types of the record envelope (section 7.1), the manifest and header as bytes with their plain fields, the cursor, `SyncError`, deterministic CBOR for canonical bodies, the `SyncBackend` operations with the `conditional_writes` flag, and the folder backend. OPAQUE messages are opaque bytes here; this crate performs no cryptography and holds no ciphersuite or constants (ADR 0005). Decided (ADR 0005), M2: the HTTP client. Planned, M1: `item_id` and `item_type` leave the envelope, and `ItemType` moves to `betterm-vault` (section 7.1). The M0 stubs still carry the old envelope and `ItemType` (Implemented, M0).
 - **betterm-vault** (betterm-crypto, betterm-sync, betterm-secret). Decided (ADR 0002, 0006, 0007), M1: `ItemType`; the payload model of section 7.2; the eight item types with Item and Tombstone bodies; record sealing and opening; the verification of section 7.2; the local store (verified envelopes, outbox with exact bytes, digests, high-water marks, quarantine, sync log); heads, forks and resolution records; manifest sealing and checks; header types and the header MAC. No network I/O. Merge logic has property tests (project rule 3).
-- **betterm-ssh** (betterm-secret). Decided (ADR 0001, 0009), M1: connection with timeout; the `HostKeyVerifier` trait, implemented in betterm-core so that this crate has no vault dependency; agent, public-key and password authentication; PTY channel; a byte stream as events and commands; one owning task per connection. Private key bytes arrive as `SecretBytes`. Port forwarding is M2. russh types do not leave the crate. **betterm-sftp** (betterm-ssh, betterm-secret), Decided (ADR 0001), M1: SFTP channels on an existing connection; list, stat, rename, delete; transfers with progress, cancellation and a temporary name. Manages neither connections nor credentials.
-- **betterm-core** (every internal crate above). Decided (ADR 0001, 0005), M1: the only API the UI calls; the tokio runtime handle; the unlock state machine (5.1); the vault service and index; session registry and tasks; event fan-out; the sync scheduler; the `HostKeyVerifier` implementation; the unlock-cache trait (desktop keyring); mapping of crate errors to UI codes. Decided (ADR 0005), M2: the OPAQUE client steps, holding the export key in a zeroizing type. External: `keyring` (desktop feature), `opaque-ke` 4 (M2).
+- **betterm-ssh** (betterm-secret). Implemented (SSH slice): connection with timeout; the `HostKeyVerifier` trait, called in the handshake before authentication, so that this crate has no vault dependency; password and Ed25519 key authentication; PTY shell with resize and close; a byte stream as events and commands, with one owning task per connection; private key bytes as `SecretBytes`; russh types do not leave the crate. Not in the slice: RSA keys (the russh `rsa` feature is off), agent and keyboard-interactive authentication, port forwarding. Decided (ADR 0001, 0009), M1: agent authentication and the public-key types the vault stores (RSA has no decision). Port forwarding is M2. **betterm-sftp** (betterm-ssh, betterm-secret), Decided (ADR 0001), M1: SFTP channels on an existing connection; list, stat, rename, delete; transfers with progress, cancellation and a temporary name. Manages neither connections nor credentials.
+- **betterm-core** (every internal crate above). Implemented (SSH slice): the only API the UI calls, whose seven methods are the IPC commands; hosts, known host keys and sessions in memory; the `HostKeyVerifier` implementation, which stores a key only after the user confirms its fingerprint; event fan-out; mapping of crate errors to UI codes. Decided (ADR 0001, 0005), M1: the tokio runtime handle, the unlock state machine (5.1), the vault service and index in place of the in-memory stores, the sync scheduler, the unlock-cache trait (desktop keyring). Decided (ADR 0005), M2: the OPAQUE client steps, holding the export key in a zeroizing type. External: `keyring` (desktop feature), `opaque-ke` 4 (M2).
 - **betterm-server** (betterm-sync, betterm-crypto, betterm-secret). It must not reach betterm-vault, betterm-ssh, betterm-sftp or betterm-core by any path. Decided (ADR 0005 to 0008), M2: the API of section 8; accounts; the OPAQUE server side, which uses the ciphersuite type from betterm-crypto and never runs the key-stretching function; sessions and step-up tokens; headers, manifests and records; quotas; rate limits; SQLite through sqlx; a library with a binary wrapper and a Docker image. It decrypts nothing. External: `opaque-ke` 4, `sha2`, `hmac` (ADR 0008, dependency section), `getrandom`. Implemented (M0): `GET /v1/health` is the only route.
-- **apps/desktop** (betterm-core only) and **apps/ui**. Decided (ADR 0001, 0010), M1: Tauri commands, event forwarders and platform adapters without business logic; the UI for unlock, hosts and groups, keychain (identities and keys), terminal tabs, SFTP browser, sync status, fork review, known-host reset and locale override. Neither holds key material nor persists decrypted data.
+- **apps/desktop** (betterm-core only) and **apps/ui**. Implemented (SSH slice): the seven Tauri commands and the session-event forwarder; the UI shell with host search and list, terminal tabs, the terminal, the status bar, the host-key, add-host, host-picker, quick-connect and confirm dialogs, and the command palette. Keychain, known hosts and settings are Planned (M1) screens; the SFTP panel is a Planned (M2) placeholder. Decided (ADR 0001, 0010), M1: Tauri platform adapters, unlock, groups, identities and keys, the SFTP browser, sync status, fork review, known-host reset and locale override. Neither holds key material nor persists decrypted data (Decided, M1; section 1 notes the slice's exception).
 
 ## 5. Data flows
 
