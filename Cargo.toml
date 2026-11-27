@@ -62,6 +62,7 @@ uuid = { version = "1", features = ["v7", "serde"] }
 zeroize = "1.9.2"
 
 # Workspace crates that other members depend on. Members refer to them with `.workspace = true`.
+betterm-core = { path = "crates/betterm-core" }
 betterm-crypto = { path = "crates/betterm-crypto" }
 betterm-secret = { path = "crates/betterm-secret" }
 betterm-sftp = { path = "crates/betterm-sftp" }

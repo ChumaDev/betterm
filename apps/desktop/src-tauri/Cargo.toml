@@ -14,7 +14,7 @@ workspace = true
 # The shell depends on betterm-core only (ADR 0001, dependency rules). The IPC types come from betterm-core and
 # already derive Serialize, so the shell needs no serde dependency of its own.
 [dependencies]
-betterm-core = { path = "../../../crates/betterm-core" }
+betterm-core.workspace = true
 tauri.workspace = true
 
 [build-dependencies]
