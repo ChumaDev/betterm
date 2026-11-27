@@ -5,6 +5,7 @@ const titles: Record<PaletteAction, string> = {
   'new-host': 'New host',
   'new-tab': 'New tab',
   'quick-connect': 'Quick connect',
+  'edit-host': 'Edit host',
   'close-tab': 'Close tab',
   reconnect: 'Reconnect',
   settings: 'Settings',

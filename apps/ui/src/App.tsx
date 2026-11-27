@@ -5,14 +5,16 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { decodeBase64, encodeTextBase64 } from './api/base64';
 import { useApi } from './api/ApiContext';
 import { toCoreError } from './api/errors';
-import type { HostView, SessionEvent } from './api/types';
+import type { HostView, ImportResult, SessionEvent } from './api/types';
 import { AddHostDialog } from './components/AddHostDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { HostKeyDialog } from './components/HostKeyDialog';
 import { HostPickerDialog } from './components/HostPickerDialog';
+import { ImportResultDialog } from './components/ImportResultDialog';
 import { QuickConnectDialog } from './components/QuickConnectDialog';
-import { EmptySession, PlannedScreen, SftpPlaceholder } from './components/Panels';
+import { SftpPanel } from './components/SftpPanel';
+import { EmptySession, PlannedScreen } from './components/Panels';
 import { Sidebar, type MainView } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TabBar } from './components/TabBar';
@@ -25,7 +27,7 @@ import { formatQuickTarget, type QuickTarget } from './state/quickConnect';
 import { CURRENT_PLATFORM, matchShortcut, type ShortcutAction } from './state/shortcuts';
 import { SessionIO } from './state/sessionIO';
 import { paletteActionItems, type PaletteItem } from './state/palette';
-import { activeTab, adjacentTabId, initialTabsState, tabsReducer } from './state/tabs';
+import { activeTab, adjacentTabId, initialTabsState, tabsReducer, type Tab } from './state/tabs';
 
 /** The size a terminal starts with, before it has measured itself. */
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
@@ -35,6 +37,8 @@ type DialogState =
   | { kind: 'host-key-unknown'; tabId: string; host: HostView; fingerprint: string | null }
   | { kind: 'host-key-changed'; tabId: string; host: HostView; fingerprint: string | null }
   | { kind: 'remove-host'; host: HostView }
+  | { kind: 'edit-host'; host: HostView }
+  | { kind: 'import-result'; result: ImportResult }
   | { kind: 'host-picker' }
   /** `replaceTabId` names a tab that the connection replaces, such as a failed Quick connect tab being reconnected. */
   | { kind: 'quick-connect'; initial: string; replaceTabId: string | null };
@@ -50,7 +54,10 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [sidebarHidden, setSidebarHidden] = useState(false);
-  const [sftpOpen, setSftpOpen] = useState(false);
+  // The tabs whose SFTP side panel is open. Each tab keeps its own setting, and a closed tab drops its entry.
+  const [sftpTabs, setSftpTabs] = useState<string[]>([]);
+  // True while the SFTP panel shows its own dialog, so the app shortcuts wait like they do for the other dialogs.
+  const [panelModal, setPanelModal] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const io = useMemo(() => new SessionIO(), []);
@@ -66,7 +73,7 @@ export function App() {
   });
 
   const current = activeTab(tabs);
-  const modalOpen = dialog !== null || paletteOpen;
+  const modalOpen = dialog !== null || paletteOpen || panelModal;
 
   // Hosts load once. The list then changes only through add and remove, which this component performs itself.
   useEffect(() => {
@@ -193,7 +200,26 @@ export function App() {
     }
     discardTemporaryHost(tabId);
     sizes.current.delete(tabId);
+    setSftpTabs((open) => open.filter((id) => id !== tabId));
     dispatch({ type: 'close', tabId });
+  }
+
+  /** The SFTP panel works on a tab's saved host. A Quick connect tab has none, because its host is removed at once. */
+  function sftpAvailable(tab: Tab): boolean {
+    return !tab.temporary && hosts.some((host) => host.id === tab.hostId);
+  }
+
+  function toggleSftp(tabId: string) {
+    const tab = tabsRef.current.tabs.find((item) => item.id === tabId);
+    setSftpTabs((open) => {
+      if (open.includes(tabId)) return open.filter((id) => id !== tabId);
+      if (!tab || !sftpAvailable(tab)) return open;
+      return [...open, tabId];
+    });
+  }
+
+  function closeSftp(tabId: string) {
+    setSftpTabs((open) => open.filter((id) => id !== tabId));
   }
 
   function reconnectTab(tabId: string) {
@@ -243,9 +269,31 @@ export function App() {
     void startConnection(prompt.tabId, prompt.host, true);
   }
 
-  function hostCreated(host: HostView) {
-    setHosts((existing) => [...existing, host]);
+  /** Called with a new host or an edited one. An edit replaces the host in the list, and an add appends it. */
+  function hostSaved(host: HostView) {
+    setHosts((existing) =>
+      existing.some((item) => item.id === host.id)
+        ? existing.map((item) => (item.id === host.id ? host : item))
+        : [...existing, host],
+    );
     setDialog(null);
+  }
+
+  /**
+   * Imports the hosts of the local OpenSSH config. The backend adds only the new ones, so the list gains the imported
+   * hosts and nothing it had is replaced. The result dialog then says what happened.
+   */
+  async function importHosts() {
+    try {
+      const result = await api.importSshConfig(null);
+      setHosts((existing) => [
+        ...existing,
+        ...result.imported.filter((host) => !existing.some((item) => item.id === host.id)),
+      ]);
+      setDialog({ kind: 'import-result', result });
+    } catch (thrown) {
+      setNotice(failureText(t, toCoreError(thrown).code, ''));
+    }
   }
 
   async function removeHost(host: HostView) {
@@ -299,7 +347,7 @@ export function App() {
         setView('settings');
         break;
       case 'sftp-toggle':
-        setSftpOpen((open) => !open);
+        if (active) toggleSftp(active.id);
         break;
     }
   }
@@ -321,6 +369,9 @@ export function App() {
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [modalOpen]);
 
+  // The active tab's saved host, which Edit host in the palette edits. Quick connect tabs have none.
+  const editableHost = current !== null && sftpAvailable(current) ? hostById(current.hostId) ?? null : null;
+
   const paletteItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = hosts.map(
       (host): PaletteItem => ({
@@ -337,17 +388,19 @@ export function App() {
           'new-host': t('action-new-host'),
           'new-tab': t('action-new-tab'),
           'quick-connect': t('action-quick-connect'),
+          'edit-host': t('action-edit-host'),
           'close-tab': t('action-close-tab'),
           reconnect: t('action-reconnect'),
           settings: t('nav-settings'),
         },
         hasTab: current !== null,
         tabFailed: current !== null && (current.status === 'closed' || current.status === 'error'),
+        hostEditable: editableHost !== null,
         platform: CURRENT_PLATFORM,
       }),
     );
     return items;
-  }, [hosts, current, t]);
+  }, [hosts, current, editableHost, t]);
 
   function runPaletteItem(item: PaletteItem) {
     setPaletteOpen(false);
@@ -365,6 +418,9 @@ export function App() {
         break;
       case 'quick-connect':
         openQuickConnect();
+        break;
+      case 'edit-host':
+        if (editableHost) setDialog({ kind: 'edit-host', host: editableHost });
         break;
       case 'close-tab':
         if (current) closeTab(current.id);
@@ -384,6 +440,10 @@ export function App() {
     if (mine.some((tab) => tab.status === 'blocked')) return 'blocked';
     return 'offline';
   };
+
+  // The SFTP panel shows for the active tab only when that tab's panel is open and its host is saved.
+  const panelHost =
+    current !== null && sftpTabs.includes(current.id) && sftpAvailable(current) ? hostById(current.hostId) ?? null : null;
 
   const groups = [...new Set(hosts.map((host) => host.group).filter((group): group is string => !!group))];
   const addressOf = (hostId: string, fallback: string) => {
@@ -405,6 +465,8 @@ export function App() {
           onConnect={openHost}
           onQuickConnect={openQuickConnect}
           onNewHost={() => setDialog({ kind: 'add-host', presetName: '' })}
+          onEdit={(host) => setDialog({ kind: 'edit-host', host })}
+          onImport={() => void importHosts()}
           onRemove={(host) => setDialog({ kind: 'remove-host', host })}
           onOpenPalette={() => setPaletteOpen(true)}
         />
@@ -455,10 +517,20 @@ export function App() {
                   onSize={reportSize}
                   onReconnect={reconnectTab}
                   onClose={closeTab}
+                  sftpOpen={sftpTabs.includes(tab.id)}
+                  sftpAvailable={sftpAvailable(tab)}
+                  onToggleSftp={toggleSftp}
                 />
               ))}
             </div>
-            {sftpOpen && <SftpPlaceholder />}
+            {panelHost !== null && current !== null && (
+              <SftpPanel
+                key={current.id}
+                host={panelHost}
+                onClose={() => closeSftp(current.id)}
+                onModalChange={setPanelModal}
+              />
+            )}
           </div>
         </main>
 
@@ -469,9 +541,21 @@ export function App() {
         <AddHostDialog
           presetName={dialog.presetName}
           groups={groups}
-          onCreated={hostCreated}
+          onCreated={hostSaved}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog?.kind === 'edit-host' && (
+        <AddHostDialog
+          presetName=""
+          groups={groups}
+          editing={dialog.host}
+          onCreated={hostSaved}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'import-result' && (
+        <ImportResultDialog result={dialog.result} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'host-key-unknown' && (
         <HostKeyDialog

@@ -177,7 +177,6 @@ key-down = ↓
 hosts-toolbar-label = Действия с хостами
 hosts-new-options-label = Другие способы добавить хост
 host-more-label = Действия с хостом { $host }
-action-import-hosts = Импортировать хосты
 action-new-group = Новая группа
 action-quick-connect = Быстрое подключение
 action-copy-address = Копировать адрес
@@ -205,5 +204,74 @@ status-size-label = Размер терминала
 status-encoding-label = Кодировка текста
 status-latency-label = Задержка
 
-sftp-placeholder-title = Панель SFTP
-sftp-placeholder-body = Панель файлов появится в M2. Её сочетание клавиш показывает и скрывает это место.
+## Метки хостов и фильтр по меткам
+
+tags-filter-label = Фильтр хостов по метке
+tag-filter-clear = Сбросить фильтр по метке
+hosts-no-tag-match = Нет хостов с меткой «{ $tag }».
+
+## Изменение хоста
+
+action-edit-host = Изменить хост
+edit-host-title = Изменить хост
+edit-host-discard-body = Изменения этого хоста не сохранены.
+field-password-keep = Оставить сохранённый пароль
+field-key-keep = Оставить сохранённый ключ
+
+## Импорт из конфигурации OpenSSH
+
+action-import-ssh-config = Импорт из конфигурации SSH
+import-result-title = Импорт из конфигурации SSH
+import-added = { $count ->
+    [one] Добавлен { NUMBER($count) } хост.
+    [few] Добавлено { NUMBER($count) } хоста.
+    [many] Добавлено { NUMBER($count) } хостов.
+   *[other] Добавлено { NUMBER($count) } хоста.
+}
+import-none = Новых хостов не добавлено.
+import-skipped-heading = Пропущенные записи
+skip-no-hostname = В записи не указано имя хоста.
+skip-passphrase-protected-key = Ключ защищён парольной фразой. Добавьте этот хост вручную.
+skip-key-unreadable = Файл ключа не удаётся прочитать.
+skip-include-not-supported = Директивы Include пока не поддерживаются.
+skip-match-not-supported = Блоки Match пока не поддерживаются.
+skip-unknown = Запись пропущена.
+
+## Панель SFTP
+
+sftp-title = Файлы
+sftp-panel-label = Панель SFTP для { $host }
+sftp-breadcrumb-label = Путь к папке
+sftp-files-label = Файлы в этой папке
+sftp-opening = Открываем файловое соединение…
+sftp-loading = Загружаем папку…
+sftp-empty = Эта папка пуста.
+sftp-open-folder-hint = Дважды щёлкните, чтобы открыть
+sftp-parent = Родительская папка
+sftp-action-new-folder = Новая папка
+sftp-action-upload = Загрузить
+sftp-upload-dialog-title = Выберите файл для загрузки
+sftp-download-dialog-title = Сохранить файл как
+sftp-row-download = Скачать
+sftp-row-rename = Переименовать
+sftp-row-delete = Удалить
+sftp-new-folder-title = Новая папка
+sftp-rename-title = Переименовать { $name }
+sftp-name-label = Имя
+sftp-name-required = Введите имя.
+sftp-delete-title = Удалить { $name }?
+sftp-delete-folder-body = Папка и всё, что в ней, будут удалены с сервера. Отменить это нельзя.
+sftp-delete-file-body = Файл будет удалён с сервера. Отменить это нельзя.
+sftp-unavailable = Панели файлов нужен сохранённый хост.
+action-create-folder = Создать папку
+action-rename = Переименовать
+action-delete = Удалить
+action-refresh = Обновить
+
+## Сбои SFTP. Текст не называет файл, потому что детали в контракте всегда пустые.
+
+error-sftp-failed = Операция с файлом не завершилась на сервере. Проверьте папку и повторите попытку.
+error-path-exists = Здесь уже есть элемент с таким именем. Выберите другое имя.
+error-permission-denied = Сервер не разрешает это действие для вашей учётной записи. Выберите другую папку.
+error-sftp-closed = Файловое соединение закрыто. Откройте панель снова, чтобы подключиться.
+error-invalid-path = Это имя или путь недопустимы. Уберите косую черту из имени и повторите попытку.

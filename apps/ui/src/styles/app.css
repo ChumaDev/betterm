@@ -602,6 +602,7 @@ mark.match {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -1163,6 +1164,35 @@ mark.match {
   }
 }
 
+/* Tag filter: a row of chips above the host list (docs/DESIGN.md section 5.1). One chip is active at a time. */
+
+.tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 8px 8px;
+}
+
+.tag-chip {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--color-bg-3);
+  color: var(--color-text-secondary);
+  font: 500 12px/16px var(--font-ui);
+}
+
+.tag-chip:hover {
+  color: var(--color-text-primary);
+}
+
+.tag-chip.is-active {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-default);
+}
+
 /* Hosts toolbar: the New host split button (docs/DESIGN.md section 5.1) */
 
 .hosts-tools {
@@ -1263,11 +1293,12 @@ mark.match {
   color: var(--color-text-primary);
 }
 
-/* SFTP side panel placeholder, Planned (M2) */
+/* The main body holds the terminal stack and, when it is open, the SFTP side panel beside it. */
 
 .main-body {
   display: flex;
   flex: 1;
+  min-width: 0;
   min-height: 0;
 }
 
@@ -1275,20 +1306,254 @@ mark.match {
   display: none;
 }
 
-.sftp-placeholder {
-  display: grid;
+/* Terminal header toggle: pressed while the SFTP panel is open (docs/DESIGN.md section 5.9) */
+
+.term-btn[aria-pressed='true'] {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-default);
+}
+
+/* SFTP side panel for the active tab's host (docs/DESIGN.md section 5.10). It sits beside the terminal. */
+
+.sftp-panel {
+  display: flex;
   flex: none;
-  align-content: start;
+  flex-direction: column;
   gap: 8px;
   width: var(--layout-sftp-panel-width);
-  padding: 16px;
+  min-height: 0;
+  padding: 12px;
   border-left: 1px solid var(--color-border-subtle);
   background: var(--color-bg-1);
+}
+
+.sftp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.sftp-heading {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
 }
 
 .sftp-title {
   margin: 0;
   font: 600 16px/24px var(--font-ui);
+}
+
+.sftp-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted);
+  font: 400 12px/16px var(--font-mono);
+}
+
+.sftp-crumbs ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sftp-crumb-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sftp-crumb {
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: 500 12px/16px var(--font-ui);
+}
+
+.sftp-crumb:hover:not(:disabled) {
+  background: var(--color-bg-3);
+  color: var(--color-text-primary);
+}
+
+.sftp-crumb[aria-current='page'] {
+  color: var(--color-text-primary);
+}
+
+.sftp-crumb-gap {
+  padding: 0 4px;
+  color: var(--color-text-muted);
+  font: 500 12px/16px var(--font-ui);
+}
+
+.sftp-crumb-sep {
+  width: 12px;
+  height: 12px;
+  color: var(--color-text-muted);
+}
+
+.sftp-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.sftp-refresh {
+  margin-left: auto;
+}
+
+.sftp-error {
+  padding: 8px;
+}
+
+.sftp-error p {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.sftp-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 400 12px/16px var(--font-ui);
+}
+
+.sftp-list {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 2px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  transition: opacity var(--motion-duration-fast) var(--motion-easing-standard);
+}
+
+.sftp-list.is-loading {
+  opacity: 0.6;
+}
+
+.sftp-row {
+  display: grid;
+  gap: 2px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.sftp-row:hover {
+  background: var(--color-bg-2);
+}
+
+.sftp-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sftp-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: 500 13px/18px var(--font-ui);
+  text-align: left;
+}
+
+.sftp-name.is-file {
+  cursor: default;
+}
+
+.sftp-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sftp-icon,
+.sftp-icon-gap {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.sftp-icon {
+  color: var(--color-text-secondary);
+}
+
+.sftp-meta {
+  flex: none;
+  color: var(--color-text-muted);
+  font: 400 11px/16px var(--font-mono);
+  white-space: nowrap;
+}
+
+.sftp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-left: 22px;
+}
+
+.sftp-actions .btn-sm {
+  min-height: 22px;
+  font-size: 12px;
+}
+
+.sftp-remove {
+  color: var(--color-danger-default);
+}
+
+/* Import result (docs/DESIGN.md section 5.6) */
+
+.import-summary {
+  margin: 0;
+}
+
+.import-skipped-section {
+  display: grid;
+  gap: 8px;
+}
+
+.import-subhead {
+  font: 600 13px/18px var(--font-ui);
+}
+
+.import-skipped {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.import-skipped-item {
+  display: grid;
+  gap: 2px;
+}
+
+.import-alias {
+  color: var(--color-text-primary);
 }
 
 /* Host picker for a new tab */

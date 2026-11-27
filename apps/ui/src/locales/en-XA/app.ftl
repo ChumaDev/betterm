@@ -176,7 +176,6 @@ key-down = [↓]
 hosts-toolbar-label = [Ĥöšţ àçţïöñš~~~~]
 hosts-new-options-label = [Ɱöŗé ŵàÿš ţö àđđ à ĥöšţ~~~~~~]
 host-more-label = [Àçţïöñš ƒöŗ ~~~{ $host }]
-action-import-hosts = [Ïɱþöŗţ ĥöšţš~~~~]
 action-new-group = [Ñéŵ ĝŗöüþ~~~]
 action-quick-connect = [Ǫüïçķ çöññéçţ~~~~]
 action-copy-address = [Çöþÿ àđđŗéšš~~~~]
@@ -200,5 +199,73 @@ status-size = [{ $cols } × { $rows }]
 status-size-label = [Ţéŗɱïñàļ šïžé~~~~]
 status-encoding-label = [Ţéẋţ éñçöđïñĝ~~~~]
 status-latency-label = [Ļàţéñçÿ~~~]
-sftp-placeholder-title = [ŠƑŢÞ þàñéļ~~~]
-sftp-placeholder-body = [Ţĥé ƒïļé þàñéļ àŗŗïṽéš ïñ Ɱ2. Ïţš šĥöŗţçüţ šĥöŵš àñđ ĥïđéš ţĥïš þļàçé.~~~~~~~~~~~~~~~~~]
+
+## Host tags and the tag filter (docs/DESIGN.md section 5.1)
+
+tags-filter-label = [Ƒïļţéŗ ĥöšţš ƀÿ ţàĝ~~~~~]
+tag-filter-clear = [Çļéàŗ ţàĝ ƒïļţéŗ~~~~~]
+hosts-no-tag-match = [Ñö ĥöšţš ĥàṽé ţĥé ţàĝ "~~~~~~{ $tag }".]
+
+## Editing a host (docs/DESIGN.md section 5.5)
+
+action-edit-host = [Éđïţ ĥöšţ~~~]
+edit-host-title = [Éđïţ ĥöšţ~~~]
+edit-host-discard-body = [Ţĥé çĥàñĝéš ţö ţĥïš ĥöšţ àŗé ñöţ šàṽéđ.~~~~~~~~~~]
+field-password-keep = [Ķééþ ţĥé šàṽéđ šéçŗéţ~~~~~~]
+field-key-keep = [Ķééþ ţĥé šàṽéđ ķéÿ~~~~~]
+
+## Importing from the OpenSSH config (docs/DESIGN.md section 5.6)
+
+action-import-ssh-config = [Ïɱþöŗţ ƒŗöɱ ŠŠĤ çöñƒïĝ~~~~~~]
+import-result-title = [Ïɱþöŗţ ƒŗöɱ ŠŠĤ çöñƒïĝ~~~~~~]
+import-added = [{ $count ->
+        [one] Àđđéđ ~~{ NUMBER($count) } ĥöšţ.~~
+       *[other] Àđđéđ ~~{ NUMBER($count) } ĥöšţš.~~
+    }]
+import-none = [Ñö ñéŵ ĥöšţš ŵéŗé àđđéđ.~~~~~~]
+import-skipped-heading = [Šķïþþéđ éñţŗïéš~~~~~]
+skip-no-hostname = [Ţĥïš éñţŗÿ ĥàš ñö ĥöšţ ñàɱé.~~~~~~~]
+skip-passphrase-protected-key = [Ïţš ķéÿ ïš þŗöţéçţéđ ƀÿ à þàššþĥŗàšé. Àđđ ţĥïš ĥöšţ ƀÿ ĥàñđ.~~~~~~~~~~~~~~~]
+skip-key-unreadable = [Ïţš ķéÿ ƒïļé çàññöţ ƀé ŗéàđ.~~~~~~~]
+skip-include-not-supported = [Ïñçļüđé ļïñéš àŗé ñöţ šüþþöŗţéđ ÿéţ.~~~~~~~~~]
+skip-match-not-supported = [Ɱàţçĥ ƀļöçķš àŗé ñöţ šüþþöŗţéđ ÿéţ.~~~~~~~~~]
+skip-unknown = [Ţĥïš éñţŗÿ ŵàš šķïþþéđ.~~~~~~]
+
+## SFTP side panel (docs/DESIGN.md section 5.10)
+
+sftp-title = [Ƒïļéš~~]
+sftp-panel-label = [ŠƑŢÞ þàñéļ ƒöŗ ~~~~{ $host }]
+sftp-breadcrumb-label = [Ƒöļđéŗ þàţĥ~~~]
+sftp-files-label = [Ƒïļéš ïñ ţĥïš ƒöļđéŗ~~~~~~]
+sftp-opening = [Öþéñïñĝ ţĥé ƒïļé çöññéçţïöñ…~~~~~~~~]
+sftp-loading = [Ļöàđïñĝ ţĥé ƒöļđéŗ…~~~~~]
+sftp-empty = [Ţĥïš ƒöļđéŗ ïš éɱþţÿ.~~~~~~]
+sftp-open-folder-hint = [Đöüƀļé-çļïçķ ţö öþéñ~~~~~~]
+sftp-parent = [Þàŗéñţ~~]
+sftp-action-new-folder = [Ñéŵ ƒöļđéŗ~~~]
+sftp-action-upload = [Üþļöàđ~~]
+sftp-upload-dialog-title = [Çĥööšé à ƒïļé ţö üþļöàđ~~~~~~]
+sftp-download-dialog-title = [Šàṽé ţĥé ƒïļé àš~~~~]
+sftp-row-download = [Đöŵñļöàđ~~~]
+sftp-row-rename = [Ŗéñàɱé~~]
+sftp-row-delete = [Đéļéţé~~]
+sftp-new-folder-title = [Ñéŵ ƒöļđéŗ~~~]
+sftp-rename-title = [Ŗéñàɱé ~~{ $name }]
+sftp-name-label = [Ñàɱé~~]
+sftp-name-required = [Éñţéŗ à ñàɱé.~~~]
+sftp-delete-title = [Đéļéţé ~~{ $name }?]
+sftp-delete-folder-body = [Ţĥé ƒöļđéŗ àñđ éṽéŗÿţĥïñĝ ïñ ïţ àŗé ŗéɱöṽéđ ƒŗöɱ ţĥé šéŗṽéŗ. Ţĥïš çàññöţ ƀé üñđöñé.~~~~~~~~~~~~~~~~~~~~~]
+sftp-delete-file-body = [Ţĥé ƒïļé ïš ŗéɱöṽéđ ƒŗöɱ ţĥé šéŗṽéŗ. Ţĥïš çàññöţ ƀé üñđöñé.~~~~~~~~~~~~~~~]
+sftp-unavailable = [Ţĥé ƒïļé þàñéļ ñééđš à šàṽéđ ĥöšţ.~~~~~~~~~]
+action-create-folder = [Çŗéàţé ƒöļđéŗ~~~~]
+action-rename = [Ŗéñàɱé~~]
+action-delete = [Đéļéţé~~]
+action-refresh = [Ŗéƒŗéšĥ~~~]
+
+## SFTP failures (docs/DESIGN.md section 5.10). The copy names no file, because the detail is null by contract.
+
+error-sftp-failed = [Ţĥé ƒïļé öþéŗàţïöñ đïđ ñöţ ƒïñïšĥ öñ ţĥé šéŗṽéŗ. Çĥéçķ ţĥé ƒöļđéŗ, ţĥéñ ţŗÿ àĝàïñ.~~~~~~~~~~~~~~~~~~~~]
+error-path-exists = [Àñ ïţéɱ ŵïţĥ ţĥïš ñàɱé àļŗéàđÿ éẋïšţš ĥéŗé. Çĥööšé àñöţĥéŗ ñàɱé.~~~~~~~~~~~~~~~~]
+error-permission-denied = [Ţĥé šéŗṽéŗ đöéš ñöţ àļļöŵ ţĥïš ƒöŗ ÿöüŗ àççöüñţ. Çĥööšé àñöţĥéŗ ƒöļđéŗ.~~~~~~~~~~~~~~~~~~]
+error-sftp-closed = [Ţĥé ƒïļé çöññéçţïöñ ïš çļöšéđ. Öþéñ ţĥé þàñéļ àĝàïñ ţö ŗéçöññéçţ.~~~~~~~~~~~~~~~~]
+error-invalid-path = [Ţĥàţ ñàɱé öŗ þàţĥ ïš ñöţ ṽàļïđ. Ŗéɱöṽé àñÿ šļàšĥ ƒŗöɱ ţĥé ñàɱé, ţĥéñ ţŗÿ àĝàïñ.~~~~~~~~~~~~~~~~~~~]

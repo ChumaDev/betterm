@@ -1,5 +1,7 @@
-// The Add host slide-over (docs/DESIGN.md section 5.5). Validation runs on blur and on submit. The password and the key
-// text live only in this component's state, and they are dropped when it closes. Nothing is written to disk.
+// The host slide-over (docs/DESIGN.md section 5.5). It adds a host, or edits one when `editing` is set. An edit starts
+// from the saved fields. Its secret fields stay empty, and an empty secret keeps the stored one. Validation runs on blur
+// and on submit. The password and the key text live only in this component's state, and they are dropped when it
+// closes. Nothing is written to disk.
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { toCoreError } from '../api/errors';
 import { useApi } from '../api/ApiContext';
@@ -8,34 +10,44 @@ import { failureText } from '../i18n/failure';
 import type { TranslateFn } from '../i18n/loader';
 import { useI18n } from '../i18n/loader';
 import {
+  ADD_MODE,
   addTag,
   emptyHostForm,
+  formFromHost,
   isFormDirty,
   toHostInput,
   validateHostForm,
   type FieldErrorId,
   type HostForm,
   type HostFormField,
+  type HostFormMode,
 } from '../state/hostForm';
 import { ConfirmBody } from './ConfirmDialog';
 import { Dialog } from './Dialog';
 import { Icon, IconButton, cx } from './primitives';
 
 interface AddHostDialogProps {
+  /** The label a new host starts with, such as the text typed in the palette. */
   presetName: string;
   groups: string[];
+  /** Called with the saved host: the new one for an add, the updated one for an edit. */
   onCreated: (host: HostView) => void;
   onClose: () => void;
+  /** The host being edited. Unset means a new host. */
+  editing?: HostView;
 }
 
 /** The order the fields appear in. Submit moves focus to the first field that has an error. */
 const FIELD_ORDER: HostFormField[] = ['name', 'hostname', 'port', 'username', 'password', 'keyPem'];
 
-export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHostDialogProps) {
+export function AddHostDialog({ presetName, groups, onCreated, onClose, editing }: AddHostDialogProps) {
   const { t } = useI18n();
   const api = useApi();
   const ids = useId();
-  const [form, setForm] = useState<HostForm>(() => emptyHostForm(presetName));
+  // The baseline is what the form held when it opened. Closing asks before it discards any change from it.
+  const [baseline] = useState<HostForm>(() => (editing ? formFromHost(editing) : emptyHostForm()));
+  const [form, setForm] = useState<HostForm>(() => (editing ? formFromHost(editing) : emptyHostForm(presetName)));
+  const mode: HostFormMode = editing ? { kind: 'edit', storedAuth: editing.authKind } : ADD_MODE;
   const [touched, setTouched] = useState<Partial<Record<HostFormField, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const [tagDraft, setTagDraft] = useState('');
@@ -43,7 +55,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
   const [failure, setFailure] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  const errors = validateHostForm(form);
+  const errors = validateHostForm(form, mode);
   const headingId = `${ids}-title`;
   const fieldId = (name: string) => `${ids}-${name}`;
   const errorId = (field: string) => `${fieldId(field)}-error`;
@@ -72,7 +84,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
       setConfirming(false);
       return;
     }
-    if (isFormDirty(form)) {
+    if (isFormDirty(form, baseline)) {
       setConfirming(true);
       return;
     }
@@ -82,7 +94,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
-    const current = validateHostForm(form);
+    const current = validateHostForm(form, mode);
     const first = FIELD_ORDER.find((field) => current[field] !== undefined);
     if (first !== undefined) {
       document.getElementById(fieldId(first))?.focus();
@@ -91,7 +103,8 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
     setSaving(true);
     setFailure(null);
     try {
-      const host = await api.addHost(toHostInput(form));
+      const input = toHostInput(form, mode);
+      const host = editing ? await api.updateHost(editing.id, input) : await api.addHost(input);
       onCreated(host);
     } catch (thrown) {
       setFailure(failureText(t, toCoreError(thrown).code, form.name.trim()));
@@ -115,7 +128,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
         <ConfirmBody
           titleId={headingId}
           title={t('add-host-discard-title')}
-          body={t('add-host-discard-body')}
+          body={editing ? t('edit-host-discard-body') : t('add-host-discard-body')}
           cancelLabel={t('action-keep-editing')}
           confirmLabel={t('action-discard-changes')}
           onCancel={() => setConfirming(false)}
@@ -130,7 +143,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
       <form className="panel-form" onSubmit={submit} noValidate>
         <header className="panel-head">
           <h2 id={headingId} className="dialog-title">
-            {t('add-host-title')}
+            {editing ? t('edit-host-title') : t('add-host-title')}
           </h2>
           <IconButton icon="close" label={t('action-close')} onClick={handleClose} />
         </header>
@@ -286,6 +299,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
                 onChange={(event) => update('password', event.target.value)}
                 onBlur={() => blur('password')}
                 autoComplete="new-password"
+                placeholder={editing ? t('field-password-keep') : undefined}
                 aria-invalid={errorFor('password') ? true : undefined}
                 aria-describedby={describedBy('password', false)}
               />
@@ -304,6 +318,7 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
                   onBlur={() => blur('keyPem')}
                   spellCheck={false}
                   autoComplete="off"
+                  placeholder={editing ? t('field-key-keep') : undefined}
                   aria-invalid={errorFor('keyPem') ? true : undefined}
                   aria-describedby={describedBy('keyPem', true)}
                 />
@@ -312,20 +327,23 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose }: AddHos
                 </p>
                 <FieldError id={errorId('keyPem')} message={errorFor('keyPem')} t={t} />
               </div>
-              <div className="field">
-                <label htmlFor={fieldId('passphrase')}>{t('field-passphrase')}</label>
-                <input
-                  id={fieldId('passphrase')}
-                  type="password"
-                  value={form.passphrase}
-                  onChange={(event) => update('passphrase', event.target.value)}
-                  autoComplete="new-password"
-                  aria-describedby={hintId('passphrase')}
-                />
-                <p id={hintId('passphrase')} className="field-hint">
-                  {t('field-passphrase-hint')}
-                </p>
-              </div>
+              {/* An edit that keeps the stored key has no passphrase to give, so the field appears with a new key. */}
+              {(editing === undefined || form.keyPem !== '') && (
+                <div className="field">
+                  <label htmlFor={fieldId('passphrase')}>{t('field-passphrase')}</label>
+                  <input
+                    id={fieldId('passphrase')}
+                    type="password"
+                    value={form.passphrase}
+                    onChange={(event) => update('passphrase', event.target.value)}
+                    autoComplete="new-password"
+                    aria-describedby={hintId('passphrase')}
+                  />
+                  <p id={hintId('passphrase')} className="field-hint">
+                    {t('field-passphrase-hint')}
+                  </p>
+                </div>
+              )}
             </>
           )}
 

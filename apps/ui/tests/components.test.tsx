@@ -42,6 +42,8 @@ describe('Sidebar', () => {
       onConnect: vi.fn(),
       onQuickConnect: vi.fn(),
       onNewHost: vi.fn(),
+      onImport: vi.fn(),
+      onEdit: vi.fn(),
       onRemove: vi.fn(),
       onOpenPalette: vi.fn(),
       ...overrides,
@@ -390,6 +392,9 @@ describe('TerminalPane', () => {
       onSize: vi.fn(),
       onReconnect: vi.fn(),
       onClose: vi.fn(),
+      sftpOpen: false,
+      sftpAvailable: true,
+      onToggleSftp: vi.fn(),
       ...overrides,
     };
     render(withProviders(backend(), <TerminalPane {...props} />));

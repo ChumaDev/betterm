@@ -176,7 +176,6 @@ key-down = ↓
 hosts-toolbar-label = Host actions
 hosts-new-options-label = More ways to add a host
 host-more-label = Actions for { $host }
-action-import-hosts = Import hosts
 action-new-group = New group
 action-quick-connect = Quick connect
 action-copy-address = Copy address
@@ -204,5 +203,72 @@ status-size-label = Terminal size
 status-encoding-label = Text encoding
 status-latency-label = Latency
 
-sftp-placeholder-title = SFTP panel
-sftp-placeholder-body = The file panel arrives in M2. Its shortcut shows and hides this place.
+## Host tags and the tag filter (docs/DESIGN.md section 5.1)
+
+tags-filter-label = Filter hosts by tag
+tag-filter-clear = Clear tag filter
+hosts-no-tag-match = No hosts have the tag "{ $tag }".
+
+## Editing a host (docs/DESIGN.md section 5.5)
+
+action-edit-host = Edit host
+edit-host-title = Edit host
+edit-host-discard-body = The changes to this host are not saved.
+field-password-keep = Keep the saved secret
+field-key-keep = Keep the saved key
+
+## Importing from the OpenSSH config (docs/DESIGN.md section 5.6)
+
+action-import-ssh-config = Import from SSH config
+import-result-title = Import from SSH config
+import-added = { $count ->
+    [one] Added { NUMBER($count) } host.
+   *[other] Added { NUMBER($count) } hosts.
+}
+import-none = No new hosts were added.
+import-skipped-heading = Skipped entries
+skip-no-hostname = This entry has no host name.
+skip-passphrase-protected-key = Its key is protected by a passphrase. Add this host by hand.
+skip-key-unreadable = Its key file cannot be read.
+skip-include-not-supported = Include lines are not supported yet.
+skip-match-not-supported = Match blocks are not supported yet.
+skip-unknown = This entry was skipped.
+
+## SFTP side panel (docs/DESIGN.md section 5.10)
+
+sftp-title = Files
+sftp-panel-label = SFTP panel for { $host }
+sftp-breadcrumb-label = Folder path
+sftp-files-label = Files in this folder
+sftp-opening = Opening the file connection…
+sftp-loading = Loading the folder…
+sftp-empty = This folder is empty.
+sftp-open-folder-hint = Double-click to open
+sftp-parent = Parent
+sftp-action-new-folder = New folder
+sftp-action-upload = Upload
+sftp-upload-dialog-title = Choose a file to upload
+sftp-download-dialog-title = Save the file as
+sftp-row-download = Download
+sftp-row-rename = Rename
+sftp-row-delete = Delete
+sftp-new-folder-title = New folder
+sftp-rename-title = Rename { $name }
+sftp-name-label = Name
+sftp-name-required = Enter a name.
+sftp-delete-title = Delete { $name }?
+sftp-delete-folder-body = The folder and everything in it are removed from the server. This cannot be undone.
+sftp-delete-file-body = The file is removed from the server. This cannot be undone.
+sftp-unavailable = The file panel needs a saved host.
+action-create-folder = Create folder
+action-rename = Rename
+action-delete = Delete
+action-refresh = Refresh
+
+## SFTP failures (docs/DESIGN.md section 5.10). The copy names no file, because the detail is null by contract.
+
+error-sftp-failed = The file operation did not finish on the server. Check the folder, then try again.
+error-path-exists = An item with this name already exists here. Choose another name.
+error-permission-denied = The server does not allow this for your account. Choose another folder.
+error-sftp-closed = The file connection is closed. Open the panel again to reconnect.
+error-invalid-path = That name or path is not valid. Remove any slash from the name, then try again.

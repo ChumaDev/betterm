@@ -16,6 +16,8 @@ workspace = true
 [dependencies]
 betterm-core.workspace = true
 tauri.workspace = true
+# File pickers in the webview (ADR 0001). The 2.x line, pinned in the root Cargo.toml, because 3.0 is alpha.
+tauri-plugin-dialog.workspace = true
 
 [build-dependencies]
 tauri-build.workspace = true

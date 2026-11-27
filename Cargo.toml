@@ -51,6 +51,9 @@ thiserror = "2.0.21"
 # Desktop shell (ADR 0001). Tauri 2.x stable; the 3.0 line is alpha. tauri-build is the build-script helper.
 tauri = "2.11.6"
 tauri-build = "2.6.3"
+# File pickers for the desktop shell (ADR 0001). The 2.x line is used because the 3.0 line is alpha (cargo info shows
+# 3.0.0-alpha.4 as the newest). 2.7.3 is the newest 2.x release. It depends on tauri 2.10, which tauri 2.11.6 satisfies.
+tauri-plugin-dialog = "2.7.3"
 # Base64 for session output and input over IPC. 0.22 is the line used across the ecosystem; newer releases need a newer toolchain.
 base64 = "0.22"
 tokio = "1.54.1"

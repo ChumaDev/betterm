@@ -6,6 +6,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { failureText } from '../i18n/failure';
 import { useI18n } from '../i18n/loader';
+import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
 import type { SessionIO } from '../state/sessionIO';
 import type { Tab } from '../state/tabs';
 import { readTerminalFont, readTerminalTheme } from './terminalTheme';
@@ -24,9 +25,27 @@ interface TerminalPaneProps {
   onReconnect: (tabId: string) => void;
   /** Closes this tab. The tab menu offers it. */
   onClose: (tabId: string) => void;
+  /** True while the SFTP side panel is open for this tab. */
+  sftpOpen: boolean;
+  /** False when the panel cannot open for this tab, such as a Quick connect tab with no saved host. */
+  sftpAvailable: boolean;
+  /** Opens or closes the SFTP side panel for this tab. */
+  onToggleSftp: (tabId: string) => void;
 }
 
-export function TerminalPane({ tab, address, active, io, onInput, onSize, onReconnect, onClose }: TerminalPaneProps) {
+export function TerminalPane({
+  tab,
+  address,
+  active,
+  io,
+  onInput,
+  onSize,
+  onReconnect,
+  onClose,
+  sftpOpen,
+  sftpAvailable,
+  onToggleSftp,
+}: TerminalPaneProps) {
   const { t } = useI18n();
   const surface = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
@@ -94,6 +113,12 @@ export function TerminalPane({ tab, address, active, io, onInput, onSize, onReco
   const failed = tab.status === 'error' || tab.status === 'closed';
   const blocked = tab.status === 'blocked';
   const plannedM2 = t('tag-planned-m2');
+  const sftpShortcut = shortcutLabel({ type: 'sftp-toggle' }, CURRENT_PLATFORM);
+  const sftpTitle = sftpAvailable
+    ? sftpShortcut
+      ? `${t('term-sftp-label')} (${sftpShortcut})`
+      : t('term-sftp-label')
+    : t('sftp-unavailable');
 
   // The address is data: it is shown here and copied on request, and it is never written to a log.
   const tabMenu: MenuItem[] = [
@@ -136,9 +161,11 @@ export function TerminalPane({ tab, address, active, io, onInput, onSize, onReco
         <IconButton
           icon="sftp"
           label={t('term-sftp-label')}
-          title={`${t('term-sftp-label')} (${plannedM2})`}
-          className="term-btn"
-          disabled
+          title={sftpTitle}
+          className={cx('term-btn', sftpOpen && 'is-active')}
+          aria-pressed={sftpOpen}
+          disabled={!sftpAvailable}
+          onClick={() => onToggleSftp(tab.id)}
         />
         <MenuButton
           icon="more"

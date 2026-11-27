@@ -1,5 +1,6 @@
 // The main-area panels that are not a terminal: the empty state and the Planned (M1) screens (docs/DESIGN.md 5.1, 5.13
-// and 5.15). The Planned screens say what the screen will hold and when it arrives. They are not errors.
+// and 5.15). The Planned screens say what the screen will hold and when it arrives. They are not errors. The SFTP panel
+// is its own component (SftpPanel.tsx).
 import { useI18n } from '../i18n/loader';
 import { Icon } from './primitives';
 import type { MainView } from './Sidebar';
@@ -51,16 +52,4 @@ export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> })
         </div>
       );
   }
-}
-
-/** The SFTP side panel, which is Planned (M2). Its shortcut shows and hides this place, so the place says what it is. */
-export function SftpPlaceholder() {
-  const { t } = useI18n();
-  return (
-    <aside className="sftp-placeholder" aria-label={t('sftp-placeholder-title')}>
-      <h2 className="sftp-title">{t('sftp-placeholder-title')}</h2>
-      <span className="tag">{t('tag-planned-m2')}</span>
-      <p className="muted small">{t('sftp-placeholder-body')}</p>
-    </aside>
-  );
 }

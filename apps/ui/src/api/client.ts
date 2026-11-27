@@ -4,7 +4,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { toCoreError } from './errors';
 import { createMockBackend } from './mock';
-import { SESSION_EVENT, type BettermApi, type HostInput, type HostView, type SessionEvent } from './types';
+import {
+  SESSION_EVENT,
+  type BettermApi,
+  type HostInput,
+  type HostView,
+  type ImportResult,
+  type SessionEvent,
+  type SftpEntry,
+} from './types';
 
 /** True when the page runs inside a Tauri webview. Tauri sets this global before the page scripts run. */
 export function isTauriRuntime(): boolean {
@@ -24,12 +32,24 @@ export function createTauriBackend(): BettermApi {
   return {
     listHosts: () => call<HostView[]>('list_hosts'),
     addHost: (input: HostInput) => call<HostView>('add_host', { input }),
+    updateHost: (hostId, input) => call<HostView>('update_host', { hostId, input }),
     removeHost: (hostId) => call<void>('remove_host', { hostId }),
+    importSshConfig: (path) => call<ImportResult>('import_ssh_config', { path }),
     connect: (hostId, trustHostKey, cols, rows) =>
       call<string>('connect', { hostId, trustHostKey, cols, rows }),
     sessionWrite: (sessionId, dataB64) => call<void>('session_write', { sessionId, dataB64 }),
     sessionResize: (sessionId, cols, rows) => call<void>('session_resize', { sessionId, cols, rows }),
     sessionClose: (sessionId) => call<void>('session_close', { sessionId }),
+    sftpOpen: (hostId, trustHostKey) => call<string>('sftp_open', { hostId, trustHostKey }),
+    sftpHome: (sftpId) => call<string>('sftp_home', { sftpId }),
+    sftpList: (sftpId, path) => call<SftpEntry[]>('sftp_list', { sftpId, path }),
+    sftpDownload: (sftpId, remotePath, localPath) =>
+      call<void>('sftp_download', { sftpId, remotePath, localPath }),
+    sftpUpload: (sftpId, localPath, remotePath) => call<void>('sftp_upload', { sftpId, localPath, remotePath }),
+    sftpMkdir: (sftpId, path) => call<void>('sftp_mkdir', { sftpId, path }),
+    sftpRemove: (sftpId, path, isDir) => call<void>('sftp_remove', { sftpId, path, isDir }),
+    sftpRename: (sftpId, fromPath, toPath) => call<void>('sftp_rename', { sftpId, fromPath, toPath }),
+    sftpClose: (sftpId) => call<void>('sftp_close', { sftpId }),
     onSessionEvent(handler) {
       let unlisten: UnlistenFn | null = null;
       let stopped = false;

@@ -3,7 +3,7 @@
 // action list is built here too, so a test can check what the palette offers.
 import { shortcutLabel, type Platform, type ShortcutAction } from './shortcuts';
 
-export type PaletteAction = 'new-host' | 'new-tab' | 'quick-connect' | 'close-tab' | 'reconnect' | 'settings';
+export type PaletteAction = 'new-host' | 'new-tab' | 'quick-connect' | 'edit-host' | 'close-tab' | 'reconnect' | 'settings';
 
 export type PaletteItem =
   | { kind: 'host'; id: string; hostId: string; title: string; subtitle: string }
@@ -23,6 +23,7 @@ const ACTION_SHORTCUT: Record<PaletteAction, ShortcutAction | null> = {
   'new-host': { type: 'new-host' },
   'new-tab': { type: 'new-tab' },
   'quick-connect': null,
+  'edit-host': null,
   'close-tab': { type: 'close-tab' },
   reconnect: { type: 'reconnect' },
   settings: { type: 'settings' },
@@ -35,6 +36,8 @@ export interface PaletteActionContext {
   hasTab: boolean;
   /** True when the active tab has failed or closed. Reconnect is offered only then. */
   tabFailed: boolean;
+  /** True when the active tab's host is saved, so Edit host has a host to edit. Off by default. */
+  hostEditable?: boolean;
   platform: Platform;
 }
 
@@ -51,6 +54,7 @@ export function paletteActionItems(context: PaletteActionContext): PaletteItem[]
     };
   };
   const items: PaletteItem[] = [make('new-host'), make('new-tab'), make('quick-connect')];
+  if (context.hostEditable) items.push(make('edit-host'));
   if (context.hasTab) items.push(make('close-tab'));
   if (context.hasTab && context.tabFailed) items.push(make('reconnect'));
   items.push(make('settings'));

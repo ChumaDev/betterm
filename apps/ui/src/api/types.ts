@@ -25,7 +25,11 @@ export interface HostInput {
   port: number;
   username: string;
   tags: string[];
-  auth: HostAuthInput;
+  /**
+   * The credential. Null means keep the stored secret. Only update_host accepts null: add_host with null is
+   * invalid-input.
+   */
+  auth: HostAuthInput | null;
 }
 
 /** The codes the contract defines. The UI adds `ui-unknown` for a failure that does not arrive as a CoreError. */
@@ -38,12 +42,47 @@ export type CoreErrorCode =
   | 'session-closed'
   | 'not-found'
   | 'invalid-input'
-  | 'not-implemented';
+  | 'not-implemented'
+  | 'sftp-failed'
+  | 'path-exists'
+  | 'permission-denied'
+  | 'sftp-closed'
+  | 'invalid-path';
 
 export interface CoreError {
   code: CoreErrorCode | (string & {});
-  /** For host-key-unknown this is the fingerprint. The detail never contains a secret. */
+  /** For host-key-unknown this is the fingerprint. The detail never contains a secret or a file name. */
   detail: string | null;
+}
+
+/** Why an entry in ~/.ssh/config was not imported. The reason is a code, and the UI translates it. */
+export type ImportSkipReason =
+  | 'no-hostname'
+  | 'passphrase-protected-key'
+  | 'key-unreadable'
+  | 'include-not-supported'
+  | 'match-not-supported';
+
+export interface ImportSkipped {
+  alias: string;
+  /** One of ImportSkipReason. A reason the UI does not know is shown as a generic skip. */
+  reason: string;
+}
+
+export interface ImportResult {
+  imported: HostView[];
+  skipped: ImportSkipped[];
+}
+
+export type SftpEntryKind = 'dir' | 'file' | 'link' | 'other';
+
+export interface SftpEntry {
+  name: string;
+  /** The full remote path of the entry. */
+  path: string;
+  kind: SftpEntryKind;
+  size: number | null;
+  modifiedMs: number | null;
 }
 
 export type SessionState = 'connecting' | 'connected' | 'closed' | 'error';
@@ -55,15 +94,29 @@ export type SessionEvent =
 /** The Tauri event name the Rust side emits session events on. */
 export const SESSION_EVENT = 'betterm://session-event';
 
-/** The seven commands, with the JavaScript names the UI calls them by. */
+/** The backend commands, with the JavaScript names the UI calls them by. */
 export interface BettermApi {
   listHosts(): Promise<HostView[]>;
   addHost(input: HostInput): Promise<HostView>;
+  /** Changes a saved host. With input.auth null the stored secret is kept. */
+  updateHost(hostId: string, input: HostInput): Promise<HostView>;
   removeHost(hostId: string): Promise<void>;
+  /** Adds the hosts of an OpenSSH config file that are new. A null path means ~/.ssh/config of the local user. */
+  importSshConfig(path: string | null): Promise<ImportResult>;
   connect(hostId: string, trustHostKey: boolean, cols: number, rows: number): Promise<string>;
   sessionWrite(sessionId: string, dataB64: string): Promise<void>;
   sessionResize(sessionId: string, cols: number, rows: number): Promise<void>;
   sessionClose(sessionId: string): Promise<void>;
+  /** Opens a separate SSH connection with the stored credentials of the host and its SFTP subsystem. */
+  sftpOpen(hostId: string, trustHostKey: boolean): Promise<string>;
+  sftpHome(sftpId: string): Promise<string>;
+  sftpList(sftpId: string, path: string): Promise<SftpEntry[]>;
+  sftpDownload(sftpId: string, remotePath: string, localPath: string): Promise<void>;
+  sftpUpload(sftpId: string, localPath: string, remotePath: string): Promise<void>;
+  sftpMkdir(sftpId: string, path: string): Promise<void>;
+  sftpRemove(sftpId: string, path: string, isDir: boolean): Promise<void>;
+  sftpRename(sftpId: string, fromPath: string, toPath: string): Promise<void>;
+  sftpClose(sftpId: string): Promise<void>;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
 }

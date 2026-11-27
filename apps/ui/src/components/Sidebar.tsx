@@ -1,11 +1,11 @@
 // The sidebar (docs/DESIGN.md sections 3 and 5.1): brand, the hosts area with the New host split button and the search
-// field, hosts grouped by group, and the entries for Keychain, Known hosts and Settings. The three entries are Planned
-// (M1), so they show a planned screen, not an error. Each host has a menu of its actions, opened from its more button or
-// with a right click.
-import { useRef, useState, type KeyboardEvent } from 'react';
+// field, a row of tag chips that filters the hosts, hosts grouped by group, and the entries for Keychain, Known hosts
+// and Settings. The three entries are Planned (M1), so they show a planned screen, not an error. Each host has a menu of
+// its actions, opened from its more button or with a right click. The search and the tag filter combine.
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { HostView } from '../api/types';
 import { useI18n } from '../i18n/loader';
-import { groupHosts, hostAddress } from '../state/hosts';
+import { collectTags, groupHosts, hostAddress } from '../state/hosts';
 import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
 import { Menu, MenuButton, type MenuItem, type MenuPlacement } from './Menu';
 import { Icon, StatusDot, cx, type DotStatus } from './primitives';
@@ -25,6 +25,9 @@ interface SidebarProps {
   onConnect: (host: HostView) => void;
   onQuickConnect: () => void;
   onNewHost: () => void;
+  /** Opens the import of the local OpenSSH config. */
+  onImport: () => void;
+  onEdit: (host: HostView) => void;
   onRemove: (host: HostView) => void;
   onOpenPalette: () => void;
 }
@@ -45,11 +48,12 @@ interface HostRowProps {
   active: boolean;
   onConnect: (host: HostView) => void;
   onQuickConnect: () => void;
+  onEdit: (host: HostView) => void;
   onRemove: (host: HostView) => void;
 }
 
 /** One host in the list: its button, and its menu of actions from the more button or a right click. */
-function HostRow({ host, status, active, onConnect, onQuickConnect, onRemove }: HostRowProps) {
+function HostRow({ host, status, active, onConnect, onQuickConnect, onEdit, onRemove }: HostRowProps) {
   const { t } = useI18n();
   const more = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<MenuPlacement | null>(null);
@@ -58,6 +62,7 @@ function HostRow({ host, status, active, onConnect, onQuickConnect, onRemove }: 
   const items: MenuItem[] = [
     { id: 'connect', label: t('action-connect'), onSelect: () => onConnect(host) },
     { id: 'quick-connect', label: t('action-quick-connect'), onSelect: onQuickConnect },
+    { id: 'edit', label: t('action-edit-host'), onSelect: () => onEdit(host) },
     { id: 'remove', label: t('action-remove-host'), danger: true, onSelect: () => onRemove(host) },
   ];
 
@@ -132,12 +137,18 @@ export function Sidebar(props: SidebarProps) {
     onConnect,
     onQuickConnect,
     onNewHost,
+    onImport,
+    onEdit,
     onRemove,
     onOpenPalette,
   } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const grouped = groupHosts(hosts, query);
-  const searching = query.trim() !== '';
+  // The tag filter is one tag at a time. It is null when no chip is selected.
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const tags = useMemo(() => collectTags(hosts), [hosts]);
+  const grouped = groupHosts(hosts, query, tagFilter);
+  // A search or a tag filter opens every group, so a match is never hidden in a closed one.
+  const searching = query.trim() !== '' || tagFilter !== null;
   const noHosts = hosts.length === 0;
   const noMatches = !noHosts && grouped.groups.length === 0 && grouped.ungrouped.length === 0;
 
@@ -158,7 +169,7 @@ export function Sidebar(props: SidebarProps) {
     }
   }
 
-  // The menu of the split button's chevron. Import and New group are not built yet, so they are disabled and say so.
+  // The menu of the split button's chevron. New group is not built yet, so it is disabled and says so.
   const newHostMenu: MenuItem[] = [
     {
       id: 'new-host',
@@ -166,7 +177,7 @@ export function Sidebar(props: SidebarProps) {
       shortcut: shortcutLabel({ type: 'new-host' }, CURRENT_PLATFORM),
       onSelect: onNewHost,
     },
-    { id: 'import-hosts', label: t('action-import-hosts'), tag: t('tag-planned'), disabled: true, onSelect: () => undefined },
+    { id: 'import-ssh-config', label: t('action-import-ssh-config'), onSelect: onImport },
     { id: 'new-group', label: t('action-new-group'), tag: t('tag-planned'), disabled: true, onSelect: () => undefined },
   ];
 
@@ -193,6 +204,7 @@ export function Sidebar(props: SidebarProps) {
       active={activeHostId === host.id}
       onConnect={onConnect}
       onQuickConnect={onQuickConnect}
+      onEdit={onEdit}
       onRemove={onRemove}
     />
   );
@@ -263,11 +275,44 @@ export function Sidebar(props: SidebarProps) {
             </div>
           )}
 
-          {noMatches && (
+          {tags.length > 0 && (
+            <div className="tag-filter" role="group" aria-label={t('tags-filter-label')}>
+              {tags.map((name) => {
+                const pressed = tagFilter === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    className={cx('tag-chip', pressed && 'is-active')}
+                    aria-pressed={pressed}
+                    onClick={() => setTagFilter(pressed ? null : name)}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+              {tagFilter !== null && (
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTagFilter(null)}>
+                  {t('tag-filter-clear')}
+                </button>
+              )}
+            </div>
+          )}
+
+          {noMatches && query.trim() !== '' && (
             <div className="side-empty">
               <p>{t('hosts-no-match', { query: query.trim() })}</p>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => onQueryChange('')}>
                 {t('action-clear-search')}
+              </button>
+            </div>
+          )}
+
+          {noMatches && query.trim() === '' && tagFilter !== null && (
+            <div className="side-empty">
+              <p>{t('hosts-no-tag-match', { tag: tagFilter })}</p>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setTagFilter(null)}>
+                {t('tag-filter-clear')}
               </button>
             </div>
           )}

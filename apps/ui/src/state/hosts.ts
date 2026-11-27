@@ -1,4 +1,5 @@
-// Host list helpers for the sidebar: search, grouping and the address line (docs/DESIGN.md sections 3 and 5.1).
+// Host list helpers for the sidebar: search, tag filter, grouping and the address line (docs/DESIGN.md sections 3 and
+// 5.1). The search and the tag filter combine: a host shows only when it matches both.
 import type { HostView } from '../api/types';
 
 export interface HostGroup {
@@ -19,12 +20,33 @@ export function hostMatchesQuery(host: HostView, query: string): boolean {
   return haystack.includes(needle);
 }
 
-/** Groups hosts by their group name, in name order, after filtering. Hosts with no group come last. */
-export function groupHosts(hosts: readonly HostView[], query: string): GroupedHosts {
+/** True when the host carries the tag. Tags compare in lower case. A null tag filter matches every host. */
+export function hostMatchesTag(host: HostView, tag: string | null): boolean {
+  if (tag === null) return true;
+  return host.tags.some((item) => item.trim().toLowerCase() === tag);
+}
+
+/** Every tag the hosts carry, in lower case, sorted and without repeats. */
+export function collectTags(hosts: readonly HostView[]): string[] {
+  const tags = new Set<string>();
+  for (const host of hosts) {
+    for (const tag of host.tags) {
+      const normalized = tag.trim().toLowerCase();
+      if (normalized !== '') tags.add(normalized);
+    }
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * Groups hosts by their group name, in name order, after filtering by the search and the tag. Hosts with no group come
+ * last.
+ */
+export function groupHosts(hosts: readonly HostView[], query: string, tag: string | null = null): GroupedHosts {
   const byGroup = new Map<string, HostView[]>();
   const ungrouped: HostView[] = [];
   for (const host of hosts) {
-    if (!hostMatchesQuery(host, query)) continue;
+    if (!hostMatchesQuery(host, query) || !hostMatchesTag(host, tag)) continue;
     if (host.group === null || host.group.trim() === '') {
       ungrouped.push(host);
       continue;

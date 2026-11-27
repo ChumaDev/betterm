@@ -106,6 +106,8 @@ describe('Sidebar hosts area', () => {
       onConnect: vi.fn(),
       onQuickConnect: vi.fn(),
       onNewHost: vi.fn(),
+      onImport: vi.fn(),
+      onEdit: vi.fn(),
       onRemove: vi.fn(),
       onOpenPalette: vi.fn(),
       ...overrides,
@@ -120,16 +122,22 @@ describe('Sidebar hosts area', () => {
     expect(props.onNewHost).toHaveBeenCalledTimes(1);
   });
 
-  it('offers Import hosts and New group as disabled Planned (M1) entries from the chevron', () => {
-    renderSidebar();
+  it('offers Import from SSH config as an enabled entry, and New group as a disabled Planned (M1) entry', () => {
+    const props = renderSidebar();
     fireEvent.click(screen.getByRole('button', { name: 'More ways to add a host' }));
     const menu = screen.getByRole('menu', { name: 'More ways to add a host' });
-    for (const label of ['Import hosts', 'New group']) {
-      const entry = within(menu).getByRole('menuitem', { name: new RegExp(label) });
-      expect(entry.hasAttribute('disabled')).toBe(true);
-      expect(within(entry).getByText('Planned (M1)')).toBeTruthy();
-    }
-    expect(within(menu).getByRole('menuitem', { name: /New host/ })).toBeTruthy();
+    const importEntry = within(menu).getByRole('menuitem', { name: /Import from SSH config/ });
+    expect(importEntry.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(importEntry);
+    expect(props.onImport).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'More ways to add a host' }));
+    const group = within(screen.getByRole('menu', { name: 'More ways to add a host' })).getByRole('menuitem', {
+      name: /New group/,
+    });
+    expect(group.hasAttribute('disabled')).toBe(true);
+    expect(within(group).getByText('Planned (M1)')).toBeTruthy();
+    expect(within(screen.getByRole('menu', { name: 'More ways to add a host' })).getByRole('menuitem', { name: /New host/ })).toBeTruthy();
   });
 
   it('starts Quick connect from a host row more button', () => {
@@ -220,6 +228,9 @@ describe('TerminalPane header', () => {
       onSize: vi.fn(),
       onReconnect: vi.fn(),
       onClose: vi.fn(),
+      sftpOpen: false,
+      sftpAvailable: true,
+      onToggleSftp: vi.fn(),
       ...overrides,
     };
     render(withProviders(backend(), <TerminalPane {...props} />));
@@ -232,13 +243,16 @@ describe('TerminalPane header', () => {
     expect(screen.getByText('deploy@10.0.4.11')).toBeTruthy();
   });
 
-  it('shows the search and SFTP buttons disabled, labelled as Planned (M2)', () => {
-    pane();
+  it('keeps the search button Planned (M2) and makes the SFTP toggle live', () => {
+    const props = pane();
     const search = screen.getByRole('button', { name: 'Search output' });
     const sftp = screen.getByRole('button', { name: 'SFTP panel' });
     expect(search.hasAttribute('disabled')).toBe(true);
-    expect(sftp.hasAttribute('disabled')).toBe(true);
     expect(search.getAttribute('title')).toBe('Search output (Planned (M2))');
+    expect(sftp.hasAttribute('disabled')).toBe(false);
+    expect(sftp.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(sftp);
+    expect(props.onToggleSftp).toHaveBeenCalledWith('t1');
   });
 
   it('closes the tab from the more menu', () => {

@@ -9,8 +9,11 @@ export const MESSAGE_IDS = [
   "action-connect",
   "action-copy",
   "action-copy-address",
+  "action-create-folder",
+  "action-delete",
   "action-discard-changes",
-  "action-import-hosts",
+  "action-edit-host",
+  "action-import-ssh-config",
   "action-keep-editing",
   "action-new-group",
   "action-new-host",
@@ -18,7 +21,9 @@ export const MESSAGE_IDS = [
   "action-new-tab-menu",
   "action-quick-connect",
   "action-reconnect",
+  "action-refresh",
   "action-remove-host",
+  "action-rename",
   "action-retry",
   "action-save-host",
   "action-trust-and-connect",
@@ -29,6 +34,8 @@ export const MESSAGE_IDS = [
   "app-name",
   "auth-key",
   "auth-password",
+  "edit-host-discard-body",
+  "edit-host-title",
   "empty-body",
   "empty-title",
   "error-address-required",
@@ -36,14 +43,19 @@ export const MESSAGE_IDS = [
   "error-host-key-changed",
   "error-host-key-rejected",
   "error-invalid-input",
+  "error-invalid-path",
   "error-key-format",
   "error-key-required",
   "error-name-required",
   "error-not-found",
   "error-not-implemented",
   "error-password-required",
+  "error-path-exists",
+  "error-permission-denied",
   "error-port-range",
   "error-session-closed",
+  "error-sftp-closed",
+  "error-sftp-failed",
   "error-unknown",
   "error-unreachable",
   "error-username-required",
@@ -54,10 +66,12 @@ export const MESSAGE_IDS = [
   "field-hostname-hint",
   "field-key",
   "field-key-hint",
+  "field-key-keep",
   "field-name",
   "field-passphrase",
   "field-passphrase-hint",
   "field-password",
+  "field-password-keep",
   "field-port",
   "field-tags",
   "field-tags-hint",
@@ -82,7 +96,12 @@ export const MESSAGE_IDS = [
   "hosts-heading",
   "hosts-new-options-label",
   "hosts-no-match",
+  "hosts-no-tag-match",
   "hosts-toolbar-label",
+  "import-added",
+  "import-none",
+  "import-result-title",
+  "import-skipped-heading",
   "key-down",
   "key-enter",
   "key-escape",
@@ -125,9 +144,37 @@ export const MESSAGE_IDS = [
   "search-hosts-label",
   "search-hosts-placeholder",
   "settings-language-stub",
-  "sftp-placeholder-body",
-  "sftp-placeholder-title",
+  "sftp-action-new-folder",
+  "sftp-action-upload",
+  "sftp-breadcrumb-label",
+  "sftp-delete-file-body",
+  "sftp-delete-folder-body",
+  "sftp-delete-title",
+  "sftp-download-dialog-title",
+  "sftp-empty",
+  "sftp-files-label",
+  "sftp-loading",
+  "sftp-name-label",
+  "sftp-name-required",
+  "sftp-new-folder-title",
+  "sftp-open-folder-hint",
+  "sftp-opening",
+  "sftp-panel-label",
+  "sftp-parent",
+  "sftp-rename-title",
+  "sftp-row-delete",
+  "sftp-row-download",
+  "sftp-row-rename",
+  "sftp-title",
+  "sftp-unavailable",
+  "sftp-upload-dialog-title",
   "sidebar-label",
+  "skip-include-not-supported",
+  "skip-key-unreadable",
+  "skip-match-not-supported",
+  "skip-no-hostname",
+  "skip-passphrase-protected-key",
+  "skip-unknown",
   "state-blocked",
   "state-blocked-tab",
   "state-closed",
@@ -145,9 +192,11 @@ export const MESSAGE_IDS = [
   "tab-close-label",
   "tab-new-output",
   "tabs-label",
+  "tag-filter-clear",
   "tag-planned",
   "tag-planned-m2",
   "tag-remove",
+  "tags-filter-label",
   "term-more-label",
   "term-search-label",
   "term-sftp-label",
@@ -166,8 +215,11 @@ export interface MessageVariables {
   "action-connect": Record<never, never>;
   "action-copy": Record<never, never>;
   "action-copy-address": Record<never, never>;
+  "action-create-folder": Record<never, never>;
+  "action-delete": Record<never, never>;
   "action-discard-changes": Record<never, never>;
-  "action-import-hosts": Record<never, never>;
+  "action-edit-host": Record<never, never>;
+  "action-import-ssh-config": Record<never, never>;
   "action-keep-editing": Record<never, never>;
   "action-new-group": Record<never, never>;
   "action-new-host": Record<never, never>;
@@ -175,7 +227,9 @@ export interface MessageVariables {
   "action-new-tab-menu": Record<never, never>;
   "action-quick-connect": Record<never, never>;
   "action-reconnect": Record<never, never>;
+  "action-refresh": Record<never, never>;
   "action-remove-host": Record<never, never>;
+  "action-rename": Record<never, never>;
   "action-retry": Record<never, never>;
   "action-save-host": Record<never, never>;
   "action-trust-and-connect": Record<never, never>;
@@ -186,6 +240,8 @@ export interface MessageVariables {
   "app-name": Record<never, never>;
   "auth-key": Record<never, never>;
   "auth-password": Record<never, never>;
+  "edit-host-discard-body": Record<never, never>;
+  "edit-host-title": Record<never, never>;
   "empty-body": Record<never, never>;
   "empty-title": Record<never, never>;
   "error-address-required": Record<never, never>;
@@ -193,14 +249,19 @@ export interface MessageVariables {
   "error-host-key-changed": { host: string };
   "error-host-key-rejected": { host: string };
   "error-invalid-input": Record<never, never>;
+  "error-invalid-path": Record<never, never>;
   "error-key-format": Record<never, never>;
   "error-key-required": Record<never, never>;
   "error-name-required": Record<never, never>;
   "error-not-found": Record<never, never>;
   "error-not-implemented": Record<never, never>;
   "error-password-required": Record<never, never>;
+  "error-path-exists": Record<never, never>;
+  "error-permission-denied": Record<never, never>;
   "error-port-range": Record<never, never>;
   "error-session-closed": Record<never, never>;
+  "error-sftp-closed": Record<never, never>;
+  "error-sftp-failed": Record<never, never>;
   "error-unknown": Record<never, never>;
   "error-unreachable": { host: string };
   "error-username-required": Record<never, never>;
@@ -211,10 +272,12 @@ export interface MessageVariables {
   "field-hostname-hint": Record<never, never>;
   "field-key": Record<never, never>;
   "field-key-hint": Record<never, never>;
+  "field-key-keep": Record<never, never>;
   "field-name": Record<never, never>;
   "field-passphrase": Record<never, never>;
   "field-passphrase-hint": Record<never, never>;
   "field-password": Record<never, never>;
+  "field-password-keep": Record<never, never>;
   "field-port": Record<never, never>;
   "field-tags": Record<never, never>;
   "field-tags-hint": Record<never, never>;
@@ -239,7 +302,12 @@ export interface MessageVariables {
   "hosts-heading": Record<never, never>;
   "hosts-new-options-label": Record<never, never>;
   "hosts-no-match": { query: string };
+  "hosts-no-tag-match": { tag: string };
   "hosts-toolbar-label": Record<never, never>;
+  "import-added": { count: number };
+  "import-none": Record<never, never>;
+  "import-result-title": Record<never, never>;
+  "import-skipped-heading": Record<never, never>;
   "key-down": Record<never, never>;
   "key-enter": Record<never, never>;
   "key-escape": Record<never, never>;
@@ -282,9 +350,37 @@ export interface MessageVariables {
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
   "settings-language-stub": Record<never, never>;
-  "sftp-placeholder-body": Record<never, never>;
-  "sftp-placeholder-title": Record<never, never>;
+  "sftp-action-new-folder": Record<never, never>;
+  "sftp-action-upload": Record<never, never>;
+  "sftp-breadcrumb-label": Record<never, never>;
+  "sftp-delete-file-body": Record<never, never>;
+  "sftp-delete-folder-body": Record<never, never>;
+  "sftp-delete-title": { name: string };
+  "sftp-download-dialog-title": Record<never, never>;
+  "sftp-empty": Record<never, never>;
+  "sftp-files-label": Record<never, never>;
+  "sftp-loading": Record<never, never>;
+  "sftp-name-label": Record<never, never>;
+  "sftp-name-required": Record<never, never>;
+  "sftp-new-folder-title": Record<never, never>;
+  "sftp-open-folder-hint": Record<never, never>;
+  "sftp-opening": Record<never, never>;
+  "sftp-panel-label": { host: string };
+  "sftp-parent": Record<never, never>;
+  "sftp-rename-title": { name: string };
+  "sftp-row-delete": Record<never, never>;
+  "sftp-row-download": Record<never, never>;
+  "sftp-row-rename": Record<never, never>;
+  "sftp-title": Record<never, never>;
+  "sftp-unavailable": Record<never, never>;
+  "sftp-upload-dialog-title": Record<never, never>;
   "sidebar-label": Record<never, never>;
+  "skip-include-not-supported": Record<never, never>;
+  "skip-key-unreadable": Record<never, never>;
+  "skip-match-not-supported": Record<never, never>;
+  "skip-no-hostname": Record<never, never>;
+  "skip-passphrase-protected-key": Record<never, never>;
+  "skip-unknown": Record<never, never>;
   "state-blocked": Record<never, never>;
   "state-blocked-tab": Record<never, never>;
   "state-closed": Record<never, never>;
@@ -302,9 +398,11 @@ export interface MessageVariables {
   "tab-close-label": { host: string };
   "tab-new-output": Record<never, never>;
   "tabs-label": Record<never, never>;
+  "tag-filter-clear": Record<never, never>;
   "tag-planned": Record<never, never>;
   "tag-planned-m2": Record<never, never>;
   "tag-remove": { tag: string };
+  "tags-filter-label": Record<never, never>;
   "term-more-label": Record<never, never>;
   "term-search-label": Record<never, never>;
   "term-sftp-label": Record<never, never>;
