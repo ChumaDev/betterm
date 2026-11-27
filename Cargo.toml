@@ -20,6 +20,9 @@ axum = "0.8.9"
 chacha20poly1305 = "0.11.0"
 getrandom = "0.4.3"
 hkdf = "0.13.0"
+# HMAC-SHA256 for the header MAC (ADR 0006, ADR 0008 "Dependency: hmac"). 0.13.0 is the newest release (cargo info).
+# The zeroize feature wipes MAC state on drop (ADR 0009).
+hmac = { version = "0.13.0", features = ["zeroize"] }
 # Localization (ADR 0010). i18n-embed 0.16.0 depends on fluent 0.17.0 and unic-langid 0.9, and i18n-embed-fl 0.10.1
 # depends on i18n-embed 0.16.0, so all four share one version line. The "fluent-system" feature is what the fluent
 # module needs (it enables arc-swap and parking_lot). "desktop-requester" reads the system locale through sys-locale.

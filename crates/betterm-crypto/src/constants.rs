@@ -61,7 +61,8 @@ pub const INFO_WRAP: &[u8] = b"betterm/wrap";
 pub const INFO_RECOVERY_AUTH: &[u8] = b"betterm/recovery-auth";
 /// Label for the Manifest Key, derived from the Vault Key (ADR 0007).
 pub const INFO_MANIFEST: &[u8] = b"betterm/manifest";
-/// Label for the header MAC key, derived from the Vault Key. The MAC covers the client-visible header fields listed in ADR 0007, Header. Planned (M1).
+/// Label for the header MAC key, derived from the Vault Key. The MAC covers the client-visible header fields listed in ADR 0007, Header.
+/// Implemented (M1) as the key of `header_mac`. The header encoding that the MAC covers is Planned (M1).
 pub const INFO_HEADER: &[u8] = b"betterm/header";
 
 // Slot labels. Each header wrap binds its label into its AAD, together with `vault_id` and

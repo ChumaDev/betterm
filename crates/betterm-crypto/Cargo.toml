@@ -13,9 +13,11 @@ workspace = true
 # Depends on betterm-secret only (ADR 0001, section Dependency rules).
 [dependencies]
 argon2.workspace = true
-chacha20poly1305.workspace = true
+# The zeroize feature wipes the cipher key schedule on drop (ADR 0009, secret memory).
+chacha20poly1305 = { workspace = true, features = ["zeroize"] }
 getrandom.workspace = true
 hkdf.workspace = true
+hmac.workspace = true
 betterm-secret.workspace = true
 serde = { workspace = true, features = ["derive"] }
 sha2.workspace = true

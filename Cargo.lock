@@ -288,6 +288,7 @@ dependencies = [
  "chacha20poly1305",
  "getrandom 0.4.3",
  "hkdf 0.13.0",
+ "hmac 0.13.0",
  "serde",
  "sha2 0.11.0",
  "thiserror 2.0.21",
@@ -299,6 +300,7 @@ name = "betterm-desktop"
 version = "0.0.0"
 dependencies = [
  "betterm-core",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",
@@ -361,7 +363,9 @@ dependencies = [
  "betterm-crypto",
  "betterm-secret",
  "betterm-sync",
+ "getrandom 0.4.3",
  "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]
@@ -419,6 +423,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa"
 dependencies = [
  "hybrid-array",
+ "zeroize",
 ]
 
 [[package]]
@@ -643,6 +648,7 @@ dependencies = [
  "cipher 0.5.2",
  "cpufeatures 0.3.1",
  "rand_core 0.10.1",
+ "zeroize",
 ]
 
 [[package]]
@@ -655,6 +661,7 @@ dependencies = [
  "chacha20 0.10.2",
  "cipher 0.5.2",
  "poly1305 0.9.1",
+ "zeroize",
 ]
 
 [[package]]
@@ -1081,6 +1088,7 @@ dependencies = [
  "const-oid 0.10.3",
  "crypto-common 0.2.2",
  "ctutils",
+ "zeroize",
 ]
 
 [[package]]
