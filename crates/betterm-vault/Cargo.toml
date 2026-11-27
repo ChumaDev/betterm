@@ -15,4 +15,8 @@ workspace = true
 betterm-crypto.workspace = true
 betterm-secret.workspace = true
 betterm-sync.workspace = true
+# getrandom draws the vault id, record ids, item ids, the salt and the Vault Key from the OS source.
+# zeroize wipes the stack copies of the Vault Key. Both crates are already in Cargo.lock through betterm-crypto.
+getrandom.workspace = true
 thiserror.workspace = true
+zeroize.workspace = true

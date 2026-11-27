@@ -1,0 +1,864 @@
+//! Tests for the local vault. Every unlock runs Argon2id at the production floor (64 MiB, t = 3, p = 1),
+//! so the number of unlocks is kept small. Tests that only need the record layer use the Vault Key that
+//! one unlock already produced.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use betterm_crypto::constants::{
+    ARGON2ID_FLOOR_ITERATIONS, ARGON2ID_FLOOR_MEMORY_KIB, ARGON2ID_FLOOR_PARALLELISM,
+};
+use betterm_crypto::{
+    KdfParams, VaultKey, decode_recovery_key, derive_folder_wrap_key, encode_recovery_key,
+    generate_recovery_key,
+};
+use betterm_secret::{SecretBytes, SecretString};
+use betterm_sync::{RecordEnvelope, RecordId};
+
+use super::*;
+use crate::{
+    Body, Group, Host, HostAuth, Item, ItemId, ItemType, KnownHost, Payload, SshKey, VaultError,
+};
+
+const PASSWORD: &str = "correct horse battery staple";
+const SECRET_PASSWORD: &str = "hunter2-correct-horse-0451";
+const HOSTNAME_NEEDLE: &str = "h7.example.test";
+/// A PEM body with a distinctive run of bytes, so a plaintext copy in the file is easy to find.
+const PEM_NEEDLE: &str = "-----BEGIN OPENSSH PRIVATE KEY-----\nkey-body-needle-9c1e\n-----END OPENSSH PRIVATE KEY-----\n";
+const PASSPHRASE_NEEDLE: &str = "passphrase-needle-4d2b";
+const GROUP_NAME_NEEDLE: &str = "group-name-needle-7a3f";
+
+/// The production floor for Argon2id (ADR 0009).
+fn floor() -> KdfParams {
+    KdfParams {
+        memory_kib: ARGON2ID_FLOOR_MEMORY_KIB,
+        iterations: ARGON2ID_FLOOR_ITERATIONS,
+        parallelism: ARGON2ID_FLOOR_PARALLELISM,
+    }
+}
+
+fn secret(text: &str) -> SecretString {
+    SecretString::new(text.to_owned())
+}
+
+fn copy_key(key: &VaultKey) -> VaultKey {
+    VaultKey::from_bytes(*key.expose_bytes())
+}
+
+static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
+
+/// A scratch directory, removed when the test ends.
+struct TestDir(PathBuf);
+
+impl TestDir {
+    fn new(name: &str) -> Self {
+        let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "betterm-vault-test-{}-{n}-{name}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create the test directory");
+        Self(dir)
+    }
+
+    fn vault_path(&self) -> PathBuf {
+        self.0.join("vault.bmv")
+    }
+
+    fn other_path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+}
+
+impl Drop for TestDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+/// SplitMix64. Test inputs only: it is never a source of keys, salts or ids in the vault itself.
+struct Rng(u64);
+
+impl Rng {
+    fn next_u64(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+
+    /// A value in `0..bound`.
+    fn below(&mut self, bound: usize) -> usize {
+        let value = self.next_u64() % u64::try_from(bound).expect("bound fits in u64");
+        usize::try_from(value).expect("value below bound fits in usize")
+    }
+
+    fn bytes<const N: usize>(&mut self) -> [u8; N] {
+        let mut out = [0u8; N];
+        for chunk in out.chunks_mut(8) {
+            let bytes = self.next_u64().to_le_bytes();
+            chunk.copy_from_slice(&bytes[..chunk.len()]);
+        }
+        out
+    }
+
+    /// Text of up to `max_len` characters, including non-ASCII characters so that UTF-8 is exercised.
+    fn text(&mut self, max_len: usize) -> String {
+        const ALPHABET: &[char] = &[
+            'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', '0', '1', '2', '-', '_', ' ', 'é', 'ß', 'Ж',
+            '✓',
+        ];
+        let len = self.below(max_len + 1);
+        (0..len)
+            .map(|_| ALPHABET[self.below(ALPHABET.len())])
+            .collect()
+    }
+}
+
+fn host_with(seed: u8, port: u16) -> Host {
+    Host {
+        id: ItemId([seed; 16]),
+        name: format!("host {seed}"),
+        group: None,
+        hostname: format!("h{seed}.example.test"),
+        port,
+        username: Some("deploy".to_owned()),
+        tags: vec!["ci".to_owned()],
+        auth: HostAuth::Password(secret(&format!("pw-{seed}"))),
+    }
+}
+
+fn known_with(seed: u8) -> KnownHost {
+    KnownHost {
+        id: ItemId([seed; 16]),
+        hostname: format!("k{seed}.example.test"),
+        port: 22,
+        algorithm: "ssh-ed25519".to_owned(),
+        public_key: vec![0, 0, 0, 11, seed, 2, 3],
+        fingerprint: format!("SHA256:{seed}"),
+        first_seen: 1_700_000_000,
+        last_verified: -1,
+    }
+}
+
+/// An SSH key record with a seed-dependent PEM body.
+fn ssh_key_with(seed: u8, passphrase: Option<&str>) -> SshKey {
+    SshKey {
+        id: ItemId([seed; 16]),
+        name: format!("key {seed}"),
+        pem: SecretBytes::new(format!("{PEM_NEEDLE}{seed}").into_bytes()),
+        passphrase: passphrase.map(secret),
+    }
+}
+
+fn random_host(rng: &mut Rng, id: [u8; 16]) -> Host {
+    let auth = match rng.below(4) {
+        0 => HostAuth::Prompt,
+        1 => HostAuth::Agent,
+        2 => HostAuth::Key(ItemId(rng.bytes::<16>())),
+        _ => HostAuth::Password(secret(&rng.text(16))),
+    };
+    let tag_count = rng.below(4);
+    let tags: Vec<String> = (0..tag_count).map(|_| rng.text(8)).collect();
+    let group = if rng.below(2) == 0 {
+        Some(ItemId(rng.bytes::<16>()))
+    } else {
+        None
+    };
+    let username = if rng.below(2) == 0 {
+        Some(rng.text(8))
+    } else {
+        None
+    };
+    let port = u16::try_from(rng.below(65_536)).expect("below 65536");
+    Host {
+        id: ItemId(id),
+        name: rng.text(12),
+        group,
+        hostname: format!("{}.example.test", rng.text(6)),
+        port,
+        username,
+        tags,
+        auth,
+    }
+}
+
+/// Every non-secret and secret field, as one comparable line.
+fn summary(host: &Host) -> String {
+    let auth = match &host.auth {
+        HostAuth::Prompt => "prompt".to_owned(),
+        HostAuth::Agent => "agent".to_owned(),
+        HostAuth::Password(text) => format!("password:{}", text.expose_secret()),
+        HostAuth::Key(key) => format!("key:{:?}", key.0),
+    };
+    format!(
+        "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}",
+        host.name,
+        host.group.map(|group| group.0),
+        host.hostname,
+        host.port,
+        host.username,
+        host.tags,
+        auth
+    )
+}
+
+fn load_bytes(path: &Path, bytes: &[u8], key: &VaultKey) -> Result<Vault, VaultError> {
+    let file = file::parse(bytes)?;
+    Vault::load(path, file, copy_key(key))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+#[test]
+fn create_then_open_with_the_right_password() {
+    let dir = TestDir::new("create-open");
+    let path = dir.vault_path();
+    let (vault, code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let text = code.expose_secret();
+    assert_eq!(text.chars().filter(|&c| c != '-').count(), 56);
+    assert_eq!(text.split('-').count(), 14);
+    vault.lock();
+
+    let reopened = Vault::open(&path, secret(PASSWORD)).expect("open with the right password");
+    assert!(reopened.hosts().expect("hosts").is_empty());
+}
+
+#[test]
+fn a_wrong_or_empty_password_is_wrong_password_and_never_a_panic() {
+    let dir = TestDir::new("wrong-password");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.lock();
+
+    assert_eq!(
+        Vault::open(&path, secret("Correct horse battery staple")).err(),
+        Some(VaultError::WrongPassword)
+    );
+    assert_eq!(
+        Vault::open(&path, secret("")).err(),
+        Some(VaultError::WrongPassword)
+    );
+}
+
+#[test]
+fn paths_that_cannot_be_used_fail_before_any_key_work() {
+    let dir = TestDir::new("bad-paths");
+    let path = dir.vault_path();
+    assert_eq!(
+        Vault::open(&path, secret(PASSWORD)).err(),
+        Some(VaultError::NotFound)
+    );
+    fs::write(&path, b"not a vault").expect("write");
+    assert_eq!(
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).err(),
+        Some(VaultError::AlreadyExists)
+    );
+    assert_eq!(
+        Vault::open(&path, secret(PASSWORD)).err(),
+        Some(VaultError::Format)
+    );
+}
+
+#[test]
+fn the_recovery_code_restores_access_and_replaces_only_the_password_slot() {
+    let dir = TestDir::new("restore");
+    let path = dir.vault_path();
+    let (mut vault, code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(4, 22)).expect("put");
+    let before = vault.header.clone();
+    vault.lock();
+
+    // One changed character fails the checksum, so nothing is unwrapped.
+    let mut typo = code.expose_secret().to_owned();
+    let first = typo.remove(0);
+    typo.insert(0, if first == 'A' { 'B' } else { 'A' });
+    assert_eq!(
+        Vault::restore(&path, secret(&typo), secret("new password")).err(),
+        Some(VaultError::RecoveryInvalid)
+    );
+
+    // A well-formed code for another vault does not open this one.
+    let stranger = encode_recovery_key(&generate_recovery_key().expect("generate"));
+    assert_eq!(
+        Vault::restore(
+            &path,
+            secret(stranger.expose_secret()),
+            secret("new password")
+        )
+        .err(),
+        Some(VaultError::RecoveryInvalid)
+    );
+
+    // The right code restores access and sets the new password.
+    let restored = Vault::restore(&path, secret(code.expose_secret()), secret("new password"))
+        .expect("restore");
+    assert_eq!(restored.header.header_revision, before.header_revision + 1);
+    assert_eq!(restored.header.recovery_wrap, before.recovery_wrap);
+    assert_ne!(restored.header.password_wrap, before.password_wrap);
+    assert_eq!(restored.header.salt, before.salt);
+    assert_eq!(restored.header.kdf, before.kdf);
+    assert_eq!(restored.hosts().expect("hosts").len(), 1);
+    restored.lock();
+
+    assert_eq!(
+        Vault::open(&path, secret(PASSWORD)).err(),
+        Some(VaultError::WrongPassword),
+        "the old password no longer opens the vault"
+    );
+    let reopened = Vault::open(&path, secret("new password")).expect("open with the new password");
+    assert_eq!(reopened.hosts().expect("hosts").len(), 1);
+    assert_eq!(reopened.header.header_revision, before.header_revision + 1);
+}
+
+#[test]
+fn records_survive_a_reopen_and_revisions_count_updates() {
+    let dir = TestDir::new("records");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    assert_eq!(vault.put_host(host_with(1, 22)).expect("put"), 1);
+    assert_eq!(vault.put_host(host_with(1, 2200)).expect("update"), 2);
+    assert_eq!(vault.put_host(host_with(2, 22)).expect("put"), 1);
+    assert_eq!(vault.put_known_host(known_with(3)).expect("put"), 1);
+    vault.remove_host(ItemId([2; 16])).expect("remove");
+    assert_eq!(
+        vault.remove_host(ItemId([2; 16])).err(),
+        Some(VaultError::NotFound),
+        "a deleted host cannot be deleted again"
+    );
+    assert_eq!(vault.records.len(), 5, "superseded history is kept");
+    assert!(
+        !format!("{vault:?}").contains("bmv"),
+        "Debug prints no path"
+    );
+    vault.lock();
+
+    let mut vault = Vault::open(&path, secret(PASSWORD)).expect("reopen");
+    let hosts = vault.hosts().expect("hosts");
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(hosts[0].id, ItemId([1; 16]));
+    assert_eq!(hosts[0].port, 2200);
+    assert_eq!(
+        vault.get_host(ItemId([2; 16])).err(),
+        Some(VaultError::NotFound)
+    );
+    assert_eq!(vault.known_hosts().expect("known").len(), 1);
+    assert_eq!(vault.revision(ItemId([1; 16])).expect("revision"), 2);
+    assert_eq!(vault.revision(ItemId([2; 16])).expect("revision"), 2);
+    assert_eq!(
+        vault.revision(ItemId([9; 16])).err(),
+        Some(VaultError::NotFound)
+    );
+
+    // A deleted id can return. The new record continues from the tombstone.
+    assert_eq!(vault.put_host(host_with(2, 23)).expect("return"), 3);
+    assert_eq!(vault.hosts().expect("hosts").len(), 2);
+}
+
+#[test]
+fn every_byte_flip_is_rejected_once_the_key_is_known() {
+    // The Argon2id cost of an unlock is paid once here. Each flipped byte then goes through the same
+    // parse, header MAC and record checks as `open`, with the Vault Key already known. The password path
+    // (the password wrap, the salt and the cost fields) is covered by the sampled test below.
+    let dir = TestDir::new("tamper-every-byte");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    vault.put_host(host_with(2, 22)).expect("put");
+    vault.put_known_host(known_with(3)).expect("put");
+    let key = copy_key(&vault.vault_key);
+    let original = fs::read(&path).expect("read");
+
+    let intact = load_bytes(&path, &original, &key).expect("the intact file loads");
+    assert_eq!(intact.hosts().expect("hosts").len(), 2);
+
+    for offset in 0..original.len() {
+        for mask in [0x01u8, 0x80u8] {
+            let mut tampered = original.clone();
+            tampered[offset] ^= mask;
+            match load_bytes(&path, &tampered, &key) {
+                Err(VaultError::Integrity) | Err(VaultError::Format) => {}
+                Err(other) => panic!("byte {offset}, mask {mask:#04x}: unexpected error {other:?}"),
+                Ok(_) => panic!("byte {offset}, mask {mask:#04x}: a tampered file loaded"),
+            }
+        }
+    }
+}
+
+#[test]
+fn sampled_offsets_through_a_real_unlock_fail_with_the_expected_error() {
+    // Offsets of the file layout in file.rs: magic 0..8, vault_id 8..24, format_version 24..28,
+    // header_revision 28..36, key_epoch 36..40, body_len 40..44, body 44..229 (kdf_id 44, m 45..49,
+    // t 49..53, p 53..57, salt 57..77, password wrap 77..153 with its nonce at 81..105, recovery wrap
+    // 153..229 with its bytes at 157..229), header_mac 229..261, record_count 261..265, first record 265.
+    let dir = TestDir::new("tamper-sampled");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    vault.lock();
+    let original = fs::read(&path).expect("read");
+
+    let cases: [(usize, VaultError); 10] = [
+        (0, VaultError::Format),
+        (8, VaultError::WrongPassword),
+        (28, VaultError::Integrity),
+        (48, VaultError::WrongPassword),
+        (61, VaultError::WrongPassword),
+        (90, VaultError::WrongPassword),
+        (130, VaultError::WrongPassword),
+        (200, VaultError::Integrity),
+        (229, VaultError::Integrity),
+        (340, VaultError::Integrity),
+    ];
+    let tampered_path = dir.other_path("tampered.bmv");
+    for (offset, expected) in cases {
+        let mut tampered = original.clone();
+        tampered[offset] ^= 0x01;
+        fs::write(&tampered_path, &tampered).expect("write");
+        assert_eq!(
+            Vault::open(&tampered_path, secret(PASSWORD)).err(),
+            Some(expected),
+            "offset {offset}"
+        );
+    }
+}
+
+#[test]
+fn random_host_sets_round_trip_through_the_encrypted_file() {
+    let dir = TestDir::new("property");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let mut vault = vault;
+    let mut rng = Rng(0x5EED_0042);
+    let mut model: BTreeMap<[u8; 16], String> = BTreeMap::new();
+
+    for case in 0..5 {
+        for _ in 0..rng.below(7) {
+            let id = rng.bytes::<16>();
+            let host = random_host(&mut rng, id);
+            model.insert(id, summary(&host));
+            vault.put_host(host).expect("put");
+        }
+        if !model.is_empty() && rng.below(2) == 0 {
+            let id = *model.keys().nth(rng.below(model.len())).expect("a key");
+            let host = random_host(&mut rng, id);
+            model.insert(id, summary(&host));
+            vault.put_host(host).expect("update");
+        }
+        if !model.is_empty() && rng.below(2) == 0 {
+            let id = *model.keys().nth(rng.below(model.len())).expect("a key");
+            vault.remove_host(ItemId(id)).expect("remove");
+            model.remove(&id);
+        }
+
+        vault.lock();
+        vault = Vault::open(&path, secret(PASSWORD)).expect("reopen");
+        let got: BTreeMap<[u8; 16], String> = vault
+            .hosts()
+            .expect("hosts")
+            .iter()
+            .map(|host| (host.id.0, summary(host)))
+            .collect();
+        assert_eq!(got, model, "case {case}");
+    }
+}
+
+#[test]
+fn secret_fields_and_keys_never_appear_in_the_file_as_plaintext() {
+    let dir = TestDir::new("plaintext");
+    let path = dir.vault_path();
+    let (mut vault, code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let mut host = host_with(7, 2200);
+    host.hostname = HOSTNAME_NEEDLE.to_owned();
+    host.auth = HostAuth::Password(secret(SECRET_PASSWORD));
+    vault.put_host(host).expect("put");
+    vault.put_known_host(known_with(8)).expect("put");
+
+    let file_bytes = fs::read(&path).expect("read");
+    let recovery_key =
+        decode_recovery_key(&secret(code.expose_secret())).expect("the code decodes");
+    let wrap_key =
+        derive_folder_wrap_key(&secret(PASSWORD), &vault.header.salt, &floor()).expect("derive");
+    let needles: [&[u8]; 6] = [
+        SECRET_PASSWORD.as_bytes(),
+        HOSTNAME_NEEDLE.as_bytes(),
+        &vault.vault_key.expose_bytes()[..],
+        &recovery_key.expose_bytes()[..],
+        &wrap_key.expose_bytes()[..],
+        code.expose_secret().as_bytes(),
+    ];
+    for needle in needles {
+        assert!(
+            !contains(&file_bytes, needle),
+            "a secret appears in the file"
+        );
+    }
+    // The search can find bytes that are there: the magic is in the file.
+    assert!(contains(&file_bytes, b"BMVAULT1"));
+}
+
+#[test]
+fn a_second_head_or_a_foreign_parent_is_an_integrity_error() {
+    let dir = TestDir::new("fork");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(5, 22)).expect("put");
+    let key = copy_key(&vault.vault_key);
+    let root_id = vault.records[0].record_id;
+
+    // A second root for the same item: no parent links it to the first record, so both are heads.
+    let second_root = Payload {
+        record_id: RecordId([0xF0; 16]),
+        item_id: ItemId([5; 16]),
+        item_type: ItemType::Host,
+        parents: Vec::new(),
+        revision: 1,
+        body: Body::Item(Item::Host(host_with(5, 23))),
+    };
+    let forked = vault.seal_payload(&second_root).expect("seal");
+    let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
+    records.push(&forked);
+    let bytes = file::encode(&vault.header, &records).expect("encode");
+    assert_eq!(
+        load_bytes(&path, &bytes, &key).err(),
+        Some(VaultError::Integrity)
+    );
+
+    // A record of another item that names the first item's record as its parent.
+    let foreign = Payload {
+        record_id: RecordId([0xF1; 16]),
+        item_id: ItemId([6; 16]),
+        item_type: ItemType::Host,
+        parents: vec![root_id],
+        revision: 2,
+        body: Body::Item(Item::Host(host_with(6, 22))),
+    };
+    let foreign_env = vault.seal_payload(&foreign).expect("seal");
+    let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
+    records.push(&foreign_env);
+    let bytes = file::encode(&vault.header, &records).expect("encode");
+    assert_eq!(
+        load_bytes(&path, &bytes, &key).err(),
+        Some(VaultError::Integrity)
+    );
+}
+
+#[test]
+fn malformed_files_are_format_errors() {
+    let dir = TestDir::new("malformed");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(9, 22)).expect("put");
+    vault.lock();
+    let original = fs::read(&path).expect("read");
+
+    let mut bad_magic = original.clone();
+    bad_magic[0] = b'X';
+    let mut bad_version = original.clone();
+    bad_version[27] = 2;
+    let mut bad_epoch = original.clone();
+    bad_epoch[39] = 1;
+    let mut bad_kdf_id = original.clone();
+    bad_kdf_id[44] = 2;
+    let mut trailing = original.clone();
+    trailing.push(0);
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("bad magic", bad_magic),
+        ("format version", bad_version),
+        ("key epoch", bad_epoch),
+        ("kdf id", bad_kdf_id),
+        ("trailing byte", trailing),
+        (
+            "truncated last byte",
+            original[..original.len() - 1].to_vec(),
+        ),
+        ("truncated header", original[..100].to_vec()),
+        ("empty file", Vec::new()),
+    ];
+    let broken_path = dir.other_path("broken.bmv");
+    for (name, bytes) in cases {
+        assert_eq!(
+            file::parse(&bytes).err(),
+            Some(VaultError::Format),
+            "{name}: parse"
+        );
+        fs::write(&broken_path, &bytes).expect("write");
+        assert_eq!(
+            Vault::open(&broken_path, secret(PASSWORD)).err(),
+            Some(VaultError::Format),
+            "{name}: open"
+        );
+    }
+}
+
+#[test]
+fn a_host_debug_line_shows_no_name_host_name_or_password() {
+    let host = host_with(3, 22);
+    let text = format!("{host:?}");
+    assert!(!text.contains("host 3"));
+    assert!(!text.contains("h3.example.test"));
+    assert!(!text.contains("pw-3"));
+    assert!(text.contains("Password"));
+
+    let known = format!("{:?}", known_with(4));
+    assert!(!known.contains("k4.example.test"));
+}
+
+#[test]
+fn groups_round_trip_in_id_order_and_match_names_exactly() {
+    let dir = TestDir::new("groups");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault
+        .put_group(Group {
+            id: ItemId([2; 16]),
+            name: "Lab".to_owned(),
+        })
+        .expect("put");
+    vault
+        .put_group(Group {
+            id: ItemId([1; 16]),
+            name: "prod".to_owned(),
+        })
+        .expect("put");
+    assert_eq!(
+        vault
+            .put_group(Group {
+                id: ItemId([2; 16]),
+                name: "Lab 2".to_owned(),
+            })
+            .expect("rename"),
+        2,
+        "a second record for the same group id"
+    );
+    vault.lock();
+
+    let vault = Vault::open(&path, secret(PASSWORD)).expect("reopen");
+    let names: Vec<String> = vault
+        .groups()
+        .expect("groups")
+        .into_iter()
+        .map(|group| group.name)
+        .collect();
+    assert_eq!(names, vec!["prod".to_owned(), "Lab 2".to_owned()]);
+    assert_eq!(
+        vault
+            .get_group_by_name("prod")
+            .expect("lookup")
+            .map(|group| group.id),
+        Some(ItemId([1; 16]))
+    );
+    assert!(
+        vault.get_group_by_name("Prod").expect("lookup").is_none(),
+        "the match is case-sensitive"
+    );
+    assert!(
+        vault.get_group_by_name("Lab").expect("lookup").is_none(),
+        "the old name no longer matches"
+    );
+    assert!(vault.get_group_by_name("absent").expect("lookup").is_none());
+}
+
+#[test]
+fn ssh_keys_round_trip_through_a_reopen_with_their_passphrase() {
+    let dir = TestDir::new("keys");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault
+        .put_ssh_key(ssh_key_with(5, Some(PASSPHRASE_NEEDLE)))
+        .expect("put");
+    vault.put_ssh_key(ssh_key_with(6, None)).expect("put");
+    assert!(
+        vault.get_ssh_key(ItemId([9; 16])).expect("get").is_none(),
+        "an unknown key id is None, not an error"
+    );
+    vault.lock();
+
+    let vault = Vault::open(&path, secret(PASSWORD)).expect("reopen");
+    let key = vault
+        .get_ssh_key(ItemId([5; 16]))
+        .expect("get")
+        .expect("the key is stored");
+    assert_eq!(key.name, "key 5");
+    assert_eq!(key.pem.expose_secret(), format!("{PEM_NEEDLE}5").as_bytes());
+    assert_eq!(
+        key.passphrase.as_ref().map(SecretString::expose_secret),
+        Some(PASSPHRASE_NEEDLE)
+    );
+    let plain = vault
+        .get_ssh_key(ItemId([6; 16]))
+        .expect("get")
+        .expect("the key is stored");
+    assert!(plain.passphrase.is_none(), "no passphrase stays absent");
+}
+
+#[test]
+fn a_key_that_a_host_refers_to_is_kept_until_the_host_is_removed() {
+    let dir = TestDir::new("key-in-use");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_ssh_key(ssh_key_with(5, None)).expect("put");
+    let mut host = host_with(4, 22);
+    host.auth = HostAuth::Key(ItemId([5; 16]));
+    vault.put_host(host).expect("put");
+    let bytes_before = fs::read(&path).expect("read");
+
+    assert_eq!(
+        vault.remove_ssh_key(ItemId([5; 16])).err(),
+        Some(VaultError::InUse),
+        "a referenced key is refused"
+    );
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        bytes_before,
+        "a refused removal writes nothing"
+    );
+    assert!(vault.get_ssh_key(ItemId([5; 16])).expect("get").is_some());
+
+    vault.remove_host(ItemId([4; 16])).expect("remove the host");
+    vault
+        .remove_ssh_key(ItemId([5; 16]))
+        .expect("the unreferenced key is removed");
+    assert!(vault.get_ssh_key(ItemId([5; 16])).expect("get").is_none());
+    assert_eq!(
+        vault.remove_ssh_key(ItemId([5; 16])).err(),
+        Some(VaultError::NotFound),
+        "a removed key cannot be removed again"
+    );
+    assert_eq!(
+        vault.remove_ssh_key(ItemId([4; 16])).err(),
+        Some(VaultError::NotFound),
+        "a host id is not a key"
+    );
+}
+
+#[test]
+fn an_id_of_another_item_type_is_refused_for_groups_and_keys() {
+    let dir = TestDir::new("type-clash");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(4, 22)).expect("put");
+    assert_eq!(
+        vault
+            .put_group(Group {
+                id: ItemId([4; 16]),
+                name: "clash".to_owned(),
+            })
+            .err(),
+        Some(VaultError::AlreadyExists)
+    );
+    assert_eq!(
+        vault.put_ssh_key(ssh_key_with(4, None)).err(),
+        Some(VaultError::AlreadyExists)
+    );
+}
+
+#[test]
+fn pem_bytes_passphrases_and_group_names_never_appear_in_the_file_as_plaintext() {
+    let dir = TestDir::new("key-plaintext");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault
+        .put_group(Group {
+            id: ItemId([1; 16]),
+            name: GROUP_NAME_NEEDLE.to_owned(),
+        })
+        .expect("put");
+    vault
+        .put_ssh_key(SshKey {
+            id: ItemId([2; 16]),
+            name: "key name".to_owned(),
+            pem: SecretBytes::new(PEM_NEEDLE.as_bytes().to_vec()),
+            passphrase: Some(secret(PASSPHRASE_NEEDLE)),
+        })
+        .expect("put");
+    vault.lock();
+
+    let file_bytes = fs::read(&path).expect("read");
+    let needles: [&[u8]; 4] = [
+        PEM_NEEDLE.as_bytes(),
+        b"key-body-needle-9c1e",
+        PASSPHRASE_NEEDLE.as_bytes(),
+        GROUP_NAME_NEEDLE.as_bytes(),
+    ];
+    for needle in needles {
+        assert!(
+            !contains(&file_bytes, needle),
+            "a group or key secret appears in the file"
+        );
+    }
+
+    // The records decrypt to the same bytes after a reopen.
+    let vault = Vault::open(&path, secret(PASSWORD)).expect("reopen");
+    let key = vault
+        .get_ssh_key(ItemId([2; 16]))
+        .expect("get")
+        .expect("stored");
+    assert_eq!(key.pem.expose_secret(), PEM_NEEDLE.as_bytes());
+    assert_eq!(
+        vault
+            .get_group_by_name(GROUP_NAME_NEEDLE)
+            .expect("lookup")
+            .map(|g| g.id),
+        Some(ItemId([1; 16]))
+    );
+}
+
+#[test]
+fn every_byte_flip_of_a_group_and_a_key_record_is_rejected() {
+    let dir = TestDir::new("tamper-keys");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault
+        .put_group(Group {
+            id: ItemId([1; 16]),
+            name: "lab".to_owned(),
+        })
+        .expect("put");
+    vault
+        .put_ssh_key(ssh_key_with(2, Some("phrase")))
+        .expect("put");
+    let mut host = host_with(3, 22);
+    host.group = Some(ItemId([1; 16]));
+    host.auth = HostAuth::Key(ItemId([2; 16]));
+    vault.put_host(host).expect("put");
+    let key = copy_key(&vault.vault_key);
+    let original = fs::read(&path).expect("read");
+
+    let intact = load_bytes(&path, &original, &key).expect("the intact file loads");
+    assert_eq!(intact.groups().expect("groups").len(), 1);
+    assert!(intact.get_ssh_key(ItemId([2; 16])).expect("get").is_some());
+
+    for offset in 0..original.len() {
+        for mask in [0x01u8, 0x80u8] {
+            let mut tampered = original.clone();
+            tampered[offset] ^= mask;
+            match load_bytes(&path, &tampered, &key) {
+                Err(VaultError::Integrity) | Err(VaultError::Format) => {}
+                Err(other) => panic!("byte {offset}, mask {mask:#04x}: unexpected error {other:?}"),
+                Ok(_) => panic!("byte {offset}, mask {mask:#04x}: a tampered file loaded"),
+            }
+        }
+    }
+}
