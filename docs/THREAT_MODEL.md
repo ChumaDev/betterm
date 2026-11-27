@@ -1,10 +1,10 @@
 # Betterm Threat Model
 
-Status: draft for M0. Covers v0.1 (desktop) in full and v0.2 (server sync with OPAQUE) where the decided design constrains it. Last updated: 2026-11-26.
+Status: draft. Covers v0.1 (desktop) in full and v0.2 (server sync with OPAQUE) where the decided design constrains it. Last updated: 2026-11-27.
 
 Numbering: adversaries A1 to A12 and invariants I1 to I50 are stable identifiers. Section 10 keeps its item numbers; closed items are named in its introduction.
 
-Status labels. Each control carries one label. **Implemented (Mx)**: present in the code at that milestone. **Decided (ADR n, Mx)**: fixed by the ADR and built in that milestone. **Planned (Mx)**: a requirement with no ADR yet, built in that milestone. **Proposed**: a value that an ADR names but that is not yet confirmed; it is confirmed at the milestone the control names. Controls are written as requirements ("must"). Only an Implemented control is described as in effect.
+Status labels. Each control carries one label. **Implemented (Mx)**: present in the code at that milestone. **Decided (ADR n, Mx)**: fixed by the ADR and built in that milestone. **Planned (Mx)**: a requirement with no ADR yet, built in that milestone. **Proposed**: a value that an ADR names but that is not yet confirmed; it is confirmed at the milestone the control names. Controls are written as requirements ("must"). Only an Implemented control is described as in effect. **Implemented (SSH slice)** marks the SSH vertical slice, which is part of M0 scope for the desktop shell and holds hosts and secrets in memory only (ARCHITECTURE, status legend).
 
 ## 1. Scope and assumptions
 
@@ -25,7 +25,7 @@ Untrusted:
 
 ## 2. Key hierarchy
 
-Restated because later sections depend on it. A server account takes its Wrap Key from the OPAQUE export key. A folder vault derives its Wrap Key from Argon2id directly. Nothing the server receives can log in or unwrap the Vault Key (ADR 0005).
+Restated because later sections depend on it. Status: Decided (ADR 0002, 0005, 0006, 0009), M1 and M2; the SSH slice derives none of these keys. A server account takes its Wrap Key from the OPAQUE export key. A folder vault derives its Wrap Key from Argon2id directly. Nothing the server receives can log in or unwrap the Vault Key (ADR 0005).
 
 | Key or secret | Derived from | Held where | Leaves the device |
 |---|---|---|---|
@@ -56,7 +56,7 @@ Ranked by impact of exposure or modification.
 
 Root material unlocks all of the above: the master password, the Vault Key and the Recovery Key, and, while in use, the OPAQUE export key and the Wrap Key. The local cache and its device salt are root material for one device. Server setup material is root material for its operator: the OPAQUE OPRF seed and server key pair. Losing it locks out every account on that server, and leaking it enables offline guessing for every account (A1, I41).
 
-Session output must not be written to disk in v0.1 (Planned M1). Scrollback is capped and cleared on tab close. When no keychain or keystore is available, the local unlock cache is disabled and the master password is required at every launch (Decided ADR 0005, M1). Betterm must never write a plaintext copy of the Vault Key (Planned M1).
+Session output must not be written to disk in v0.1 (Planned M1). The SSH slice writes no files, caps scrollback at 10,000 lines, and disposes its terminal when the pane unmounts (Implemented, SSH slice). When no keychain or keystore is available, the local unlock cache is disabled and the master password is required at every launch (Decided ADR 0005, M1). Betterm must never write a plaintext copy of the Vault Key (Planned M1).
 
 ## 4. Trust boundaries
 
@@ -67,12 +67,12 @@ flowchart LR
     subgraph CORE["betterm-core process"]
       KEYS["Vault Key, Wrap Key, export key (memory only)"]
       PROTO["betterm-ssh, betterm-sftp"]
-      LOCAL["Encrypted local store, wrapped unlock cache"]
+      LOCAL["Planned M1: encrypted local store, wrapped unlock cache"]
     end
     subgraph WV["Webview (TB2)"]
       UI["React UI, xterm.js"]
     end
-    KC["OS keychain or keystore (TB3): device salt"]
+    KC["OS keychain or keystore (TB3, Planned M1): device salt"]
     SAME["Other processes of the same user (TB4)"]
   end
   REM["Remote SSH hosts (TB5)"]
@@ -91,9 +91,9 @@ flowchart LR
 
 | Boundary | What crosses it | Rule |
 |---|---|---|
-| TB1 Device user session | Human input, files | Files are ciphertext at rest. The OS does not separate same-user processes (TB4) |
-| TB2 Webview to core | IPC commands and events | The only path. Core validates every argument. The master password and recovery code cross once, as input; their JavaScript strings cannot be wiped (known gap) |
-| TB3 Keychain | Device salt for the local unlock cache | Platform protection, with access controls per platform |
+| TB1 Device user session | Human input, files | Planned (M1): files are ciphertext at rest. The OS does not separate same-user processes (TB4) |
+| TB2 Webview to core | IPC commands and events | The only path. Core validates every argument (I21, Planned M1 in full). Planned (M1): the master password and recovery code cross once, as input; their JavaScript strings cannot be wiped. The SSH slice sends host passwords and key text this way (section 9) |
+| TB3 Keychain | Device salt for the local unlock cache (Planned M1) | Platform protection, with access controls per platform |
 | TB4 Same-user processes | Anything in TB1 | Not separated by the OS for memory; see A6 |
 | TB5 Remote SSH hosts | Terminal bytes, SFTP data, host keys | Hostile input. Host key verified before authentication |
 | TB6 Sync transport and storage | Ciphertext, wraps, manifests, OPAQUE messages, RecoveryAuthKey | No plaintext item data and no value that can log in or unwrap the Vault Key. Integrity from AEAD, the header MAC and the manifest |
@@ -162,7 +162,7 @@ Each entry gives capability, mitigations with their labels, and residual risk, w
 ### A7. Malicious or compromised remote host, and SSH network attacker
 
 - **Capability.** Arbitrary bytes on terminal and SFTP channels, arbitrary file names and contents, and any host key it presents. It receives every password sent to it and every command typed in its session.
-- **Mitigations.** Host keys are verified against the vault's known-hosts store before authentication. An unknown key needs confirmation that shows the SHA-256 fingerprint (Decided ARCHITECTURE 5.2, M1; I11, I12). A changed key is a hard block with a separate reset flow, and a key of a different algorithm for a known host counts as changed. No setting, environment variable or build feature may bypass verification (Planned M1; I10). Legacy algorithms must be disabled, and a per-host opt-in must be visible and logged (Planned M1). Terminal and paste rules are in 7.1 (I13 to I15). SFTP names and paths follow I16 to I18 (Planned M1). Library code must not panic on input (Planned M0; I42). Port forwards must bind to 127.0.0.1 by default and show the bind address before opening (Planned M2).
+- **Mitigations.** Host keys are verified before authentication against a known-hosts store. The SSH slice keeps that store in memory, and an unknown key needs confirmation that shows the SHA-256 fingerprint (Implemented, SSH slice; I11, I12). A changed key is a hard block, and a key of a different algorithm for a known host counts as changed (Implemented, SSH slice). The vault-backed store and the reset flow are Decided (ARCHITECTURE 5.2), M1. No setting, environment variable or build feature may bypass verification (Planned M1; I10). Legacy algorithms must be disabled, and a per-host opt-in must be visible and logged (Planned M1). Terminal and paste rules are in 7.1 (I13 to I15). SFTP names and paths follow I16 to I18 (Planned M1). Library code must not panic on input (Planned M0; I42). Port forwards must bind to 127.0.0.1 by default and show the bind address before opening (Planned M2).
 - **Residual.** First-connect trust is a user decision, and users click through prompts. A malicious host sees every typed secret and command. Parser bugs in xterm.js, russh or russh-sftp can be triggered by hostile input (A8 covers patching). Out of scope: whether a given host is trustworthy, and what the user runs on it.
 
 ### A8. Compromised dependency or build pipeline
@@ -217,12 +217,12 @@ Status: Planned (M1) for every control in this section.
 Status: Planned (M1) for every control in this section.
 
 - Secrets are copied only on explicit action, never on connect or display. Auto-clear runs after 30 seconds by default and clears only if the clipboard still holds Betterm's value, compared by a hash held in memory (I32).
-- Copies must be marked sensitive where the platform supports it: Windows ExcludeClipboardContentFromMonitorProcessing and CanIncludeInClipboardHistory set to 0; macOS org.nspasteboard.ConcealedType and org.nspasteboard.TransientType. Only core writes the clipboard, and the webview has no clipboard read permission. Residual: same-user processes can read the clipboard (always on X11; Wayland restricts this unevenly). Clipboard history and cloud clipboard sync keep copies that clearing does not reach. The destination application keeps whatever was pasted.
+- Copies must be marked sensitive where the platform supports it: Windows ExcludeClipboardContentFromMonitorProcessing and CanIncludeInClipboardHistory set to 0; macOS org.nspasteboard.ConcealedType and org.nspasteboard.TransientType. Only core writes the clipboard, and the webview has no clipboard read permission. The SSH slice is an exception: its webview copies a host address with `navigator.clipboard`, which is not a secret. Residual: same-user processes can read the clipboard (always on X11; Wayland restricts this unevenly). Clipboard history and cloud clipboard sync keep copies that clearing does not reach. The destination application keeps whatever was pasted.
 
 ### 7.3 Memory handling and zeroization
 
-- Implemented (M0): the key types zeroize on drop, implement no Clone, Copy, Display or Serialize, and print no key bytes in Debug. SecretString and SecretBytes, in betterm-secret, have the same properties. betterm-secret has no internal dependency. Its external dependencies are limited to zeroize and secrecy (ADR 0001, ADR 0009).
-- Planned (M1): betterm-ssh takes private key bytes as SecretBytes, and betterm-core copies them in and zeroizes its own copy.
+- Implemented (M0): the key types zeroize on drop, implement no Clone, Copy, Display or Serialize, and print no key bytes in Debug. SecretString and SecretBytes, in betterm-secret, have the same properties. betterm-secret has no internal dependency. Its external dependencies are limited to zeroize and secrecy (ADR 0001, ADR 0009). The SSH slice uses them for host passwords, key text, passphrases and terminal input (Implemented, SSH slice).
+- Implemented (SSH slice): betterm-ssh takes private key bytes as SecretBytes, and betterm-core makes a fresh SecretBytes copy for each login, which the connection drops when authentication ends. Planned (M1): the vault supplies these bytes, and its copies are zeroized on lock.
 - Decided (ADR 0009, M1): secret fields are decrypted per operation and zeroized after use, and the in-memory index holds only non-secret fields. betterm-vault model structs must not derive Debug over a secret field.
 - Planned (M1): the webview holds the master password and recovery code only for the moment of input, and the form clears its input on submit. Reveal is an explicit core-to-webview command that auto-hides (I22). Zeroization clears the final buffer only. It does not clear stack copies, Vec or String reallocations, swapped pages, hibernation images, buffers inside russh and the IPC layer, or the keychain library. Memory locking is not used in v0.1 (ADR 0009, open detail 4).
 
