@@ -1,0 +1,52 @@
+// The one object the UI calls. Inside Tauri it uses invoke and listen. Elsewhere (the browser, tests) it uses the
+// in-memory mock. The UI never imports @tauri-apps/api directly: everything goes through this module.
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { toCoreError } from './errors';
+import { createMockBackend } from './mock';
+import { SESSION_EVENT, type BettermApi, type HostInput, type HostView, type SessionEvent } from './types';
+
+/** True when the page runs inside a Tauri webview. Tauri sets this global before the page scripts run. */
+export function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args);
+  } catch (thrown) {
+    throw toCoreError(thrown);
+  }
+}
+
+/** The backend for a Tauri webview. Argument names are camelCase here and snake_case on the Rust side. */
+export function createTauriBackend(): BettermApi {
+  return {
+    listHosts: () => call<HostView[]>('list_hosts'),
+    addHost: (input: HostInput) => call<HostView>('add_host', { input }),
+    removeHost: (hostId) => call<void>('remove_host', { hostId }),
+    connect: (hostId, trustHostKey, cols, rows) =>
+      call<string>('connect', { hostId, trustHostKey, cols, rows }),
+    sessionWrite: (sessionId, dataB64) => call<void>('session_write', { sessionId, dataB64 }),
+    sessionResize: (sessionId, cols, rows) => call<void>('session_resize', { sessionId, cols, rows }),
+    sessionClose: (sessionId) => call<void>('session_close', { sessionId }),
+    onSessionEvent(handler) {
+      let unlisten: UnlistenFn | null = null;
+      let stopped = false;
+      void listen<SessionEvent>(SESSION_EVENT, (event) => handler(event.payload)).then((fn) => {
+        if (stopped) fn();
+        else unlisten = fn;
+      });
+      return () => {
+        stopped = true;
+        unlisten?.();
+      };
+    },
+  };
+}
+
+/**
+ * The backend the app uses by default. The runtime is detected once, when this module loads, because Tauri sets its
+ * global before the page scripts run. Tests replace this value through ApiProvider.
+ */
+export const api: BettermApi = isTauriRuntime() ? createTauriBackend() : createMockBackend();

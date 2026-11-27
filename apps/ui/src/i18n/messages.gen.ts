@@ -2,31 +2,271 @@
 // Run `pnpm gen:messages` after changing en-US and commit the result (ADR 0010).
 
 export const MESSAGE_IDS = [
+  "action-cancel",
+  "action-clear-search",
+  "action-close",
+  "action-close-tab",
+  "action-connect",
+  "action-copy",
+  "action-discard-changes",
+  "action-keep-editing",
+  "action-new-host",
+  "action-new-tab",
+  "action-reconnect",
+  "action-remove-host",
+  "action-retry",
+  "action-save-host",
+  "action-trust-and-connect",
+  "add-host-discard-body",
+  "add-host-discard-title",
+  "add-host-memory-note",
+  "add-host-title",
+  "app-name",
+  "auth-key",
+  "auth-password",
+  "empty-body",
+  "empty-title",
+  "error-address-required",
+  "error-auth-failed",
+  "error-host-key-changed",
+  "error-invalid-input",
+  "error-key-format",
+  "error-key-required",
+  "error-name-required",
+  "error-not-found",
+  "error-not-implemented",
+  "error-password-required",
+  "error-port-range",
+  "error-session-closed",
+  "error-unknown",
+  "error-unreachable",
+  "error-username-required",
+  "field-auth",
+  "field-group",
+  "field-group-hint",
+  "field-hostname",
+  "field-hostname-hint",
+  "field-key",
+  "field-key-hint",
+  "field-name",
+  "field-passphrase",
+  "field-passphrase-hint",
+  "field-password",
+  "field-port",
+  "field-tags",
+  "field-tags-hint",
+  "field-username",
+  "host-key-body",
   "host-key-changed-body",
   "host-key-changed-close",
-  "host-key-changed-review",
+  "host-key-changed-label-presented",
   "host-key-changed-title",
+  "host-key-label-fingerprint",
+  "host-key-label-host",
+  "host-key-title",
+  "host-remove-label",
+  "host-status-blocked",
+  "host-status-connected",
+  "host-status-offline",
+  "hosts-empty-title",
+  "hosts-group-ungrouped",
+  "hosts-heading",
+  "hosts-no-match",
+  "key-down",
+  "key-enter",
+  "key-escape",
+  "key-shift-enter",
+  "key-up",
   "lock-password-label",
   "lock-title",
   "lock-unlock-button",
+  "nav-keychain",
+  "nav-known-hosts",
+  "nav-settings",
+  "palette-empty",
+  "palette-footer-close",
+  "palette-footer-move",
+  "palette-footer-new-tab",
+  "palette-footer-run",
+  "palette-group-actions",
+  "palette-group-hosts",
+  "palette-label",
+  "palette-placeholder",
+  "palette-results-label",
+  "palette-suggest-new-host",
+  "planned-keychain-body",
+  "planned-keychain-title",
+  "planned-known-hosts-body",
+  "planned-known-hosts-title",
+  "planned-settings-body",
+  "planned-settings-title",
+  "remove-host-body",
+  "remove-host-title",
   "rotation-help-text",
+  "search-hosts-label",
+  "search-hosts-placeholder",
   "settings-language-stub",
+  "shortcut-close-tab",
+  "shortcut-new-host",
+  "shortcut-new-tab",
+  "shortcut-palette",
+  "shortcut-reconnect",
+  "shortcut-settings",
+  "shortcut-sidebar",
+  "sidebar-label",
+  "state-blocked",
+  "state-blocked-tab",
+  "state-closed",
+  "state-connected",
+  "state-connecting",
+  "state-error",
+  "status-label",
+  "status-no-session",
+  "status-session-time-label",
   "sync-pending-count",
+  "tab-close-label",
+  "tab-new-output",
+  "tabs-label",
+  "tag-planned",
+  "tag-remove",
+  "terminal-banner-closed",
+  "terminal-banner-connecting",
+  "terminal-label",
 ] as const;
 
 export type MessageId = (typeof MESSAGE_IDS)[number];
 
 export interface MessageVariables {
-  "host-key-changed-body": { savedDate: string };
+  "action-cancel": Record<never, never>;
+  "action-clear-search": Record<never, never>;
+  "action-close": Record<never, never>;
+  "action-close-tab": Record<never, never>;
+  "action-connect": Record<never, never>;
+  "action-copy": Record<never, never>;
+  "action-discard-changes": Record<never, never>;
+  "action-keep-editing": Record<never, never>;
+  "action-new-host": Record<never, never>;
+  "action-new-tab": Record<never, never>;
+  "action-reconnect": Record<never, never>;
+  "action-remove-host": Record<never, never>;
+  "action-retry": Record<never, never>;
+  "action-save-host": Record<never, never>;
+  "action-trust-and-connect": Record<never, never>;
+  "add-host-discard-body": Record<never, never>;
+  "add-host-discard-title": Record<never, never>;
+  "add-host-memory-note": Record<never, never>;
+  "add-host-title": Record<never, never>;
+  "app-name": Record<never, never>;
+  "auth-key": Record<never, never>;
+  "auth-password": Record<never, never>;
+  "empty-body": Record<never, never>;
+  "empty-title": Record<never, never>;
+  "error-address-required": Record<never, never>;
+  "error-auth-failed": { host: string };
+  "error-host-key-changed": { host: string };
+  "error-invalid-input": Record<never, never>;
+  "error-key-format": Record<never, never>;
+  "error-key-required": Record<never, never>;
+  "error-name-required": Record<never, never>;
+  "error-not-found": Record<never, never>;
+  "error-not-implemented": Record<never, never>;
+  "error-password-required": Record<never, never>;
+  "error-port-range": Record<never, never>;
+  "error-session-closed": Record<never, never>;
+  "error-unknown": Record<never, never>;
+  "error-unreachable": { host: string };
+  "error-username-required": Record<never, never>;
+  "field-auth": Record<never, never>;
+  "field-group": Record<never, never>;
+  "field-group-hint": Record<never, never>;
+  "field-hostname": Record<never, never>;
+  "field-hostname-hint": Record<never, never>;
+  "field-key": Record<never, never>;
+  "field-key-hint": Record<never, never>;
+  "field-name": Record<never, never>;
+  "field-passphrase": Record<never, never>;
+  "field-passphrase-hint": Record<never, never>;
+  "field-password": Record<never, never>;
+  "field-port": Record<never, never>;
+  "field-tags": Record<never, never>;
+  "field-tags-hint": Record<never, never>;
+  "field-username": Record<never, never>;
+  "host-key-body": Record<never, never>;
+  "host-key-changed-body": Record<never, never>;
   "host-key-changed-close": Record<never, never>;
-  "host-key-changed-review": Record<never, never>;
+  "host-key-changed-label-presented": Record<never, never>;
   "host-key-changed-title": { host: string };
+  "host-key-label-fingerprint": Record<never, never>;
+  "host-key-label-host": Record<never, never>;
+  "host-key-title": { host: string };
+  "host-remove-label": { host: string };
+  "host-status-blocked": Record<never, never>;
+  "host-status-connected": Record<never, never>;
+  "host-status-offline": Record<never, never>;
+  "hosts-empty-title": Record<never, never>;
+  "hosts-group-ungrouped": Record<never, never>;
+  "hosts-heading": Record<never, never>;
+  "hosts-no-match": { query: string };
+  "key-down": Record<never, never>;
+  "key-enter": Record<never, never>;
+  "key-escape": Record<never, never>;
+  "key-shift-enter": Record<never, never>;
+  "key-up": Record<never, never>;
   "lock-password-label": Record<never, never>;
   "lock-title": Record<never, never>;
   "lock-unlock-button": Record<never, never>;
+  "nav-keychain": Record<never, never>;
+  "nav-known-hosts": Record<never, never>;
+  "nav-settings": Record<never, never>;
+  "palette-empty": { query: string };
+  "palette-footer-close": Record<never, never>;
+  "palette-footer-move": Record<never, never>;
+  "palette-footer-new-tab": Record<never, never>;
+  "palette-footer-run": Record<never, never>;
+  "palette-group-actions": Record<never, never>;
+  "palette-group-hosts": Record<never, never>;
+  "palette-label": Record<never, never>;
+  "palette-placeholder": Record<never, never>;
+  "palette-results-label": Record<never, never>;
+  "palette-suggest-new-host": { query: string };
+  "planned-keychain-body": Record<never, never>;
+  "planned-keychain-title": Record<never, never>;
+  "planned-known-hosts-body": Record<never, never>;
+  "planned-known-hosts-title": Record<never, never>;
+  "planned-settings-body": Record<never, never>;
+  "planned-settings-title": Record<never, never>;
+  "remove-host-body": Record<never, never>;
+  "remove-host-title": { host: string };
   "rotation-help-text": Record<never, never>;
+  "search-hosts-label": Record<never, never>;
+  "search-hosts-placeholder": Record<never, never>;
   "settings-language-stub": Record<never, never>;
+  "shortcut-close-tab": Record<never, never>;
+  "shortcut-new-host": Record<never, never>;
+  "shortcut-new-tab": Record<never, never>;
+  "shortcut-palette": Record<never, never>;
+  "shortcut-reconnect": Record<never, never>;
+  "shortcut-settings": Record<never, never>;
+  "shortcut-sidebar": Record<never, never>;
+  "sidebar-label": Record<never, never>;
+  "state-blocked": Record<never, never>;
+  "state-blocked-tab": Record<never, never>;
+  "state-closed": Record<never, never>;
+  "state-connected": Record<never, never>;
+  "state-connecting": Record<never, never>;
+  "state-error": Record<never, never>;
+  "status-label": Record<never, never>;
+  "status-no-session": Record<never, never>;
+  "status-session-time-label": Record<never, never>;
   "sync-pending-count": { count: number };
+  "tab-close-label": { host: string };
+  "tab-new-output": Record<never, never>;
+  "tabs-label": Record<never, never>;
+  "tag-planned": Record<never, never>;
+  "tag-remove": { tag: string };
+  "terminal-banner-closed": Record<never, never>;
+  "terminal-banner-connecting": { host: string };
+  "terminal-label": { host: string };
 }
 
 /** The arguments a message takes: an empty tuple when the message has no placeholders. */

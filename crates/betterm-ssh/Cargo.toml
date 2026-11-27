@@ -11,7 +11,10 @@ license = "MPL-2.0"
 workspace = true
 
 # Depends on betterm-secret only (ADR 0001, section Dependency rules).
+# tokio is the runtime russh already runs on. It supplies the bounded mpsc channels, the connect timeout, and the
+# owning tasks of a shell (ARCHITECTURE.md section 5.2 and section 11). The version is the workspace pin.
 [dependencies]
 betterm-secret.workspace = true
 russh.workspace = true
 thiserror.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }

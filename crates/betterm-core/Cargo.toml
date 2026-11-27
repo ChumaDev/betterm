@@ -13,6 +13,8 @@ workspace = true
 # Allowed internal dependencies are the row for betterm-core in ADR 0001 and in
 # scripts/check-dependency-rules.mjs. The server crate is not among them.
 [dependencies]
+# Base64 carries session output and input over IPC, as the workspace comment says.
+base64.workspace = true
 betterm-crypto.workspace = true
 betterm-secret.workspace = true
 betterm-sftp.workspace = true
@@ -23,11 +25,18 @@ betterm-vault.workspace = true
 i18n-embed.workspace = true
 i18n-embed-fl.workspace = true
 rust-embed.workspace = true
+# The IPC types derive Serialize, and the HostInput wire type derives Deserialize.
+serde = { workspace = true, features = ["derive"] }
 unic-langid.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["sync"] }
+# tokio runs the event forwarder and the channels. The runtime is the one the Tauri shell already runs.
+tokio = { workspace = true, features = ["rt", "sync"] }
 uuid.workspace = true
 
 [dev-dependencies]
 # Walks the message ASTs in the tests that compare variables between locales (ADR 0010, Rust).
 fluent-syntax.workspace = true
+# Checks the JSON shapes of the IPC types against the contract.
+serde_json.workspace = true
+# The tests use #[tokio::test] and the timeouts of the integration test.
+tokio = { workspace = true, features = ["macros", "rt", "time"] }

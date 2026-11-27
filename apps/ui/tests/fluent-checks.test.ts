@@ -146,7 +146,7 @@ describe('pseudolocalize', () => {
     const xa = collectMessages(parseFtl(enXaSource, 'en-XA')).messages;
     expect([...xa.keys()]).toEqual([...en.keys()]);
     expect(enXaSource).toContain('{ $host }');
-    expect(enXaSource).toContain('{ $savedDate }');
+    expect(enXaSource).toContain('{ $query }');
     expect(enXaSource).toContain('{ NUMBER($count) }');
   });
 

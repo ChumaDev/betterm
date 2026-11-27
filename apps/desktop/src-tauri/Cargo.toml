@@ -1,0 +1,27 @@
+[package]
+name = "betterm-desktop"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license = "MPL-2.0"
+description = "Betterm desktop shell (Tauri 2). Thin layer over betterm-core."
+build = "build.rs"
+
+[lints]
+workspace = true
+
+# The shell depends on betterm-core only (ADR 0001, dependency rules). The IPC types come from betterm-core and
+# already derive Serialize, so the shell needs no serde dependency of its own.
+[dependencies]
+betterm-core = { path = "../../../crates/betterm-core" }
+tauri.workspace = true
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dev-dependencies]
+# The mock runtime runs the commands and the event forwarder in tests with no display (Tauri's `test` feature).
+tauri = { workspace = true, features = ["test"] }
+# Checks the JSON shapes that the webview receives.
+serde_json.workspace = true

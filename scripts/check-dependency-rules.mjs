@@ -18,7 +18,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Allowed internal dependencies per crate (the table in ADR 0001, section Dependency rules).
 // Each set is exact: a crate must depend on every crate listed and on
-// no other workspace crate. App shells are not in this table yet; their row is `betterm-core` only.
+// no other workspace crate. App shells are listed with their row, which is `betterm-core` only.
 export const ALLOWED_DEPS = new Map([
   ['betterm-secret', []],
   ['betterm-crypto', ['betterm-secret']],
@@ -38,6 +38,8 @@ export const ALLOWED_DEPS = new Map([
     ],
   ],
   ['betterm-server', ['betterm-sync', 'betterm-crypto', 'betterm-secret']],
+  // App shell (ADR 0001, dependency rules): the desktop shell depends on betterm-core only.
+  ['betterm-desktop', ['betterm-core']],
 ]);
 
 export const SERVER_CRATE = 'betterm-server';
