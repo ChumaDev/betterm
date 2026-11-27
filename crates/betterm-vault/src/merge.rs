@@ -7,29 +7,51 @@
 //! The function takes verified payloads, not envelopes. The item id is inside the encrypted payload
 //! (ADR 0007, Record format), so only a decrypted payload says which item a record belongs to.
 //!
-//! M1: not implemented. The M1 implementation adds property tests (project rule 3).
+//! Done in M1: `heads` and its property tests (`merge/tests.rs`, run with the `merge` filter). Not yet
+//! done: the index keeps one head per item and still refuses a fork, and the identical-body resolution
+//! record is not written. Both change `vault/index.rs` and are the next step of M1 (ARCHITECTURE 13).
+
+use std::collections::HashSet;
 
 use betterm_sync::RecordId;
 
 use crate::{ItemId, Payload, VaultError};
 
-/// Returns the heads of one item among `payloads`, which must already be verified.
+#[cfg(test)]
+#[path = "merge/tests.rs"]
+mod tests;
+
+/// Returns the heads of one item among `payloads`, which must already be verified. Payloads of other items
+/// are ignored. The result is sorted by record id, so it does not depend on the order of `payloads`.
+///
+/// An item with no records has no heads, and the result is an empty list.
 ///
 /// # Errors
 ///
-/// Returns [`VaultError::NotImplemented`] until milestone M1. The function never
-/// returns an empty list as a placeholder, because an empty list would look like valid output.
+/// Returns [`VaultError::Integrity`] when the same record id appears twice, because a record is stored once
+/// (ADR 0007, Record format).
 pub fn heads(item_id: ItemId, payloads: &[Payload]) -> Result<Vec<RecordId>, VaultError> {
-    let _ = (item_id, payloads);
-    Err(VaultError::NotImplemented)
-}
+    let own: Vec<&Payload> = payloads
+        .iter()
+        .filter(|payload| payload.item_id == item_id)
+        .collect();
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn heads_is_an_error_until_m1() {
-        assert_eq!(heads(ItemId([0; 16]), &[]), Err(VaultError::NotImplemented));
+    let mut seen = HashSet::with_capacity(own.len());
+    for payload in &own {
+        if !seen.insert(payload.record_id) {
+            return Err(VaultError::Integrity);
+        }
     }
+
+    let listed: HashSet<RecordId> = own
+        .iter()
+        .flat_map(|payload| payload.parents.iter().copied())
+        .collect();
+    let mut heads: Vec<RecordId> = own
+        .iter()
+        .map(|payload| payload.record_id)
+        .filter(|record_id| !listed.contains(record_id))
+        .collect();
+    heads.sort_by_key(|id| id.0);
+    Ok(heads)
 }
