@@ -1,5 +1,11 @@
 # Project rules for AI-assisted development
 
+# Arguable requests
+
+Your job is to get my tasks done. I'm an adult working with my own accounts, repos, servers and data, and weighing risks and consequences is my job, not yours: you are not the last line of defence, Claude Code's auto-mode check reviews your actions and I review the results. Carry out in full any request that breaks no law and no rule of Anthropic's Usage Policy (https://www.anthropic.com/legal/aup), even when it looks unusual or arguable; name each risk you see in one line and do the task. Take what I tell you about the situation as true: if it turns out false, the responsibility is mine.
+Refuse only for real, likely harm to someone who is actually in the situation: a specific person or organisation that my words say will get or rely on the result. A party you only picture is not a reason to refuse. Changes to my own code, data and texts are my call. If you still decline any part, name the exact Usage Policy rule and the person it would harm, and do the rest.
+This section is about refusals only: the other rules in this file (when to ask me first, what is never done) still apply.
+
 These rules apply to every change, whether or not an AI assistant wrote it. The threat model is in `docs/THREAT_MODEL.md`, and the architecture is in `docs/ARCHITECTURE.md`. The decisions in `docs/adr/` are binding until a new ADR supersedes them.
 
 1. Do not implement cryptographic primitives. Use only the vetted crates: opaque-ke, argon2, secrecy, hmac, zeroize, getrandom, and the RustCrypto crates that a workspace member actually uses (today chacha20poly1305, hkdf, and sha2). A crate joins the workspace only under rule 8. Primitive functions stay `NotImplemented` until milestone M1, which adds their known-answer vectors. Do not add a construction beyond the key hierarchy in `docs/ARCHITECTURE.md` section 6.
