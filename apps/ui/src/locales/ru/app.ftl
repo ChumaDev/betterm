@@ -16,7 +16,6 @@ hosts-no-match = Хостов по запросу «{ $query }» нет.
 host-status-connected = Подключено
 host-status-blocked = Заблокирован
 host-status-offline = Не подключен
-host-remove-label = Удалить хост { $host }
 nav-keychain = Связка ключей
 nav-known-hosts = Известные хосты
 nav-settings = Настройки
@@ -39,21 +38,6 @@ action-trust-and-connect = Доверять и подключиться
 action-save-host = Сохранить хост
 action-keep-editing = Продолжить редактирование
 action-discard-changes = Отбросить изменения
-
-## Клавиатурные сочетания (docs/DESIGN.md, раздел 6, Linux и Windows)
-
-shortcut-palette = Ctrl K
-shortcut-new-host = Ctrl Shift N
-shortcut-new-tab = Ctrl Shift T
-shortcut-close-tab = Ctrl Shift W
-shortcut-reconnect = Ctrl Shift R
-shortcut-sidebar = Ctrl Shift B
-shortcut-settings = Ctrl ,
-key-enter = Enter
-key-shift-enter = Shift Enter
-key-escape = Esc
-key-up = ↑
-key-down = ↓
 
 ## Вкладки сеансов и строка состояния
 
@@ -178,3 +162,48 @@ sync-pending-count = { $count ->
 }
 
 rotation-help-text = Создаёт новый код восстановления и заново шифрует хранилище. Старые коды перестают работать. Копии старых шифротекстов, которые хранятся во внешнем сервисе или в резервной копии, остаются читаемыми старым ключом.
+
+## Названия клавиш (подсказки палитры и меню)
+
+key-enter = Enter
+key-shift-enter = Shift Enter
+key-escape = Esc
+key-up = ↑
+key-down = ↓
+
+## Хосты, быстрое подключение, меню, заголовок терминала и строка состояния
+
+hosts-toolbar-label = Действия с хостами
+hosts-new-options-label = Другие способы добавить хост
+host-more-label = Действия с хостом { $host }
+action-import-hosts = Импортировать хосты
+action-new-group = Новая группа
+action-quick-connect = Быстрое подключение
+action-copy-address = Копировать адрес
+action-new-tab-menu = Варианты новой вкладки
+tag-planned-m2 = Запланировано (M2)
+
+quick-connect-title = Быстрое подключение
+quick-connect-note = Быстрое подключение не сохраняет хост. Betterm создаёт временную запись для этого подключения и удаляет её, когда соединение установлено.
+quick-connect-field = Адрес
+quick-connect-hint = Формат: пользователь@хост или пользователь@хост:порт. Например, deploy@10.0.4.11.
+quick-error-format = Введите адрес в виде пользователь@хост или пользователь@хост:порт.
+quick-error-user = Введите имя пользователя перед знаком @.
+quick-error-host = Введите имя хоста или IP-адрес после знака @. Адрес IPv6 заключите в квадратные скобки.
+quick-error-port = Введите число от 1 до 65535 после двоеточия.
+
+host-picker-title = Выберите хост
+host-picker-body = Хост откроется в новой вкладке.
+host-picker-empty = Хостов пока нет. Сначала добавьте хост, затем откройте его во вкладке.
+
+term-search-label = Поиск в выводе
+term-sftp-label = Панель SFTP
+term-more-label = Другие действия
+term-latency-label = Задержка
+status-size = { $cols } × { $rows }
+status-size-label = Размер терминала
+status-encoding-label = Кодировка текста
+status-latency-label = Задержка
+
+sftp-placeholder-title = Панель SFTP
+sftp-placeholder-body = Панель файлов появится в M2. Её сочетание клавиш показывает и скрывает это место.

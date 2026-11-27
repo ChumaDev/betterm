@@ -1,8 +1,11 @@
 // The session tab bar (docs/DESIGN.md sections 3 and 5.9). Each tab shows its state as a dot and a word, so color is
-// never the only signal. Arrow keys move between tabs, as the WAI-ARIA tabs pattern asks.
+// never the only signal. Arrow keys move between tabs, as the WAI-ARIA tabs pattern asks. The plus control at the end
+// opens a small menu: New tab, which opens the host picker, and Quick connect.
 import { useRef, type KeyboardEvent } from 'react';
-import type { Tab, TabStatus } from '../state/tabs';
 import { useI18n } from '../i18n/loader';
+import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
+import type { Tab, TabStatus } from '../state/tabs';
+import { MenuButton, type MenuItem } from './Menu';
 import { IconButton, StatusDot, cx, type DotStatus } from './primitives';
 
 interface TabBarProps {
@@ -10,7 +13,9 @@ interface TabBarProps {
   activeId: string | null;
   onActivate: (tabId: string) => void;
   onClose: (tabId: string) => void;
+  /** Opens the host picker for a new tab. */
   onNewTab: () => void;
+  onQuickConnect: () => void;
 }
 
 const DOT_FOR: Record<TabStatus, DotStatus> = {
@@ -21,7 +26,7 @@ const DOT_FOR: Record<TabStatus, DotStatus> = {
   blocked: 'blocked',
 };
 
-export function TabBar({ tabs, activeId, onActivate, onClose, onNewTab }: TabBarProps) {
+export function TabBar({ tabs, activeId, onActivate, onClose, onNewTab, onQuickConnect }: TabBarProps) {
   const { t } = useI18n();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
 
@@ -51,6 +56,16 @@ export function TabBar({ tabs, activeId, onActivate, onClose, onNewTab }: TabBar
     onActivate(next.id);
     buttons.current.get(next.id)?.focus();
   }
+
+  const newTabItems: MenuItem[] = [
+    {
+      id: 'new-tab',
+      label: t('action-new-tab'),
+      shortcut: shortcutLabel({ type: 'new-tab' }, CURRENT_PLATFORM),
+      onSelect: onNewTab,
+    },
+    { id: 'quick-connect', label: t('action-quick-connect'), onSelect: onQuickConnect },
+  ];
 
   return (
     <div className="tabbar">
@@ -92,14 +107,14 @@ export function TabBar({ tabs, activeId, onActivate, onClose, onNewTab }: TabBar
             </div>
           );
         })}
-        <IconButton
-          icon="plus"
-          label={t('action-new-tab')}
-          shortcut={t('shortcut-new-tab')}
-          className="tab-new"
-          onClick={onNewTab}
-        />
       </div>
+      <MenuButton
+        icon="plus"
+        label={t('action-new-tab-menu')}
+        menuLabel={t('action-new-tab-menu')}
+        items={newTabItems}
+        className="icon-btn tab-new"
+      />
     </div>
   );
 }

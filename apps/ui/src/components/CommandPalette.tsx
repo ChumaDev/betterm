@@ -122,6 +122,7 @@ export function CommandPalette({ items, onRun, onClose }: CommandPaletteProps) {
                   </span>
                   {item.kind === 'host' && <span className="pal-sub mono">{item.subtitle}</span>}
                 </span>
+                {item.kind === 'action' && item.shortcut ? <kbd className="pal-shortcut">{item.shortcut}</kbd> : null}
               </div>
             </li>
           );

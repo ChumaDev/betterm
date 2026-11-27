@@ -9,7 +9,8 @@ import { useI18n } from '../i18n/loader';
 import type { SessionIO } from '../state/sessionIO';
 import type { Tab } from '../state/tabs';
 import { readTerminalFont, readTerminalTheme } from './terminalTheme';
-import { Icon, cx } from './primitives';
+import { MenuButton, type MenuItem } from './Menu';
+import { Icon, IconButton, cx } from './primitives';
 
 interface TerminalPaneProps {
   tab: Tab;
@@ -21,9 +22,11 @@ interface TerminalPaneProps {
   /** Called after each fit, with the size the terminal now has. */
   onSize: (tabId: string, cols: number, rows: number) => void;
   onReconnect: (tabId: string) => void;
+  /** Closes this tab. The tab menu offers it. */
+  onClose: (tabId: string) => void;
 }
 
-export function TerminalPane({ tab, address, active, io, onInput, onSize, onReconnect }: TerminalPaneProps) {
+export function TerminalPane({ tab, address, active, io, onInput, onSize, onReconnect, onClose }: TerminalPaneProps) {
   const { t } = useI18n();
   const surface = useRef<HTMLDivElement>(null);
   const terminal = useRef<Terminal | null>(null);
@@ -90,6 +93,19 @@ export function TerminalPane({ tab, address, active, io, onInput, onSize, onReco
 
   const failed = tab.status === 'error' || tab.status === 'closed';
   const blocked = tab.status === 'blocked';
+  const plannedM2 = t('tag-planned-m2');
+
+  // The address is data: it is shown here and copied on request, and it is never written to a log.
+  const tabMenu: MenuItem[] = [
+    { id: 'close-tab', label: t('action-close-tab'), onSelect: () => onClose(tab.id) },
+    {
+      id: 'copy-address',
+      label: t('action-copy-address'),
+      onSelect: () => {
+        void navigator.clipboard?.writeText(address).catch(() => undefined);
+      },
+    },
+  ];
 
   return (
     <section
@@ -99,7 +115,10 @@ export function TerminalPane({ tab, address, active, io, onInput, onSize, onReco
       data-tab={tab.id}
     >
       <div className="term-toolbar">
-        <span className="term-address mono">{address}</span>
+        <div className="term-title">
+          <span className="term-host">{tab.hostName}</span>
+          {address !== tab.hostName && <span className="term-address mono">{address}</span>}
+        </div>
         <span className="spacer" />
         {failed && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onReconnect(tab.id)}>
@@ -107,6 +126,27 @@ export function TerminalPane({ tab, address, active, io, onInput, onSize, onReco
             {t('action-reconnect')}
           </button>
         )}
+        <IconButton
+          icon="search"
+          label={t('term-search-label')}
+          title={`${t('term-search-label')} (${plannedM2})`}
+          className="term-btn"
+          disabled
+        />
+        <IconButton
+          icon="sftp"
+          label={t('term-sftp-label')}
+          title={`${t('term-sftp-label')} (${plannedM2})`}
+          className="term-btn"
+          disabled
+        />
+        <MenuButton
+          icon="more"
+          label={t('term-more-label')}
+          menuLabel={t('term-more-label')}
+          items={tabMenu}
+          className="icon-btn term-btn"
+        />
       </div>
 
       {tab.status === 'connecting' && (

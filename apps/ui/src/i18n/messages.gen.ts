@@ -8,10 +8,15 @@ export const MESSAGE_IDS = [
   "action-close-tab",
   "action-connect",
   "action-copy",
+  "action-copy-address",
   "action-discard-changes",
+  "action-import-hosts",
   "action-keep-editing",
+  "action-new-group",
   "action-new-host",
   "action-new-tab",
+  "action-new-tab-menu",
+  "action-quick-connect",
   "action-reconnect",
   "action-remove-host",
   "action-retry",
@@ -64,14 +69,19 @@ export const MESSAGE_IDS = [
   "host-key-label-fingerprint",
   "host-key-label-host",
   "host-key-title",
-  "host-remove-label",
+  "host-more-label",
+  "host-picker-body",
+  "host-picker-empty",
+  "host-picker-title",
   "host-status-blocked",
   "host-status-connected",
   "host-status-offline",
   "hosts-empty-title",
   "hosts-group-ungrouped",
   "hosts-heading",
+  "hosts-new-options-label",
   "hosts-no-match",
+  "hosts-toolbar-label",
   "key-down",
   "key-enter",
   "key-escape",
@@ -100,19 +110,22 @@ export const MESSAGE_IDS = [
   "planned-known-hosts-title",
   "planned-settings-body",
   "planned-settings-title",
+  "quick-connect-field",
+  "quick-connect-hint",
+  "quick-connect-note",
+  "quick-connect-title",
+  "quick-error-format",
+  "quick-error-host",
+  "quick-error-port",
+  "quick-error-user",
   "remove-host-body",
   "remove-host-title",
   "rotation-help-text",
   "search-hosts-label",
   "search-hosts-placeholder",
   "settings-language-stub",
-  "shortcut-close-tab",
-  "shortcut-new-host",
-  "shortcut-new-tab",
-  "shortcut-palette",
-  "shortcut-reconnect",
-  "shortcut-settings",
-  "shortcut-sidebar",
+  "sftp-placeholder-body",
+  "sftp-placeholder-title",
   "sidebar-label",
   "state-blocked",
   "state-blocked-tab",
@@ -120,15 +133,24 @@ export const MESSAGE_IDS = [
   "state-connected",
   "state-connecting",
   "state-error",
+  "status-encoding-label",
   "status-label",
+  "status-latency-label",
   "status-no-session",
   "status-session-time-label",
+  "status-size",
+  "status-size-label",
   "sync-pending-count",
   "tab-close-label",
   "tab-new-output",
   "tabs-label",
   "tag-planned",
+  "tag-planned-m2",
   "tag-remove",
+  "term-latency-label",
+  "term-more-label",
+  "term-search-label",
+  "term-sftp-label",
   "terminal-banner-closed",
   "terminal-banner-connecting",
   "terminal-label",
@@ -143,10 +165,15 @@ export interface MessageVariables {
   "action-close-tab": Record<never, never>;
   "action-connect": Record<never, never>;
   "action-copy": Record<never, never>;
+  "action-copy-address": Record<never, never>;
   "action-discard-changes": Record<never, never>;
+  "action-import-hosts": Record<never, never>;
   "action-keep-editing": Record<never, never>;
+  "action-new-group": Record<never, never>;
   "action-new-host": Record<never, never>;
   "action-new-tab": Record<never, never>;
+  "action-new-tab-menu": Record<never, never>;
+  "action-quick-connect": Record<never, never>;
   "action-reconnect": Record<never, never>;
   "action-remove-host": Record<never, never>;
   "action-retry": Record<never, never>;
@@ -199,14 +226,19 @@ export interface MessageVariables {
   "host-key-label-fingerprint": Record<never, never>;
   "host-key-label-host": Record<never, never>;
   "host-key-title": { host: string };
-  "host-remove-label": { host: string };
+  "host-more-label": { host: string };
+  "host-picker-body": Record<never, never>;
+  "host-picker-empty": Record<never, never>;
+  "host-picker-title": Record<never, never>;
   "host-status-blocked": Record<never, never>;
   "host-status-connected": Record<never, never>;
   "host-status-offline": Record<never, never>;
   "hosts-empty-title": Record<never, never>;
   "hosts-group-ungrouped": Record<never, never>;
   "hosts-heading": Record<never, never>;
+  "hosts-new-options-label": Record<never, never>;
   "hosts-no-match": { query: string };
+  "hosts-toolbar-label": Record<never, never>;
   "key-down": Record<never, never>;
   "key-enter": Record<never, never>;
   "key-escape": Record<never, never>;
@@ -235,19 +267,22 @@ export interface MessageVariables {
   "planned-known-hosts-title": Record<never, never>;
   "planned-settings-body": Record<never, never>;
   "planned-settings-title": Record<never, never>;
+  "quick-connect-field": Record<never, never>;
+  "quick-connect-hint": Record<never, never>;
+  "quick-connect-note": Record<never, never>;
+  "quick-connect-title": Record<never, never>;
+  "quick-error-format": Record<never, never>;
+  "quick-error-host": Record<never, never>;
+  "quick-error-port": Record<never, never>;
+  "quick-error-user": Record<never, never>;
   "remove-host-body": Record<never, never>;
   "remove-host-title": { host: string };
   "rotation-help-text": Record<never, never>;
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
   "settings-language-stub": Record<never, never>;
-  "shortcut-close-tab": Record<never, never>;
-  "shortcut-new-host": Record<never, never>;
-  "shortcut-new-tab": Record<never, never>;
-  "shortcut-palette": Record<never, never>;
-  "shortcut-reconnect": Record<never, never>;
-  "shortcut-settings": Record<never, never>;
-  "shortcut-sidebar": Record<never, never>;
+  "sftp-placeholder-body": Record<never, never>;
+  "sftp-placeholder-title": Record<never, never>;
   "sidebar-label": Record<never, never>;
   "state-blocked": Record<never, never>;
   "state-blocked-tab": Record<never, never>;
@@ -255,15 +290,24 @@ export interface MessageVariables {
   "state-connected": Record<never, never>;
   "state-connecting": Record<never, never>;
   "state-error": Record<never, never>;
+  "status-encoding-label": Record<never, never>;
   "status-label": Record<never, never>;
+  "status-latency-label": Record<never, never>;
   "status-no-session": Record<never, never>;
   "status-session-time-label": Record<never, never>;
+  "status-size": { cols: string; rows: string };
+  "status-size-label": Record<never, never>;
   "sync-pending-count": { count: number };
   "tab-close-label": { host: string };
   "tab-new-output": Record<never, never>;
   "tabs-label": Record<never, never>;
   "tag-planned": Record<never, never>;
+  "tag-planned-m2": Record<never, never>;
   "tag-remove": { tag: string };
+  "term-latency-label": Record<never, never>;
+  "term-more-label": Record<never, never>;
+  "term-search-label": Record<never, never>;
+  "term-sftp-label": Record<never, never>;
   "terminal-banner-closed": Record<never, never>;
   "terminal-banner-connecting": { host: string };
   "terminal-label": { host: string };

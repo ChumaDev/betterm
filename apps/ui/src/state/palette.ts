@@ -1,11 +1,61 @@
 // The command palette's items and filter (docs/DESIGN.md section 5.11). The filter is pure: the component passes the
-// localized titles in, and gets back the items in display order with the best matches first inside each group.
+// localized titles in, and gets back the items in display order with the best matches first inside each group. The
+// action list is built here too, so a test can check what the palette offers.
+import { shortcutLabel, type Platform, type ShortcutAction } from './shortcuts';
 
-export type PaletteAction = 'new-host' | 'close-tab' | 'reconnect' | 'settings';
+export type PaletteAction = 'new-host' | 'new-tab' | 'quick-connect' | 'close-tab' | 'reconnect' | 'settings';
 
 export type PaletteItem =
   | { kind: 'host'; id: string; hostId: string; title: string; subtitle: string }
-  | { kind: 'action'; id: string; action: PaletteAction; title: string; subtitle?: string; presetName?: string };
+  | {
+      kind: 'action';
+      id: string;
+      action: PaletteAction;
+      title: string;
+      subtitle?: string;
+      presetName?: string;
+      /** The shortcut shown beside the action, or null when it has none. */
+      shortcut?: string | null;
+    };
+
+/** The shortcut each palette action runs, when it has one. Quick connect has none. */
+const ACTION_SHORTCUT: Record<PaletteAction, ShortcutAction | null> = {
+  'new-host': { type: 'new-host' },
+  'new-tab': { type: 'new-tab' },
+  'quick-connect': null,
+  'close-tab': { type: 'close-tab' },
+  reconnect: { type: 'reconnect' },
+  settings: { type: 'settings' },
+};
+
+export interface PaletteActionContext {
+  /** The localized title of each action. */
+  titles: Record<PaletteAction, string>;
+  /** True when a tab is active. Close tab needs one. */
+  hasTab: boolean;
+  /** True when the active tab has failed or closed. Reconnect is offered only then. */
+  tabFailed: boolean;
+  platform: Platform;
+}
+
+/** The actions the palette lists when the query is empty, in the order the palette shows them. */
+export function paletteActionItems(context: PaletteActionContext): PaletteItem[] {
+  const make = (action: PaletteAction): PaletteItem => {
+    const shortcut = ACTION_SHORTCUT[action];
+    return {
+      kind: 'action',
+      id: action,
+      action,
+      title: context.titles[action],
+      shortcut: shortcut ? shortcutLabel(shortcut, context.platform) : null,
+    };
+  };
+  const items: PaletteItem[] = [make('new-host'), make('new-tab'), make('quick-connect')];
+  if (context.hasTab) items.push(make('close-tab'));
+  if (context.hasTab && context.tabFailed) items.push(make('reconnect'));
+  items.push(make('settings'));
+  return items;
+}
 
 export type PaletteScope = 'all' | 'hosts' | 'actions';
 

@@ -1,10 +1,14 @@
-// The sidebar (docs/DESIGN.md sections 3 and 5.1): brand, host search, hosts grouped by group, and the entries for
-// Keychain, Known hosts and Settings. The three entries are Planned (M1), so they show a planned screen, not an error.
-import { useState, type KeyboardEvent } from 'react';
+// The sidebar (docs/DESIGN.md sections 3 and 5.1): brand, the hosts area with the New host split button and the search
+// field, hosts grouped by group, and the entries for Keychain, Known hosts and Settings. The three entries are Planned
+// (M1), so they show a planned screen, not an error. Each host has a menu of its actions, opened from its more button or
+// with a right click.
+import { useRef, useState, type KeyboardEvent } from 'react';
 import type { HostView } from '../api/types';
 import { useI18n } from '../i18n/loader';
 import { groupHosts, hostAddress } from '../state/hosts';
-import { Icon, IconButton, StatusDot, cx, type DotStatus } from './primitives';
+import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
+import { Menu, MenuButton, type MenuItem, type MenuPlacement } from './Menu';
+import { Icon, StatusDot, cx, type DotStatus } from './primitives';
 
 export type MainView = 'sessions' | 'keychain' | 'known-hosts' | 'settings';
 
@@ -19,6 +23,7 @@ interface SidebarProps {
   view: MainView;
   onSelectView: (view: MainView) => void;
   onConnect: (host: HostView) => void;
+  onQuickConnect: () => void;
   onNewHost: () => void;
   onRemove: (host: HostView) => void;
   onOpenPalette: () => void;
@@ -34,6 +39,86 @@ const HOST_STATUS_KEY: Record<DotStatus, 'host-status-connected' | 'host-status-
   activity: 'host-status-offline',
 };
 
+interface HostRowProps {
+  host: HostView;
+  status: DotStatus;
+  active: boolean;
+  onConnect: (host: HostView) => void;
+  onQuickConnect: () => void;
+  onRemove: (host: HostView) => void;
+}
+
+/** One host in the list: its button, and its menu of actions from the more button or a right click. */
+function HostRow({ host, status, active, onConnect, onQuickConnect, onRemove }: HostRowProps) {
+  const { t } = useI18n();
+  const more = useRef<HTMLButtonElement>(null);
+  const [menu, setMenu] = useState<MenuPlacement | null>(null);
+  const address = hostAddress(host);
+
+  const items: MenuItem[] = [
+    { id: 'connect', label: t('action-connect'), onSelect: () => onConnect(host) },
+    { id: 'quick-connect', label: t('action-quick-connect'), onSelect: onQuickConnect },
+    { id: 'remove', label: t('action-remove-host'), danger: true, onSelect: () => onRemove(host) },
+  ];
+
+  function toggleFromButton() {
+    if (menu !== null) {
+      setMenu(null);
+      return;
+    }
+    const rect = more.current?.getBoundingClientRect();
+    if (rect) setMenu({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+  }
+
+  return (
+    <li
+      className="host-row"
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setMenu({ top: event.clientY, left: event.clientX });
+      }}
+    >
+      <button
+        type="button"
+        className={cx('host', active && 'is-active')}
+        onClick={() => onConnect(host)}
+        title={`${host.name}, ${address}`}
+      >
+        <StatusDot status={status} />
+        <span className="host-text">
+          <span className="host-name">{host.name}</span>
+          <span className="host-addr mono">{address}</span>
+        </span>
+        <span className="sr-only">{t(HOST_STATUS_KEY[status])}</span>
+      </button>
+      <button
+        ref={more}
+        type="button"
+        className="icon-btn host-more"
+        aria-label={t('host-more-label', { host: host.name })}
+        aria-haspopup="menu"
+        aria-expanded={menu !== null}
+        title={t('host-more-label', { host: host.name })}
+        onClick={toggleFromButton}
+      >
+        <Icon name="more" />
+      </button>
+      {menu !== null && (
+        <Menu
+          label={t('host-more-label', { host: host.name })}
+          items={items}
+          placement={menu}
+          except={more.current}
+          onClose={(restoreFocus) => {
+            setMenu(null);
+            if (restoreFocus) more.current?.focus();
+          }}
+        />
+      )}
+    </li>
+  );
+}
+
 export function Sidebar(props: SidebarProps) {
   const { t } = useI18n();
   const {
@@ -45,6 +130,7 @@ export function Sidebar(props: SidebarProps) {
     view,
     onSelectView,
     onConnect,
+    onQuickConnect,
     onNewHost,
     onRemove,
     onOpenPalette,
@@ -72,32 +158,17 @@ export function Sidebar(props: SidebarProps) {
     }
   }
 
-  const renderHost = (host: HostView) => {
-    const status = hostStatus(host.id);
-    return (
-      <li key={host.id} className="host-row">
-        <button
-          type="button"
-          className={cx('host', activeHostId === host.id && 'is-active')}
-          onClick={() => onConnect(host)}
-          title={`${host.name}, ${hostAddress(host)}`}
-        >
-          <StatusDot status={status} />
-          <span className="host-text">
-            <span className="host-name">{host.name}</span>
-            <span className="host-addr mono">{hostAddress(host)}</span>
-          </span>
-          <span className="sr-only">{t(HOST_STATUS_KEY[status])}</span>
-        </button>
-        <IconButton
-          icon="close"
-          label={t('host-remove-label', { host: host.name })}
-          className="host-remove"
-          onClick={() => onRemove(host)}
-        />
-      </li>
-    );
-  };
+  // The menu of the split button's chevron. Import and New group are not built yet, so they are disabled and say so.
+  const newHostMenu: MenuItem[] = [
+    {
+      id: 'new-host',
+      label: t('action-new-host'),
+      shortcut: shortcutLabel({ type: 'new-host' }, CURRENT_PLATFORM),
+      onSelect: onNewHost,
+    },
+    { id: 'import-hosts', label: t('action-import-hosts'), tag: t('tag-planned'), disabled: true, onSelect: () => undefined },
+    { id: 'new-group', label: t('action-new-group'), tag: t('tag-planned'), disabled: true, onSelect: () => undefined },
+  ];
 
   const navItem = (target: Exclude<MainView, 'sessions'>, icon: 'key' | 'known-hosts' | 'settings', label: string) => (
     <li>
@@ -114,12 +185,43 @@ export function Sidebar(props: SidebarProps) {
     </li>
   );
 
+  const renderHost = (host: HostView) => (
+    <HostRow
+      key={host.id}
+      host={host}
+      status={hostStatus(host.id)}
+      active={activeHostId === host.id}
+      onConnect={onConnect}
+      onQuickConnect={onQuickConnect}
+      onRemove={onRemove}
+    />
+  );
+
   return (
     <aside className="sidebar" aria-label={t('sidebar-label')}>
       <div className="brand">
         <span className="wordmark">{t('app-name')}</span>
-        <span className="spacer" />
-        <IconButton icon="plus" label={t('action-new-host')} shortcut={t('shortcut-new-host')} onClick={onNewHost} />
+      </div>
+
+      <div className="hosts-tools">
+        <div className="split-btn" role="group" aria-label={t('hosts-toolbar-label')}>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm split-main"
+            title={`${t('action-new-host')} (${shortcutLabel({ type: 'new-host' }, CURRENT_PLATFORM) ?? ''})`}
+            onClick={onNewHost}
+          >
+            <Icon name="plus" className="btn-icon" />
+            {t('action-new-host')}
+          </button>
+          <MenuButton
+            icon="chevron-down"
+            label={t('hosts-new-options-label')}
+            menuLabel={t('hosts-new-options-label')}
+            items={newHostMenu}
+            className="btn btn-primary btn-sm split-chevron"
+          />
+        </div>
       </div>
 
       <div className="search">
@@ -134,8 +236,14 @@ export function Sidebar(props: SidebarProps) {
           autoComplete="off"
           spellCheck={false}
         />
-        <button type="button" className="kbd-hint" onClick={onOpenPalette} aria-label={t('palette-label')} title={t('palette-label')}>
-          <kbd>{t('shortcut-palette')}</kbd>
+        <button
+          type="button"
+          className="kbd-hint"
+          onClick={onOpenPalette}
+          aria-label={t('palette-label')}
+          title={t('palette-label')}
+        >
+          <kbd>{shortcutLabel({ type: 'palette' }, CURRENT_PLATFORM)}</kbd>
         </button>
       </div>
 

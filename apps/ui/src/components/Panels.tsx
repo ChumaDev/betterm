@@ -52,3 +52,15 @@ export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> })
       );
   }
 }
+
+/** The SFTP side panel, which is Planned (M2). Its shortcut shows and hides this place, so the place says what it is. */
+export function SftpPlaceholder() {
+  const { t } = useI18n();
+  return (
+    <aside className="sftp-placeholder" aria-label={t('sftp-placeholder-title')}>
+      <h2 className="sftp-title">{t('sftp-placeholder-title')}</h2>
+      <span className="tag">{t('tag-planned-m2')}</span>
+      <p className="muted small">{t('sftp-placeholder-body')}</p>
+    </aside>
+  );
+}

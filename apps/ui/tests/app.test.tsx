@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { createMockBackend } from '../src/api/mock';
-import type { BettermApi } from '../src/api/types';
+import type { BettermApi, HostInput } from '../src/api/types';
 import { withProviders } from './helpers/providers';
 
 vi.mock('@xterm/xterm', async () => ({ Terminal: (await import('./helpers/xterm-stub')).StubTerminal }));
@@ -99,5 +99,56 @@ describe('App', () => {
     expect(screen.getByRole('heading', { name: 'Keychain' })).toBeTruthy();
     expect(document.querySelector('.panel-empty .tag')?.textContent).toBe('Planned (M1)');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it('opens the host picker for a new tab with Ctrl Shift T and opens the chosen host', async () => {
+    renderApp();
+    await screen.findByText('api-01');
+    fireEvent.keyDown(document.body, { key: 'T', ctrlKey: true, shiftKey: true });
+
+    const picker = await screen.findByRole('dialog', { name: 'Choose a host' });
+    fireEvent.click(within(picker).getByRole('button', { name: /build-01/ }));
+    expect(await screen.findByRole('tab', { name: /build-01/ })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('lists Quick connect in the palette and creates a temporary host that is removed once the connection opens', async () => {
+    const backend = createMockBackend({ latencyMs: 0 });
+    const removeHost = vi.fn(backend.removeHost);
+    // The mock refuses an empty password, which the core accepts. The stand-in below gives the mock a value to store, so
+    // the test can reach the trust prompt and then the connection. The spy sees the input the App sent, which is asserted.
+    const addHost = vi.fn((input: HostInput) =>
+      backend.addHost({ ...input, auth: { kind: 'password', password: 'stand-in' } }),
+    );
+    const api: BettermApi = { ...backend, addHost, removeHost };
+    renderApp(api);
+    await screen.findByText('build-01');
+    fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+    const palette = await screen.findByRole('dialog', { name: 'Command palette' });
+    const input = within(palette).getByRole('combobox');
+    fireEvent.change(input, { target: { value: 'quick' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Quick connect' });
+    expect(within(dialog).getByText(/Quick connect does not save the host/)).toBeTruthy();
+    fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: 'deploy@10.0.4.11' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
+
+    await waitFor(() => expect(addHost).toHaveBeenCalledTimes(1));
+    expect(addHost.mock.calls[0]?.[0]).toMatchObject({
+      name: 'deploy@10.0.4.11',
+      hostname: '10.0.4.11',
+      port: 22,
+      username: 'deploy',
+      auth: { kind: 'password', password: '' },
+    });
+    const prompt = await screen.findByRole('dialog', { name: 'Verify the host key for deploy@10.0.4.11.' });
+    expect(removeHost).not.toHaveBeenCalled();
+    fireEvent.click(within(prompt).getByRole('button', { name: 'Trust and connect' }));
+
+    const bar = screen.getByLabelText('Session status');
+    await waitFor(() => expect(within(bar).getByText('Connected')).toBeTruthy());
+    await waitFor(() => expect(removeHost).toHaveBeenCalledTimes(1));
+    const created = await addHost.mock.results[0]?.value;
+    expect(removeHost).toHaveBeenCalledWith(created?.id);
   });
 });

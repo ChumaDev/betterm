@@ -17,7 +17,6 @@ hosts-no-match = No hosts match "{ $query }".
 host-status-connected = Connected
 host-status-blocked = Blocked
 host-status-offline = Not connected
-host-remove-label = Remove { $host }
 nav-keychain = Keychain
 nav-known-hosts = Known hosts
 nav-settings = Settings
@@ -40,21 +39,6 @@ action-trust-and-connect = Trust and connect
 action-save-host = Save host
 action-keep-editing = Keep editing
 action-discard-changes = Discard changes
-
-## Keyboard labels (docs/DESIGN.md section 6, Linux and Windows)
-
-shortcut-palette = Ctrl K
-shortcut-new-host = Ctrl Shift N
-shortcut-new-tab = Ctrl Shift T
-shortcut-close-tab = Ctrl Shift W
-shortcut-reconnect = Ctrl Shift R
-shortcut-sidebar = Ctrl Shift B
-shortcut-settings = Ctrl ,
-key-enter = Enter
-key-shift-enter = Shift Enter
-key-escape = Esc
-key-up = ↑
-key-down = ↓
 
 ## Session tabs and status bar (docs/DESIGN.md sections 5.9 and 4)
 
@@ -177,3 +161,48 @@ sync-pending-count = { $count ->
 }
 
 rotation-help-text = Creates a new recovery code and re-encrypts the vault. Old codes stop working. Copies of old ciphertext held by a backend or backup stay readable with the old key.
+
+## Key names (the palette footer and menus)
+
+key-enter = Enter
+key-shift-enter = Shift Enter
+key-escape = Esc
+key-up = ↑
+key-down = ↓
+
+## Hosts, quick connect, menus, terminal header and status bar (docs/DESIGN.md sections 4, 5.1 and 5.9)
+
+hosts-toolbar-label = Host actions
+hosts-new-options-label = More ways to add a host
+host-more-label = Actions for { $host }
+action-import-hosts = Import hosts
+action-new-group = New group
+action-quick-connect = Quick connect
+action-copy-address = Copy address
+action-new-tab-menu = New tab options
+tag-planned-m2 = Planned (M2)
+
+quick-connect-title = Quick connect
+quick-connect-note = Quick connect does not save the host. Betterm creates a temporary record for this connection and removes it once the connection opens.
+quick-connect-field = Address
+quick-connect-hint = Format: user@host, or user@host:port. For example deploy@10.0.4.11.
+quick-error-format = Enter the address as user@host, or as user@host:port.
+quick-error-user = Enter a user name before the @ sign.
+quick-error-host = Enter a host name or an IP address after the @ sign. An IPv6 address goes in square brackets.
+quick-error-port = Use a number from 1 to 65535 after the colon.
+
+host-picker-title = Choose a host
+host-picker-body = The host opens in a new tab.
+host-picker-empty = No hosts yet. Add a host first, then open it in a tab.
+
+term-search-label = Search output
+term-sftp-label = SFTP panel
+term-more-label = More actions
+term-latency-label = Latency
+status-size = { $cols } × { $rows }
+status-size-label = Terminal size
+status-encoding-label = Text encoding
+status-latency-label = Latency
+
+sftp-placeholder-title = SFTP panel
+sftp-placeholder-body = The file panel arrives in M2. Its shortcut shows and hides this place.

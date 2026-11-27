@@ -1,6 +1,6 @@
-// The status bar (docs/DESIGN.md sections 4 and 9): the active session's state, the host name and the session time.
-// The state is announced through a polite live region. The clock ticks in this component alone, so the rest of the
-// app does not re-render each second.
+// The status bar (docs/DESIGN.md section 4): the active session's state, the host name and the session time, then the
+// terminal size, the text encoding and the latency. Latency is a dash until M2. The state is announced through a polite
+// live region. The clock ticks in this component alone, so the rest of the app does not re-render each second.
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/loader';
 import { formatElapsed } from '../state/time';
@@ -60,6 +60,21 @@ export function StatusBar({ tab }: StatusBarProps) {
         <span className="st mono" aria-label={t('status-session-time-label')}>
           <Icon name="clock" />
           {formatElapsed(now - tab.connectedAt)}
+        </span>
+      )}
+      {tab && (
+        <span className="st mono" title={t('status-size-label')} aria-label={t('status-size-label')}>
+          {tab.size ? t('status-size', { cols: String(tab.size.cols), rows: String(tab.size.rows) }) : '—'}
+        </span>
+      )}
+      {tab && (
+        <span className="st" title={t('status-encoding-label')} aria-label={t('status-encoding-label')}>
+          UTF-8
+        </span>
+      )}
+      {tab && (
+        <span className="st" title={`${t('status-latency-label')} (${t('tag-planned-m2')})`}>
+          <span aria-label={t('status-latency-label')}>—</span>
         </span>
       )}
     </footer>

@@ -1,5 +1,6 @@
-// The app shell. It owns the session tabs, the host list, the dialogs and the palette, and it wires the backend
-// events into the tab reducer. Each piece of UI lives in src/components. The backend is reached only through useApi().
+// The app shell. It owns the session tabs, the host list, the dialogs, the palette and the keyboard map, and it wires the
+// backend events into the tab reducer. Each piece of UI lives in src/components. The backend is reached only through
+// useApi().
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { decodeBase64, encodeTextBase64 } from './api/base64';
 import { useApi } from './api/ApiContext';
@@ -9,7 +10,9 @@ import { AddHostDialog } from './components/AddHostDialog';
 import { CommandPalette } from './components/CommandPalette';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { HostKeyDialog } from './components/HostKeyDialog';
-import { EmptySession, PlannedScreen } from './components/Panels';
+import { HostPickerDialog } from './components/HostPickerDialog';
+import { QuickConnectDialog } from './components/QuickConnectDialog';
+import { EmptySession, PlannedScreen, SftpPlaceholder } from './components/Panels';
 import { Sidebar, type MainView } from './components/Sidebar';
 import { StatusBar } from './components/StatusBar';
 import { TabBar } from './components/TabBar';
@@ -18,9 +21,10 @@ import { Icon, cx, type DotStatus } from './components/primitives';
 import { failureText } from './i18n/failure';
 import { useI18n } from './i18n/loader';
 import { hostAddress } from './state/hosts';
-import { matchShortcut, type ShortcutAction } from './state/shortcuts';
+import { formatQuickTarget, type QuickTarget } from './state/quickConnect';
+import { CURRENT_PLATFORM, matchShortcut, type ShortcutAction } from './state/shortcuts';
 import { SessionIO } from './state/sessionIO';
-import type { PaletteItem } from './state/palette';
+import { paletteActionItems, type PaletteItem } from './state/palette';
 import { activeTab, adjacentTabId, initialTabsState, tabsReducer } from './state/tabs';
 
 /** The size a terminal starts with, before it has measured itself. */
@@ -30,7 +34,10 @@ type DialogState =
   | { kind: 'add-host'; presetName: string }
   | { kind: 'host-key-unknown'; tabId: string; host: HostView; fingerprint: string | null }
   | { kind: 'host-key-changed'; tabId: string; host: HostView; fingerprint: string | null }
-  | { kind: 'remove-host'; host: HostView };
+  | { kind: 'remove-host'; host: HostView }
+  | { kind: 'host-picker' }
+  /** `replaceTabId` names a tab that the connection replaces, such as a failed Quick connect tab being reconnected. */
+  | { kind: 'quick-connect'; initial: string; replaceTabId: string | null };
 
 export function App() {
   const api = useApi();
@@ -43,11 +50,15 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [sidebarHidden, setSidebarHidden] = useState(false);
+  const [sftpOpen, setSftpOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
   const io = useMemo(() => new SessionIO(), []);
   const sizes = useRef(new Map<string, { cols: number; rows: number }>());
   const tabCounter = useRef(0);
+  // Quick connect host records that the app has not removed yet, by tab id. Each one is removed once its connection
+  // opens, when it fails, or when its tab closes.
+  const temporaryHosts = useRef(new Map<string, string>());
   // Handlers read the newest state through this ref, so event callbacks never act on a stale tab list.
   const tabsRef = useRef(tabs);
   useEffect(() => {
@@ -96,6 +107,16 @@ export function App() {
     return hosts.find((host) => host.id === hostId);
   }
 
+  /** Removes the Quick connect host of a tab, if it still exists. The connection itself is not affected. */
+  function discardTemporaryHost(tabId: string) {
+    const hostId = temporaryHosts.current.get(tabId);
+    if (hostId === undefined) return;
+    temporaryHosts.current.delete(tabId);
+    void api.removeHost(hostId).catch((thrown: unknown) => {
+      setNotice(failureText(t, toCoreError(thrown).code, ''));
+    });
+  }
+
   /** Connects one tab. A host-key prompt keeps the tab connecting until the user trusts the key or closes the tab. */
   async function startConnection(tabId: string, host: HostView, trust: boolean) {
     dispatch({ type: 'connecting', tabId });
@@ -108,6 +129,7 @@ export function App() {
         return;
       }
       dispatch({ type: 'bind', tabId, sessionId, at: Date.now() });
+      discardTemporaryHost(tabId);
       const measured = sizes.current.get(tabId);
       if (measured && (measured.cols !== size.cols || measured.rows !== size.rows)) {
         void api.sessionResize(sessionId, measured.cols, measured.rows).catch(() => undefined);
@@ -115,12 +137,14 @@ export function App() {
     } catch (thrown) {
       const error = toCoreError(thrown);
       if (error.code === 'host-key-unknown') {
+        // The temporary host stays until the user trusts the key, because the retry reads it again.
         setDialog({ kind: 'host-key-unknown', tabId, host, fingerprint: error.detail });
         return;
       }
       if (error.code === 'host-key-changed') {
         setDialog({ kind: 'host-key-changed', tabId, host, fingerprint: error.detail });
       }
+      discardTemporaryHost(tabId);
       dispatch({ type: 'fail', tabId, code: error.code });
     }
   }
@@ -132,11 +156,42 @@ export function App() {
     void startConnection(tabId, host, false);
   }
 
+  /**
+   * Quick connect. It adds a temporary host with the address and no saved password, opens a tab for it and connects.
+   * The host is removed once the connection opens (see startConnection), so Quick connect does not save the host.
+   */
+  async function quickConnect(target: QuickTarget, replaceTabId: string | null) {
+    setDialog(null);
+    if (replaceTabId !== null) closeTab(replaceTabId);
+    const name = formatQuickTarget(target);
+    let host: HostView;
+    try {
+      host = await api.addHost({
+        name,
+        group: null,
+        hostname: target.hostname,
+        port: target.port,
+        username: target.username,
+        tags: [],
+        auth: { kind: 'password', password: '' },
+      });
+    } catch (thrown) {
+      setNotice(failureText(t, toCoreError(thrown).code, name));
+      return;
+    }
+    const tabId = newTabId();
+    temporaryHosts.current.set(tabId, host.id);
+    dispatch({ type: 'open', id: tabId, hostId: host.id, hostName: name, temporary: true });
+    setView('sessions');
+    void startConnection(tabId, host, false);
+  }
+
   function closeTab(tabId: string) {
     const tab = tabsRef.current.tabs.find((item) => item.id === tabId);
     if (tab?.sessionId && tab.status !== 'closed') {
       void api.sessionClose(tab.sessionId).catch(() => undefined);
     }
+    discardTemporaryHost(tabId);
     sizes.current.delete(tabId);
     dispatch({ type: 'close', tabId });
   }
@@ -144,6 +199,12 @@ export function App() {
   function reconnectTab(tabId: string) {
     const tab = tabsRef.current.tabs.find((item) => item.id === tabId);
     if (!tab) return;
+    if (tab.temporary) {
+      // The Quick connect host is gone once its connection opened, so reconnecting asks for the address again.
+      setView('sessions');
+      setDialog({ kind: 'quick-connect', initial: tab.hostName, replaceTabId: tab.id });
+      return;
+    }
     const host = hostById(tab.hostId);
     if (!host) {
       dispatch({ type: 'fail', tabId, code: 'not-found' });
@@ -170,6 +231,7 @@ export function App() {
     const known = sizes.current.get(tabId);
     if (known && known.cols === cols && known.rows === rows) return;
     sizes.current.set(tabId, { cols, rows });
+    dispatch({ type: 'size', tabId, cols, rows });
     const tab = tabsRef.current.tabs.find((item) => item.id === tabId);
     if (tab?.sessionId) {
       void api.sessionResize(tab.sessionId, cols, rows).catch(() => undefined);
@@ -196,13 +258,19 @@ export function App() {
     }
   }
 
+  function openQuickConnect() {
+    setDialog({ kind: 'quick-connect', initial: '', replaceTabId: null });
+  }
+
   function runShortcut(action: ShortcutAction) {
     const state = tabsRef.current;
     const active = activeTab(state);
     switch (action.type) {
       case 'palette':
-      case 'new-tab':
         setPaletteOpen(true);
+        break;
+      case 'new-tab':
+        setDialog({ kind: 'host-picker' });
         break;
       case 'new-host':
         setDialog({ kind: 'add-host', presetName: '' });
@@ -230,6 +298,9 @@ export function App() {
       case 'settings':
         setView('settings');
         break;
+      case 'sftp-toggle':
+        setSftpOpen((open) => !open);
+        break;
     }
   }
 
@@ -240,7 +311,7 @@ export function App() {
   useEffect(() => {
     if (modalOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = matchShortcut(event);
+      const action = matchShortcut(event, CURRENT_PLATFORM);
       if (action === null) return;
       event.preventDefault();
       event.stopPropagation();
@@ -260,14 +331,21 @@ export function App() {
         subtitle: hostAddress(host),
       }),
     );
-    items.push({ kind: 'action', id: 'new-host', action: 'new-host', title: t('action-new-host') });
-    if (current) {
-      items.push({ kind: 'action', id: 'close-tab', action: 'close-tab', title: t('action-close-tab') });
-      if (current.status === 'closed' || current.status === 'error') {
-        items.push({ kind: 'action', id: 'reconnect', action: 'reconnect', title: t('action-reconnect') });
-      }
-    }
-    items.push({ kind: 'action', id: 'settings', action: 'settings', title: t('nav-settings') });
+    items.push(
+      ...paletteActionItems({
+        titles: {
+          'new-host': t('action-new-host'),
+          'new-tab': t('action-new-tab'),
+          'quick-connect': t('action-quick-connect'),
+          'close-tab': t('action-close-tab'),
+          reconnect: t('action-reconnect'),
+          settings: t('nav-settings'),
+        },
+        hasTab: current !== null,
+        tabFailed: current !== null && (current.status === 'closed' || current.status === 'error'),
+        platform: CURRENT_PLATFORM,
+      }),
+    );
     return items;
   }, [hosts, current, t]);
 
@@ -281,6 +359,12 @@ export function App() {
     switch (item.action) {
       case 'new-host':
         setDialog({ kind: 'add-host', presetName: item.presetName ?? '' });
+        break;
+      case 'new-tab':
+        setDialog({ kind: 'host-picker' });
+        break;
+      case 'quick-connect':
+        openQuickConnect();
         break;
       case 'close-tab':
         if (current) closeTab(current.id);
@@ -319,6 +403,7 @@ export function App() {
           view={view}
           onSelectView={setView}
           onConnect={openHost}
+          onQuickConnect={openQuickConnect}
           onNewHost={() => setDialog({ kind: 'add-host', presetName: '' })}
           onRemove={(host) => setDialog({ kind: 'remove-host', host })}
           onOpenPalette={() => setPaletteOpen(true)}
@@ -331,7 +416,8 @@ export function App() {
           activeId={tabs.activeId}
           onActivate={activateTab}
           onClose={closeTab}
-          onNewTab={() => setPaletteOpen(true)}
+          onNewTab={() => setDialog({ kind: 'host-picker' })}
+          onQuickConnect={openQuickConnect}
         />
 
         <main className="main" id="main">
@@ -352,21 +438,27 @@ export function App() {
           )}
 
           {view !== 'sessions' && <PlannedScreen view={view} />}
-          {view === 'sessions' && tabs.tabs.length === 0 && <EmptySession onNewTab={() => setPaletteOpen(true)} />}
+          {view === 'sessions' && tabs.tabs.length === 0 && (
+            <EmptySession onNewTab={() => setDialog({ kind: 'host-picker' })} />
+          )}
 
-          <div id="terminal-stack" className="terminal-stack" hidden={view !== 'sessions' || tabs.tabs.length === 0}>
-            {tabs.tabs.map((tab) => (
-              <TerminalPane
-                key={tab.id}
-                tab={tab}
-                address={addressOf(tab.hostId, tab.hostName)}
-                active={view === 'sessions' && tab.id === tabs.activeId}
-                io={io}
-                onInput={sendInput}
-                onSize={reportSize}
-                onReconnect={reconnectTab}
-              />
-            ))}
+          <div className="main-body" hidden={view !== 'sessions' || tabs.tabs.length === 0}>
+            <div id="terminal-stack" className="terminal-stack">
+              {tabs.tabs.map((tab) => (
+                <TerminalPane
+                  key={tab.id}
+                  tab={tab}
+                  address={addressOf(tab.hostId, tab.hostName)}
+                  active={view === 'sessions' && tab.id === tabs.activeId}
+                  io={io}
+                  onInput={sendInput}
+                  onSize={reportSize}
+                  onReconnect={reconnectTab}
+                  onClose={closeTab}
+                />
+              ))}
+            </div>
+            {sftpOpen && <SftpPlaceholder />}
           </div>
         </main>
 
@@ -412,6 +504,24 @@ export function App() {
           confirmLabel={t('action-remove-host')}
           onCancel={() => setDialog(null)}
           onConfirm={() => void removeHost(dialog.host)}
+        />
+      )}
+      {dialog?.kind === 'host-picker' && (
+        <HostPickerDialog
+          hosts={hosts}
+          onPick={(host) => {
+            setDialog(null);
+            openHost(host);
+          }}
+          onNewHost={() => setDialog({ kind: 'add-host', presetName: '' })}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'quick-connect' && (
+        <QuickConnectDialog
+          initial={dialog.initial}
+          onConnect={(target) => void quickConnect(target, dialog.replaceTabId)}
+          onClose={() => setDialog(null)}
         />
       )}
 

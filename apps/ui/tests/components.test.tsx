@@ -40,6 +40,7 @@ describe('Sidebar', () => {
       view: 'sessions' as const,
       onSelectView: vi.fn(),
       onConnect: vi.fn(),
+      onQuickConnect: vi.fn(),
       onNewHost: vi.fn(),
       onRemove: vi.fn(),
       onOpenPalette: vi.fn(),
@@ -95,7 +96,7 @@ describe('TabBar', () => {
     render(
       withProviders(
         backend(),
-        <TabBar tabs={tabs} activeId="t1" onActivate={vi.fn()} onClose={vi.fn()} onNewTab={vi.fn()} />,
+        <TabBar tabs={tabs} activeId="t1" onActivate={vi.fn()} onClose={vi.fn()} onNewTab={vi.fn()} onQuickConnect={vi.fn()} />,
       ),
     );
     expect(screen.getByRole('tab', { name: /api-01/ }).getAttribute('aria-selected')).toBe('true');
@@ -107,7 +108,7 @@ describe('TabBar', () => {
     render(
       withProviders(
         backend(),
-        <TabBar tabs={tabs} activeId="t1" onActivate={onActivate} onClose={vi.fn()} onNewTab={vi.fn()} />,
+        <TabBar tabs={tabs} activeId="t1" onActivate={onActivate} onClose={vi.fn()} onNewTab={vi.fn()} onQuickConnect={vi.fn()} />,
       ),
     );
     fireEvent.keyDown(screen.getByRole('tablist'), { key: 'ArrowRight' });
@@ -119,7 +120,7 @@ describe('TabBar', () => {
     render(
       withProviders(
         backend(),
-        <TabBar tabs={tabs} activeId="t1" onActivate={vi.fn()} onClose={onClose} onNewTab={vi.fn()} />,
+        <TabBar tabs={tabs} activeId="t1" onActivate={vi.fn()} onClose={onClose} onNewTab={vi.fn()} onQuickConnect={vi.fn()} />,
       ),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Close api-01' }));
@@ -388,6 +389,7 @@ describe('TerminalPane', () => {
       onInput: vi.fn(),
       onSize: vi.fn(),
       onReconnect: vi.fn(),
+      onClose: vi.fn(),
       ...overrides,
     };
     render(withProviders(backend(), <TerminalPane {...props} />));

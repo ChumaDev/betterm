@@ -439,14 +439,15 @@ mark.match {
   color: var(--color-text-muted);
 }
 
-.host-remove {
+.host-more {
   position: absolute;
   right: 4px;
   opacity: 0;
 }
 
-.host-row:hover .host-remove,
-.host-row:focus-within .host-remove {
+.host-row:hover .host-more,
+.host-row:focus-within .host-more,
+.host-more[aria-expanded='true'] {
   opacity: 1;
 }
 
@@ -1160,4 +1161,168 @@ mark.match {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
   }
+}
+
+/* Hosts toolbar: the New host split button (docs/DESIGN.md section 5.1) */
+
+.hosts-tools {
+  display: flex;
+  align-items: center;
+  padding: 0 12px 8px 12px;
+}
+
+.split-btn {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.split-chevron {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+/* Menus: fixed on the screen, so the sidebar and the lists cannot clip them (Menu.tsx) */
+
+.menu {
+  position: fixed;
+  z-index: 60;
+  display: grid;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-raised);
+  box-shadow: var(--elevation-2);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  font: 500 13px/18px var(--font-ui);
+  text-align: left;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--color-bg-3);
+}
+
+.menu-item:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.menu-item.is-danger {
+  color: var(--color-danger-default);
+}
+
+.menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-shortcut {
+  flex: none;
+  margin-left: auto;
+}
+
+/* Terminal header: host name and address on the left, icon buttons on the right (docs/DESIGN.md section 5.9) */
+
+.term-title {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+}
+
+.term-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 13px/18px var(--font-ui);
+  color: var(--color-text-primary);
+}
+
+/* SFTP side panel placeholder, Planned (M2) */
+
+.main-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.main-body[hidden] {
+  display: none;
+}
+
+.sftp-placeholder {
+  display: grid;
+  flex: none;
+  align-content: start;
+  gap: 8px;
+  width: var(--layout-sftp-panel-width);
+  padding: 16px;
+  border-left: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-1);
+}
+
+.sftp-title {
+  margin: 0;
+  font: 600 16px/24px var(--font-ui);
+}
+
+/* Host picker for a new tab */
+
+.picker-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picker-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-primary);
+  text-align: left;
+}
+
+.picker-item:hover,
+.picker-item:focus-visible {
+  background: var(--color-bg-3);
+}
+
+/* The palette shows each action's shortcut at its right edge */
+
+.pal-shortcut {
+  flex: none;
+  margin-left: auto;
 }
