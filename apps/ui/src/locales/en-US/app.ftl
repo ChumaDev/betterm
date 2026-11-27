@@ -129,6 +129,7 @@ remove-host-body = Betterm forgets this host and its saved credentials. Open tab
 error-auth-failed = The server rejected the saved credentials for { $host }. Check them, then retry.
 error-unreachable = Could not reach { $host }. Check the address and the network, then retry.
 error-host-key-changed = The host key for { $host } changed. Betterm stopped the connection and sent no credentials.
+error-host-key-rejected = The host key for { $host } was rejected. Betterm did not send credentials.
 error-session-closed = The session is closed.
 error-not-found = That host no longer exists.
 error-invalid-input = Some values are not valid. Check the form and try again.

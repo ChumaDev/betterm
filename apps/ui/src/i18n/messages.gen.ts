@@ -34,6 +34,7 @@ export const MESSAGE_IDS = [
   "error-address-required",
   "error-auth-failed",
   "error-host-key-changed",
+  "error-host-key-rejected",
   "error-invalid-input",
   "error-key-format",
   "error-key-required",
@@ -190,6 +191,7 @@ export interface MessageVariables {
   "error-address-required": Record<never, never>;
   "error-auth-failed": { host: string };
   "error-host-key-changed": { host: string };
+  "error-host-key-rejected": { host: string };
   "error-invalid-input": Record<never, never>;
   "error-key-format": Record<never, never>;
   "error-key-required": Record<never, never>;

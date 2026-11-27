@@ -10,6 +10,8 @@ export function failureText(t: TranslateFn, code: string, host: string): string 
       return t('error-unreachable', { host });
     case 'host-key-changed':
       return t('error-host-key-changed', { host });
+    case 'host-key-rejected':
+      return t('error-host-key-rejected', { host });
     case 'session-closed':
       return t('error-session-closed');
     case 'not-found':

@@ -32,6 +32,7 @@ export interface HostInput {
 export type CoreErrorCode =
   | 'host-key-unknown'
   | 'host-key-changed'
+  | 'host-key-rejected'
   | 'auth-failed'
   | 'unreachable'
   | 'session-closed'
