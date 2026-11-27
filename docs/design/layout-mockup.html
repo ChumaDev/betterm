@@ -131,6 +131,7 @@
     src: url("fonts/geist-mono-cyrillic-500-normal.woff2") format("woff2");
     unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
   }
+/* --violet mirrors terminal.ansi.magenta; tokens.json has no semantic violet. Font stacks copied from tokens.json. */
 /* Layout concept: a desktop window drawn at 1440x900 inside a scroll frame; hubs and sessions in the title bar,
    hub navigation on the left, slide-over editors on the right. Tokens mirror docs/design/tokens.json (dark first). */
 :root {
@@ -144,8 +145,8 @@
   --bad: #F47171; --bad-s: #2F1719; --info: #6CB4F5; --info-s: #13243A; --violet: #C995EC;
   --term-bg: #0C0F13; --term-fg: #D6DCE4; --term-sel: #2C3A52;
   --sh1: 0 4px 12px rgba(0,0,0,.35); --sh2: 0 16px 48px rgba(0,0,0,.55);
-  --ui: Geist, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
-  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ui: Geist, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
   color-scheme: light;
@@ -191,7 +192,7 @@ svg.i.s { width: 16px; height: 16px; }
 .page-head p { margin: 2px 0 0; color: var(--t3); font-size: 13px; max-width: 72ch; }
 .page-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .frame { overflow-x: auto; max-width: 1440px; margin: 0 auto; border-radius: 12px; box-shadow: var(--sh2);
-  border: 1px solid var(--b-default); }
+  border: 1px solid var(--b-strong); }
 
 /* Window */
 .win { width: 1440px; height: 900px; background: var(--bg1); display: grid; grid-template-rows: 44px 1fr;
@@ -200,7 +201,7 @@ svg.i.s { width: 16px; height: 16px; }
   border-bottom: 1px solid var(--b-subtle); }
 .mark { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; }
 .mark:hover { background: var(--bg3); }
-.hubs { display: flex; background: var(--bg2); border: 1px solid var(--b-default); border-radius: 6px; padding: 2px; }
+.hubs { display: flex; background: var(--bg2); border: 1px solid var(--b-strong); border-radius: 6px; padding: 2px; }
 .hub { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 4px;
   color: var(--t2); font-weight: 500; font-size: 13px; }
 .hub:hover { color: var(--t1); }
@@ -239,7 +240,7 @@ svg.i.s { width: 16px; height: 16px; }
 .navi[aria-current="page"] { background: var(--accent-s); color: var(--t1); }
 .navi[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--accent); }
 .navi .cnt { margin-left: auto; font: 12px/16px var(--mono); color: var(--t3); }
-.navi .tag { margin-left: auto; font: 500 10px/14px var(--mono); color: var(--t3); border: 1px solid var(--b-default); border-radius: 4px; padding: 0 4px; }
+.navi .tag { margin-left: auto; font: 500 10px/14px var(--mono); color: var(--t3); border: 1px solid var(--b-strong); border-radius: 4px; padding: 0 4px; }
 .navfoot { margin-top: auto; border-top: 1px solid var(--b-subtle); padding-top: 8px; display: grid; gap: 2px; }
 .navfoot .navi { height: 32px; font-size: 13px; }
 .body.pushed .main { margin-right: 480px; }
@@ -251,13 +252,13 @@ svg.i.s { width: 16px; height: 16px; }
 .row.wrap { flex-wrap: wrap; }
 .grow { flex: 1; min-width: 0; }
 .field { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: var(--bg2);
-  border: 1px solid var(--b-default); border-radius: 8px; }
+  border: 1px solid var(--b-strong); border-radius: 8px; }
 .field:focus-within { border-color: var(--accent); }
 .field input { flex: 1; min-width: 0; background: none; border: 0; outline: none; height: 100%; }
 .field input::placeholder { color: var(--t3); }
-.kbd { font: 500 11px/16px var(--mono); color: var(--t3); border: 1px solid var(--b-default); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.kbd { font: 500 11px/16px var(--mono); color: var(--t3); border: 1px solid var(--b-strong); border-radius: 4px; padding: 0 5px; white-space: nowrap; }
 .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 6px;
-  border: 1px solid var(--b-default); background: var(--bg2); color: var(--t1); font-weight: 500; font-size: 13px; white-space: nowrap; }
+  border: 1px solid var(--b-strong); background: var(--bg2); color: var(--t1); font-weight: 500; font-size: 13px; white-space: nowrap; }
 .btn:hover { border-color: var(--b-strong); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-on); }
 .btn.primary:hover { background: var(--accent-h); border-color: var(--accent-h); }
@@ -269,18 +270,18 @@ svg.i.s { width: 16px; height: 16px; }
 .split .btn:first-child { border-radius: 6px 0 0 6px; }
 .split .btn:last-child { border-radius: 0 6px 6px 0; border-left: 1px solid color-mix(in srgb, var(--accent-on) 25%, transparent); padding: 0 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid var(--b-default); color: var(--t2); font-size: 13px; }
+  border: 1px solid var(--b-strong); color: var(--t2); font-size: 13px; }
 .chip:hover { border-color: var(--b-strong); color: var(--t1); }
 .chip[aria-pressed="true"] { background: var(--accent-s); border-color: var(--accent); color: var(--t1); }
 .chip .n { font: 11px/16px var(--mono); color: var(--t3); }
-.seg { display: inline-flex; background: var(--bg2); border: 1px solid var(--b-default); border-radius: 6px; padding: 2px; }
+.seg { display: inline-flex; background: var(--bg2); border: 1px solid var(--b-strong); border-radius: 6px; padding: 2px; }
 .seg button { height: 26px; padding: 0 10px; border-radius: 4px; color: var(--t2); font-size: 13px; }
 .seg button[aria-pressed="true"] { background: var(--raised); color: var(--t1); box-shadow: var(--sh1); }
 .switch { width: 32px; height: 18px; border-radius: 9px; background: var(--b-default); position: relative; flex: none; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--t2); transition: left .12s; }
 .switch[aria-checked="true"] { background: var(--accent); }
 .switch[aria-checked="true"]::after { left: 16px; background: var(--accent-on); }
-.input { height: 32px; width: 100%; padding: 0 10px; background: var(--bg2); border: 1px solid var(--b-default); border-radius: 6px; outline: none; }
+.input { height: 32px; width: 100%; padding: 0 10px; background: var(--bg2); border: 1px solid var(--b-strong); border-radius: 6px; outline: none; }
 .input:focus { border-color: var(--accent); }
 textarea.input { height: 72px; padding: 8px 10px; resize: vertical; }
 .label { font: 600 11px/16px var(--ui); letter-spacing: .04em; text-transform: uppercase; color: var(--t3); }
@@ -299,7 +300,7 @@ textarea.input { height: 72px; padding: 8px 10px; resize: vertical; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .card { position: relative; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 12px 0 15px; text-align: left;
   background: var(--surface); border: 1px solid var(--b-subtle); border-radius: 8px; overflow: hidden; width: 100%; }
-.card:hover { border-color: var(--b-default); }
+.card:hover { border-color: var(--b-strong); }
 .card.sel { border-color: var(--accent); background: var(--accent-s); }
 .card .env { position: absolute; left: 0; top: 0; bottom: 0; width: 3px; }
 .mono-tile { width: 32px; height: 32px; border-radius: 6px; display: grid; place-items: center; font: 600 12px/16px var(--ui);
@@ -326,14 +327,14 @@ tbody tr:hover td { background: var(--bg3); }
   background: var(--bad-s); color: var(--t1); }
 .banner svg { color: var(--bad); }
 .status-pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--t2); }
-.typebadge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--b-default);
+.typebadge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; border: 1px solid var(--b-strong);
   font: 600 12px/16px var(--mono); color: var(--t1); }
 
 /* Slide-over, popovers, menus */
 .scrim { position: absolute; inset: 44px 0 0 0; background: var(--overlay); }
-.slide { position: absolute; top: 44px; right: 0; bottom: 0; width: 480px; background: var(--bg2); border-left: 1px solid var(--b-default);
+.slide { position: absolute; top: 44px; right: 0; bottom: 0; width: 480px; background: var(--bg2); border-left: 1px solid var(--b-strong);
   box-shadow: var(--sh2); display: grid; grid-template-rows: 56px 1fr 64px; z-index: 5; }
-.slide.anim { animation: slidein .16s ease-out; }
+.slide.anim { animation: slidein .18s ease-out; }
 @keyframes slidein { from { transform: translateX(24px); opacity: .4; } }
 .slide header, .slide footer { display: flex; align-items: center; gap: 8px; padding: 0 16px; }
 .slide header { border-bottom: 1px solid var(--b-subtle); }
@@ -349,15 +350,15 @@ tbody tr:hover td { background: var(--bg3); }
 .sw[aria-pressed="true"] { border-color: var(--bg2); outline: 2px solid var(--t1); }
 .note { font-size: 12px; line-height: 16px; color: var(--t3); }
 .note.warn { color: var(--warn); }
-.pop { position: absolute; background: var(--raised); border: 1px solid var(--b-default); border-radius: 8px; box-shadow: var(--sh2);
-  z-index: 20; padding: 4px; min-width: 220px; animation: fade .1s ease-out; }
+.pop { position: absolute; background: var(--raised); border: 1px solid var(--b-strong); border-radius: 8px; box-shadow: var(--sh2);
+  z-index: 20; padding: 4px; min-width: 220px; animation: fade .12s ease-out; }
 @keyframes fade { from { opacity: 0; } }
 .mi { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border-radius: 4px; text-align: left; font-size: 13px; }
 .mi:hover { background: var(--bg3); }
 .mi .kbd { margin-left: auto; }
 .mi.danger { color: var(--bad); }
 .msep { height: 1px; background: var(--b-subtle); margin: 4px 0; }
-.toast { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--b-default);
+.toast { position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--b-strong);
   box-shadow: var(--sh2); border-radius: 8px; padding: 8px 12px; z-index: 30; display: flex; gap: 12px; align-items: center; font-size: 13px; }
 
 /* Session tab */
@@ -385,7 +386,7 @@ tbody tr:hover td { background: var(--bg3); }
   border-top: 1px solid var(--b-subtle); font: 12px/16px var(--mono); color: var(--t2); }
 .statusbar .st { display: flex; align-items: center; gap: 6px; font-family: var(--ui); }
 .findopts { display: flex; gap: 4px; }
-.findopts button { width: 28px; height: 24px; border-radius: 4px; border: 1px solid var(--b-default); font: 12px/16px var(--mono); color: var(--t2); }
+.findopts button { width: 28px; height: 24px; border-radius: 4px; border: 1px solid var(--b-strong); font: 12px/16px var(--mono); color: var(--t2); }
 .findopts button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .minirow { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px; }
 .minirow:hover { background: var(--bg3); }
@@ -405,14 +406,14 @@ tbody tr:hover td { background: var(--bg3); }
 .pane { display: grid; grid-template-rows: 44px 36px 1fr; min-width: 0; min-height: 0; background: var(--bg1); }
 .pane.focus .phead { box-shadow: inset 0 -2px 0 var(--accent); }
 .phead, .pbread { display: flex; align-items: center; gap: 6px; padding: 0 10px; border-bottom: 1px solid var(--b-subtle); background: var(--bg2); }
-.loc { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--b-default); border-radius: 6px; min-width: 220px; }
+.loc { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid var(--b-strong); border-radius: 6px; min-width: 220px; }
 .crumb { color: var(--t2); } .crumb:hover { color: var(--t1); text-decoration: underline; }
 .pbody { overflow: auto; min-height: 0; }
 .pbody tr.sel td { background: var(--accent-s); }
 .pbody td.perm { color: var(--t3); }
 .gutter { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--bg2);
   border-left: 1px solid var(--b-subtle); border-right: 1px solid var(--b-subtle); }
-.queue { grid-column: 1 / -1; border-top: 1px solid var(--b-default); background: var(--bg2); }
+.queue { grid-column: 1 / -1; border-top: 1px solid var(--b-strong); background: var(--bg2); }
 .qrow { display: grid; grid-template-columns: 16px 1fr 200px 90px 60px 28px; gap: 12px; align-items: center; height: 32px; padding: 0 12px; font-size: 13px; }
 .bar { height: 6px; border-radius: 3px; background: var(--b-default); overflow: hidden; }
 .bar > i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
@@ -447,6 +448,13 @@ tbody tr:hover td { background: var(--bg3); }
 .aitem:hover { background: var(--bg3); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.list tr.sel td { background: var(--accent-s); }
+.palette { position: absolute; top: 88px; left: 50%; transform: translateX(-50%); width: 640px; max-width: calc(100% - 32px); background: var(--raised); border: 1px solid var(--b-strong); border-radius: 12px; box-shadow: var(--sh2); padding: 10px; z-index: 41; display: flex; flex-direction: column; gap: 6px; }
+.palette .field { height: 40px; }
+.pal-list { display: flex; flex-direction: column; gap: 2px; max-height: 360px; overflow: auto; }
+.pal-list .label { padding: 8px 10px 2px; }
+.palette .mi { height: 36px; }
 </style>
 </head>
 <body>
@@ -509,7 +517,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /* Example data: fictional hosts, addresses from documentation ranges. */
 const ENV = { prod: { label: 'prod', c: 'var(--bad)' }, stage: { label: 'stage', c: 'var(--warn)' }, lab: { label: 'lab', c: 'var(--violet)' } };
 const S = {
-  theme: null, locked: false, view: 'hosts', hub: 'vault', active: 'vault', layout: 'grid', filter: 'all', query: '',
+  theme: 'dark', pal: false, pq: '', locked: false, view: 'hosts', hub: 'vault', active: 'vault', layout: 'grid', filter: 'all', query: '',
   collapsed: {}, selected: null, util: true, utab: 'files', menu: null, editor: null, toast: null, setSec: 'terminal', termTheme: 'graphite',
   hosts: [
     { id: 'h1', label: 'api-01', user: 'deploy', addr: '10.0.4.11', port: 22, group: 'Production', tags: ['web'], env: 'prod', auth: 'Ключ', last: '5 мин' },
@@ -557,7 +565,7 @@ function titlebar() {
     <button class="mark" data-act="appmenu" aria-label="Меню приложения">${MARK}</button>
     <div class="hubs" role="tablist" aria-label="Хабы">
       <div class="hub" role="tab" aria-selected="${vaultSel}" data-act="hub" data-id="vault" tabindex="0">
-        <span class="lockbtn" data-act="lock" title="${S.locked ? 'Хранилище заблокировано' : 'Заблокировать (Ctrl Shift L)'}">${svg(S.locked ? 'lock' : 'unlock', 'i s')}</span>Личное</div>
+        <span class="lockbtn" role="button" tabindex="0" aria-label="${S.locked ? 'Разблокировать хранилище' : 'Заблокировать хранилище'}" data-act="lock" title="${S.locked ? 'Хранилище заблокировано' : 'Заблокировать (Ctrl Shift L)'}">${svg(S.locked ? 'lock' : 'unlock', 'i s')}</span>Личное</div>
       <div class="hub" role="tab" aria-selected="${filesSel}" data-act="hub" data-id="files" tabindex="0">${svg('folder', 'i s')}Файлы</div>
     </div>
     <span class="vsep"></span>
@@ -591,7 +599,7 @@ function parseTarget(raw) {
     const parts = s.split(/\s+/).slice(1);
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
-      if (p === '-p') out.port = Number(parts[++i]);
+      if (p === '-p') { out.port = Number(parts[++i]); out.shownPort = true; }
       else if (p === '-l') out.user = parts[++i] || '';
       else if (p === '-J') out.jump = parts[++i] || '';
       else if (p === '-i') { i++; out.key = true; }
@@ -600,19 +608,22 @@ function parseTarget(raw) {
     }
     if (s.startsWith('ssh')) return null;
   } else if (/\s/.test(s)) return null;
+  const isSsh = /^ssh(\s|$)/.test(raw.trim());
   const m = s.match(/^(?:([^@\s]+)@)?(\[[0-9a-fA-F:]+\]|[A-Za-z0-9.-]+)(?::(\d{1,5}))?$/);
-  if (!m || !/[.:\]]/.test(m[2]) && !m[1]) return null;
+  if (!m) return null;
+  const explicit = m[3] !== undefined && !isSsh;
+  if (explicit) { out.port = Number(m[3]); out.shownPort = true; }
+  if (!(out.port >= 1 && out.port <= 65535)) return { error: 'Порт должен быть от 1 до 65535.' };
+  if (!isSsh && !m[1] && !explicit && !/[.:\]]/.test(m[2])) return null;
   if (m[1] && !out.user) out.user = m[1];
   out.host = m[2];
-  if (m[3] && !/^ssh/.test(raw.trim())) out.port = Number(m[3]);
-  if (!(out.port >= 1 && out.port <= 65535)) return { error: 'Порт должен быть от 1 до 65535.' };
   return out;
 }
 function parseChip() {
   const t = parseTarget(S.query);
   if (!t) return '';
   if (t.error) return `<div class="parse" style="border-color:var(--bad);background:var(--bad-s)">${svg('alert', 'i s')}${t.error}</div>`;
-  const tg = `${t.user ? t.user + '@' : ''}${t.host}${t.port !== 22 ? ':' + t.port : ''}`;
+  const tg = `${t.user ? t.user + '@' : ''}${t.host}${t.shownPort ? ':' + t.port : ''}`;
   return `<div class="parse" role="status">${svg('bolt' in IC ? 'bolt' : 'play', 'i s')}
     <span>Подключиться к <b class="mono">${esc(tg)}</b>${t.jump ? ` через <b class="mono">${esc(t.jump)}</b>` : ''}</span>
     ${t.key ? '<span class="skip">· ключ будет предложен из «Ключей»</span>' : ''}
@@ -658,13 +669,13 @@ function hostsPage() {
     }).join('');
   }
   return `<div class="page">
-    <div class="row"><div class="omni grow"><label class="field">${svg('search')}<input id="omni" placeholder="Найти хост или ввести user@host:port" value="${esc(S.query)}" autocomplete="off" spellcheck="false"><span class="kbd">Ctrl K</span></label></div>
+    <div class="row"><div class="omni grow"><label class="field">${svg('search')}<input id="omni" aria-label="Найти хост или ввести user@host:port" placeholder="Найти хост или ввести user@host:port" value="${esc(S.query)}" autocomplete="off" spellcheck="false"><span class="kbd">Ctrl K</span></label></div>
       <div class="split"><button class="btn primary" data-act="newhost">${svg('plus', 'i s')}Хост</button><button class="btn primary" data-act="newmenu" aria-label="Ещё">${svg('down', 'i s')}</button></div></div>
     <div id="parse">${parseChip()}</div>
     <div class="row wrap">${chip('all', 'Все')}${chip('prod', 'prod')}${chip('stage', 'stage')}${chip('lab', 'lab')}${chip('#db', '#db')}${chip('#web', '#web')}
       <span class="grow"></span>
       <div class="seg" role="group" aria-label="Вид"><button data-act="layout" data-id="grid" aria-pressed="${S.layout === 'grid'}" aria-label="Сетка">${svg('gridv', 'i s')}</button><button data-act="layout" data-id="list" aria-pressed="${S.layout === 'list'}" aria-label="Список">${svg('listv', 'i s')}</button></div>
-      <button class="btn ghost">Имя ${svg('down', 'i s')}</button></div>
+      <button class="btn ghost" disabled title="Сортировка: Planned (M1)">Имя ${svg('down', 'i s')}</button></div>
     <div id="hostbody" style="display:flex;flex-direction:column;gap:12px">${body}</div></div>`;
 }
 
@@ -725,7 +736,7 @@ function editor() {
       <div class="fsec"><span class="label">Организация</span>
         <div class="frow"><span>Подпись</span><input class="input" data-f="label" placeholder="${esc(h.addr || 'по адресу')}" value="${esc(h.label)}"></div>
         <div class="frow"><span>Группа</span><select class="input" data-f="group"><option value="">Без группы</option><option ${h.group === 'Production' ? 'selected' : ''}>Production</option><option ${h.group === 'Staging' ? 'selected' : ''}>Staging</option></select></div>
-        <div class="frow"><span>Теги</span><div class="row wrap">${h.tags.map((t) => `<span class="chip">${esc(t)} ${svg('close', 'i s')}</span>`).join('')}<button type="button" class="chip">${svg('plus', 'i s')}</button></div></div>
+        <div class="frow"><span>Теги</span><div class="row wrap">${h.tags.map((t) => `<span class="chip">${esc(t)} ${svg('close', 'i s')}</span>`).join('')}<button type="button" class="chip" aria-label="Добавить тег">${svg('plus', 'i s')}</button></div></div>
         <div class="frow"><span>Окружение</span><div class="swatches">${sw} <span class="kbd">M2</span></div></div></div>
       ${sec('conn', 'Подключение', `<div class="frow"><span>Переходы</span><button type="button" class="btn">${svg('plus', 'i s')}Добавить хост-переход</button></div>
         <div class="frow"><span>Проброс агента</span><div class="row"><button type="button" class="switch" role="switch" aria-checked="${!!h.fwd}" data-act="fwd" aria-label="Проброс агента"></button></div></div>
@@ -813,11 +824,11 @@ function pane(side) {
     ${S.hosts.slice(0, 6).map((x) => `<button class="lrow" style="grid-template-columns:32px 140px 1fr" data-act="pickhost" data-id="${x.id}">${tile(x)}<span>${esc(x.label)}</span><span class="mono muted">${esc(target(x))}</span></button>`).join('')}</div></section>`;
   const path = remote ? ['/', 'srv', 'app'] : ['~', 'projects'];
   return `<section class="pane ${F.focus === side ? 'focus' : ''}" data-act="focuspane" data-id="${side}">
-    <div class="phead"><button class="loc" data-act="${remote ? 'changehost' : ''}">${remote ? `<span class="dot"></span>${esc(h.label)}` : `${svg('terminal', 'i s')}Этот компьютер`}<span class="grow"></span>${svg('down', 'i s')}</button>
-      <span class="grow"></span><button class="iconbtn" aria-label="Фильтр (Ctrl F)">${svg('search', 'i s')}</button><button class="iconbtn" aria-label="Обновить">${svg('reconnect', 'i s')}</button><button class="iconbtn" aria-label="Ещё">${svg('more')}</button></div>
-    <div class="pbread mono"><button class="iconbtn" aria-label="Назад">${svg('left', 'i s')}</button><button class="iconbtn" aria-label="Вверх">${svg('up', 'i s')}</button>${path.map((p, i) => `<button class="crumb">${p}</button>${i < path.length - 1 ? '<span class="muted">›</span>' : ''}`).join('')}</div>
+    <div class="phead"><button class="loc" ${remote ? 'data-act="changehost"' : 'disabled title="Переключатель мест: Planned (M2)"'}>${remote ? `<span class="dot"></span>${esc(h.label)}` : `${svg('terminal', 'i s')}Этот компьютер`}<span class="grow"></span>${svg('down', 'i s')}</button>
+      <span class="grow"></span><button class="iconbtn" disabled title="Фильтр: Planned (M2), Ctrl Shift F" aria-label="Фильтр">${svg('search', 'i s')}</button><button class="iconbtn" disabled title="Обновить: Planned (M2)" aria-label="Обновить">${svg('reconnect', 'i s')}</button><button class="iconbtn" disabled title="Ещё: Planned (M2)" aria-label="Ещё">${svg('more')}</button></div>
+    <div class="pbread mono"><button class="iconbtn" disabled title="Назад: Planned (M2)" aria-label="Назад">${svg('left', 'i s')}</button><button class="iconbtn" disabled title="Вверх: Planned (M2)" aria-label="Вверх">${svg('up', 'i s')}</button>${path.map((p, i) => `<span class="crumb">${p}</span>${i < path.length - 1 ? '<span class="muted">›</span>' : ''}`).join('')}</div>
     <div class="pbody"><table><thead><tr><th>Имя</th><th>Изменён</th><th style="text-align:right">Размер</th>${remote ? '<th>Права</th>' : ''}</tr></thead><tbody>
-    ${rows.map(([i, n, d, z, p]) => `<tr class="${sel.includes(n) ? 'sel' : ''}" data-act="frow" data-side="${side}" data-id="${esc(n)}" tabindex="0"><td><span class="row" style="gap:8px">${svg(i, 'i s')}<span class="mono" style="font-size:13px">${esc(n)}</span></span></td><td class="mono muted">${d}</td><td class="mono" style="text-align:right">${z}</td>${remote ? `<td class="mono perm">${p}</td>` : ''}</tr>`).join('')}
+    ${rows.filter(([i, n]) => !(F.gone && F.gone[side].includes(n))).map(([i, n, d, z, p]) => `<tr class="${sel.includes(n) ? 'sel' : ''}" data-act="frow" data-side="${side}" data-id="${esc(n)}" tabindex="0"><td><span class="row" style="gap:8px">${svg(i, 'i s')}<span class="mono" style="font-size:13px">${esc(n)}</span></span></td><td class="mono muted">${d}</td><td class="mono" style="text-align:right">${z}</td>${remote ? `<td class="mono perm">${p}</td>` : ''}</tr>`).join('')}
     </tbody></table></div></section>`;
 }
 function filesPage() {
@@ -903,15 +914,30 @@ function mainContent() {
   return s.tab === 'launcher' ? (S.locked ? unlockPage() : launcherPage()) : sessionPage(s);
 }
 function confirmBox() {
-  if (!S.confirm) return '';
+  if (!S.confirm || !S.editor) return '';
   return `<div class="scrim" style="z-index:25"></div><div class="pop" role="alertdialog" aria-label="Несохранённые изменения" style="left:50%;top:40%;transform:translate(-50%,-50%);padding:16px;width:380px;display:flex;flex-direction:column;gap:12px;z-index:26">
     <b>Отменить изменения в ${esc(S.editor.draft.label || S.editor.draft.addr || 'новом хосте')}?</b><span class="sec" style="font-size:13px">Введённые данные не сохранятся.</span>
     <div class="row" style="justify-content:flex-end"><button class="btn danger" data-act="discard">Отменить изменения</button><button class="btn primary" data-act="keepedit" id="keep">Продолжить редактирование</button></div></div>`;
 }
+function fit() { const fr = win.parentElement; win.style.zoom = Math.max(0.5, Math.min(1, fr.clientWidth / 1440)); }
+function paletteHtml() {
+  const q = S.pq.trim().toLowerCase();
+  const hs = S.hosts.filter((h) => !q || [h.label, h.addr, h.user, h.group].join(' ').toLowerCase().includes(q)).slice(0, 5);
+  const acts = [['newhost', 'Новый хост', 'Ctrl Shift N'], ['gofiles', 'Открыть файлы', 'Ctrl Shift E'], ['gosettings', 'Настройки', 'Ctrl ,'], ['lock', S.locked ? 'Разблокировать' : 'Заблокировать хранилище', 'Ctrl Shift L']].filter(([, l]) => !q || l.toLowerCase().includes(q));
+  const item = (act, id, label, hint) => `<button class="mi" data-act="${act}" ${id ? `data-id="${esc(id)}"` : ''}>${label}${hint ? `<span class="kbd">${esc(hint)}</span>` : ''}</button>`;
+  const hostItems = hs.map((h) => item('palconnect', h.id, `${esc(h.label)} <span class="mono muted">${esc(target(h))}</span>`, '')).join('');
+  const actItems = acts.map(([a, l, k]) => item(a, '', esc(l), k)).join('');
+  return `<div class="scrim" data-act="palclose" style="z-index:40"></div>
+  <div class="palette" role="dialog" aria-label="Палитра команд">
+    <label class="field">${svg('search')}<input id="pq" value="${esc(S.pq)}" placeholder="Хосты и действия" autocomplete="off"><span class="kbd">Esc</span></label>
+    <div class="pal-list">${hostItems ? '<span class="label">Хосты</span>' + hostItems : ''}${actItems ? '<span class="label">Действия</span>' + actItems : ''}</div>
+    ${!hostItems && !actItems ? `<p class="note" style="margin:8px">Нет совпадений для «${esc(S.pq)}».</p>` : ''}
+  </div>`;
+}
 function render(focusSel) {
   const hubNav = S.active === 'vault' && !S.locked;
   win.innerHTML = titlebar() + `<div class="body ${hubNav ? '' : 'nonav'} ${S.editor && !S.editor.overlay ? 'pushed' : ''}">${hubNav ? hubnav() : ''}<main class="main">${mainContent()}</main></div>`
-    + editor() + popover() + confirmBox()
+    + editor() + popover() + confirmBox() + (S.pal ? paletteHtml() : '')
     + (S.toast ? `<div class="toast" role="status">${S.toast}</div>` : '');
   if (S.editor) S.editor.anim = false;
   if (focusSel) { const el = $(focusSel, win); if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } }
@@ -955,14 +981,15 @@ function closeTab(id) {
   S.sessions.splice(i, 1);
   if (S.active === id) S.active = S.sessions[Math.max(0, i - 1)]?.id || 'vault';
 }
-function transfer(dir) {
-  const F = S.files, names = dir === 'up' ? F.selL : F.selR;
+function transfer(dir, move) {
+  const F = S.files, names = dir === 'up' ? F.selL : F.selR, src = dir === 'up' ? 'L' : 'R';
+  F.gone = F.gone || { L: [], R: [] };
   names.filter((n) => n !== '..').forEach((n) => {
-    const t = { name: n, dest: dir === 'up' ? '/srv/app' : '~/projects', p: 0, dir };
+    const t = { name: n, dest: dir === 'up' ? '/srv/app' : '~/projects', p: 0, dir, move: !!move };
     F.queue.unshift(t);
     const iv = setInterval(() => {
       t.p = Math.min(100, t.p + 9);
-      if (t.p >= 100) { clearInterval(iv); S.events.unshift({ g: 'Передачи', i: 'check', c: 'var(--ok)', t: `${n} скопирован в ${t.dest}.`, a: 'Показать', when: 'сейчас' }); S.unread++; }
+      if (t.p >= 100) { clearInterval(iv); if (move) F.gone[src].push(n); S.events.unshift({ g: 'Передачи', i: 'check', c: 'var(--ok)', t: `${n} ${move ? 'перемещён' : 'скопирован'} в ${t.dest}.`, a: 'Показать', when: 'сейчас' }); S.unread++; }
       if (S.active === 'files' && !S.menu) render();
     }, 220);
   });
@@ -973,6 +1000,7 @@ win.addEventListener('click', (ev) => {
   if (S.menu && (!el || !el.closest('.pop')) && !(el && ['appmenu', 'activity', 'newmenu', 'cardmenu', 'savemenu'].includes(el.dataset.act))) { S.menu = null; if (!el) return render(); }
   if (!el) return;
   const a = el.dataset.act, id = el.dataset.id;
+  if (el.closest('.palette')) S.pal = false;
   switch (a) {
     case 'hub': S.active = id; S.editor = null; break;
     case 'tab': S.active = id; { const s = S.sessions.find((x) => x.id === id); if (s) s.activity = false; } break;
@@ -986,7 +1014,9 @@ win.addEventListener('click', (ev) => {
     case 'newmenu': openMenu('new', el); break;
     case 'cardmenu': ev.stopPropagation(); openMenu('card', el, id); S.selected = id; break;
     case 'savemenu': openMenu('save', el); break;
-    case 'card': S.selected = id; win.querySelectorAll('.card.sel').forEach((c) => c.classList.remove('sel')); if (el.classList.contains('card')) el.classList.add('sel'); if (hadMenu) render(); return;
+    case 'card': S.selected = id; win.querySelectorAll('[data-act="card"].sel').forEach((c) => c.classList.remove('sel')); el.classList.add('sel'); if (hadMenu) render(); return;
+    case 'palconnect': connect(id); break;
+    case 'palclose': S.pal = false; break;
     case 'connect': connect(id || S.menu?.id || S.selected); break;
     case 'edit': openEditor(host(id || S.selected)); break;
     case 'copyaddr': case 'copyssh': { const h = host(id); const t = a === 'copyssh' ? `ssh ${h.port !== 22 ? '-p ' + h.port + ' ' : ''}${h.user}@${h.addr}` : target(h); navigator.clipboard?.writeText(t).catch(() => {}); S.menu = null; toast(`Скопировано: <span class="mono">${esc(t)}</span>`); break; }
@@ -1031,7 +1061,8 @@ win.addEventListener('contextmenu', (ev) => { const c = ev.target.closest('[data
 win.addEventListener('submit', (ev) => { ev.preventDefault(); S.locked = false; toast('Хранилище разблокировано.'); render(); });
 win.addEventListener('input', (ev) => {
   const t = ev.target;
-  if (t.id === 'omni') { S.query = t.value; render('#omni'); }
+  if (t.id === 'pq') { S.pq = t.value; render('#pq'); }
+  else if (t.id === 'omni') { S.query = t.value; render('#omni'); }
   else if (t.id === 'find') { S.find = t.value; render('#find'); }
   else if (t.id === 'lq' && parseTarget(t.value)) { t.title = 'Enter — подключиться (M2)'; }
   else if (t.dataset.f && S.editor) { const v = t.dataset.f === 'port' ? Number(t.value) : t.value; S.editor.draft[t.dataset.f] = v; }
@@ -1040,23 +1071,35 @@ document.addEventListener('keydown', (ev) => {
   const mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase(), inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
   const go = (fn) => { ev.preventDefault(); fn(); render(); };
   if (ev.key === 'Escape') {
+    if (S.pal) return go(() => { S.pal = false; });
     if (S.confirm) return go(() => { S.confirm = false; });
     if (S.menu) return go(() => { S.menu = null; });
     if (S.editor) return go(closeEditor);
     if (S.query && document.activeElement?.id === 'omni') { S.query = ''; ev.preventDefault(); return render('#omni'); }
+    if (document.activeElement?.id === 'omni') { ev.preventDefault(); document.activeElement.blur(); return; }
+    const cur = S.sessions.find((x) => x.id === S.active);
+    if (cur && cur.tab === 'launcher' && S.sessions.length > 1) { ev.preventDefault(); closeTab(S.active); return render(); }
     return;
   }
-  if (mod && ev.key === 'Enter' && S.editor) return go(() => save(ev.shiftKey));
-  if (mod && !ev.shiftKey && k === 'k') { ev.preventDefault(); S.active = 'vault'; S.view = 'hosts'; return render('#omni'); }
+  if (S.pal && /^Arrow(Up|Down)$/.test(ev.key)) { const items = [...win.querySelectorAll('.palette .mi')]; if (items.length) { ev.preventDefault(); const at = items.indexOf(document.activeElement); const nx = at < 0 ? items[0] : items[Math.max(0, Math.min(items.length - 1, at + (ev.key === 'ArrowDown' ? 1 : -1)))]; nx.focus(); } return; }
+  if (S.pal && ev.key === 'Enter' && document.activeElement?.id === 'pq') { const first = win.querySelector('.palette .mi'); if (first) { ev.preventDefault(); first.click(); } return; }
+  if (mod && ev.key === 'Enter' && S.editor && !S.confirm) return go(() => save(ev.shiftKey));
+  if (mod && !ev.shiftKey && k === 'k') { ev.preventDefault(); if (S.pal) { S.pal = false; return render(); } S.pal = true; S.pq = S.query; return render('#pq'); }
   if (mod && !ev.shiftKey && k === ',') return go(() => { S.active = 'vault'; S.view = 'settings'; });
   if (mod && !ev.shiftKey && /^[1-9]$/.test(ev.key)) { const s = S.sessions[Number(ev.key) - 1]; if (s) return go(() => { S.active = s.id; }); }
   if (mod && ev.shiftKey) {
     const map = { h: () => { S.active = 'vault'; }, e: () => { S.active = 'files'; }, u: () => { S.util = !S.util; }, l: () => { S.locked = !S.locked; },
-      n: () => { S.active = 'vault'; S.view = 'hosts'; openEditor(null); }, t: () => { const s = { id: 's' + seq++, tab: 'launcher' }; S.sessions.push(s); S.active = s.id; },
-      f: () => { S.utab = 'find'; S.util = true; } };
+      n: () => { if (S.editor && JSON.stringify(S.editor.draft) !== S.editor.orig) { S.confirm = true; return; } S.active = 'vault'; S.view = 'hosts'; openEditor(null); }, t: () => { const s = { id: 's' + seq++, tab: 'launcher' }; S.sessions.push(s); S.active = s.id; },
+      f: () => { S.utab = 'find'; S.util = true; }, m: () => { S.utab = 'files'; S.util = true; } };
     if (map[k]) return go(map[k]);
   }
-  if (S.active === 'files' && ev.key === 'F5' && !inField) return go(() => transfer(S.files.focus === 'L' ? 'up' : 'down'));
+  const frow = document.activeElement?.closest?.('tr[data-act="frow"]');
+  if (S.active === 'files' && frow) {
+    if (/^Arrow(Up|Down)$/.test(ev.key)) { ev.preventDefault(); const nx = ev.key === 'ArrowDown' ? frow.nextElementSibling : frow.previousElementSibling; if (nx && nx.matches('tr[data-act="frow"]')) nx.focus(); return; }
+    if (ev.key === ' ') { ev.preventDefault(); const side = frow.dataset.side, nm = frow.dataset.id, arr = S.files[side === 'L' ? 'selL' : 'selR']; const i = arr.indexOf(nm); if (i < 0) arr.push(nm); else arr.splice(i, 1); S.files.focus = side; return render(`tr[data-act="frow"][data-side="${side}"][data-id="${CSS.escape(nm)}"]`); }
+    if (ev.key === 'Tab') { ev.preventDefault(); const other = frow.dataset.side === 'L' ? 'R' : 'L'; S.files.focus = other; return render(`tr[data-act="frow"][data-side="${other}"]`); }
+  }
+  if (S.active === 'files' && ev.key === 'F5' && !inField) return go(() => transfer(S.files.focus === 'L' ? 'up' : 'down', ev.shiftKey));
   const card = document.activeElement?.closest?.('[data-act="card"]');
   if (card && !inField) {
     if (ev.key === 'Enter') return go(() => connect(card.dataset.id));
@@ -1069,7 +1112,9 @@ document.getElementById('themeToggle').addEventListener('click', () => {
   const dark = S.theme ? S.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   S.theme = dark ? 'light' : 'dark'; render();
 });
+window.addEventListener('resize', fit);
 render();
+fit();
 </script>
 </body>
 </html>
