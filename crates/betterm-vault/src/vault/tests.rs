@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use betterm_crypto::constants::{
+    ARGON2ID_CEILING_ITERATIONS, ARGON2ID_CEILING_MEMORY_KIB, ARGON2ID_CEILING_PARALLELISM,
     ARGON2ID_FLOOR_ITERATIONS, ARGON2ID_FLOOR_MEMORY_KIB, ARGON2ID_FLOOR_PARALLELISM,
 };
 use betterm_crypto::{
@@ -603,6 +604,177 @@ fn malformed_files_are_format_errors() {
             Some(VaultError::Format),
             "{name}: open"
         );
+    }
+}
+
+/// The KDF fields sit in the body right after the header: kdf_id at 44, memory_kib 45..49, iterations 49..53
+/// and parallelism 53..57 (see the offsets comment above `sampled_offsets_through_a_real_unlock_fail_with_the_expected_error`).
+/// Each out-of-range value must be a format error from `file::parse` and from `Vault::open`, and the check
+/// runs before any Argon2 work (rule 14). Removing the `validate_kdf_params` call in `file/parse.rs` makes
+/// this test fail.
+#[test]
+fn out_of_range_kdf_fields_are_format_errors_before_argon2() {
+    let dir = TestDir::new("kdf-range");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(9, 22)).expect("put");
+    vault.lock();
+    let original = fs::read(&path).expect("read");
+
+    let with_u32 = |offset: usize, value: u32| {
+        let mut bytes = original.clone();
+        bytes[offset..offset + 4].copy_from_slice(&value.to_be_bytes());
+        bytes
+    };
+    let cases: Vec<(&str, Vec<u8>)> = vec![
+        (
+            "memory below the floor",
+            with_u32(45, ARGON2ID_FLOOR_MEMORY_KIB - 1),
+        ),
+        (
+            "memory above the ceiling",
+            with_u32(45, ARGON2ID_CEILING_MEMORY_KIB + 1),
+        ),
+        ("memory zero", with_u32(45, 0)),
+        (
+            "iterations below the floor",
+            with_u32(49, ARGON2ID_FLOOR_ITERATIONS - 1),
+        ),
+        (
+            "iterations above the ceiling",
+            with_u32(49, ARGON2ID_CEILING_ITERATIONS + 1),
+        ),
+        ("parallelism zero", with_u32(53, 0)),
+        (
+            "parallelism above the ceiling",
+            with_u32(53, ARGON2ID_CEILING_PARALLELISM + 1),
+        ),
+    ];
+    let broken_path = dir.other_path("kdf-range.bmv");
+    for (name, bytes) in cases {
+        assert_eq!(
+            file::parse(&bytes).err(),
+            Some(VaultError::Format),
+            "{name}: parse"
+        );
+        fs::write(&broken_path, &bytes).expect("write");
+        assert_eq!(
+            Vault::open(&broken_path, secret(PASSWORD)).err(),
+            Some(VaultError::Format),
+            "{name}: open"
+        );
+    }
+}
+
+/// The canary values of the test below. Each one is written into a different kind of record.
+const CANARY_MASTER: &str = "canary-master-password-4e1d";
+const CANARY_HOST_PASSWORD: &str = "canary-host-password-9a72";
+const CANARY_HOSTNAME: &str = "canary-host-1d6e.example.test";
+const CANARY_NAME: &str = "canary-name-ab90";
+const CANARY_USERNAME: &str = "canary-user-0e2f";
+const CANARY_TAG: &str = "canary-tag-77c1";
+const CANARY_KEY_BODY: &str = "canary-key-body-c3f0";
+const CANARY_PASSPHRASE: &str = "canary-passphrase-58bb";
+const CANARY_FINGERPRINT: &str = "SHA256:canary-fingerprint-e6a4";
+
+/// The raw bytes of a canary, its lower-case hex and its upper-case hex. Each form must be absent from every
+/// file of a vault. Base64 is checked in the core integration test, where the base64 crate is available.
+fn canary_forms(canary: &str) -> Vec<Vec<u8>> {
+    let raw = canary.as_bytes().to_vec();
+    let lower: String = raw.iter().map(|byte| format!("{byte:02x}")).collect();
+    vec![
+        raw,
+        lower.to_ascii_uppercase().into_bytes(),
+        lower.into_bytes(),
+    ]
+}
+
+#[test]
+fn canaries_in_every_record_kind_never_reach_the_file_in_any_form() {
+    let dir = TestDir::new("canary-vault");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(CANARY_MASTER), floor()).expect("create");
+
+    let mut host = host_with(3, 2200);
+    host.name = CANARY_NAME.to_owned();
+    host.hostname = CANARY_HOSTNAME.to_owned();
+    host.username = Some(CANARY_USERNAME.to_owned());
+    host.tags = vec![CANARY_TAG.to_owned()];
+    host.auth = HostAuth::Password(secret(CANARY_HOST_PASSWORD));
+    vault.put_host(host).expect("put host");
+
+    let mut key = ssh_key_with(4, Some(CANARY_PASSPHRASE));
+    key.pem = SecretBytes::new(
+        format!("-----BEGIN OPENSSH PRIVATE KEY-----\n{CANARY_KEY_BODY}\n").into_bytes(),
+    );
+    vault.put_ssh_key(key).expect("put key");
+
+    let mut known = known_with(5);
+    known.hostname = CANARY_HOSTNAME.to_owned();
+    known.fingerprint = CANARY_FINGERPRINT.to_owned();
+    vault.put_known_host(known).expect("put known host");
+    vault.lock();
+
+    let file_bytes = fs::read(&path).expect("read");
+    // The scan must be able to find a canary that is there: the same forms are found in a control buffer.
+    assert!(
+        canary_forms(CANARY_NAME)
+            .iter()
+            .any(|form| contains(CANARY_NAME.as_bytes(), form))
+    );
+    let canaries = [
+        CANARY_MASTER,
+        CANARY_HOST_PASSWORD,
+        CANARY_HOSTNAME,
+        CANARY_NAME,
+        CANARY_USERNAME,
+        CANARY_TAG,
+        CANARY_KEY_BODY,
+        CANARY_PASSPHRASE,
+        CANARY_FINGERPRINT,
+    ];
+    for canary in canaries {
+        for form in canary_forms(canary) {
+            assert!(
+                !contains(&file_bytes, &form),
+                "the canary {canary} appears in the file in one of its forms"
+            );
+        }
+    }
+    assert!(contains(&file_bytes, b"BMVAULT1"));
+}
+
+#[test]
+fn a_failed_atomic_write_leaves_no_temporary_file_and_no_canary() {
+    let dir = TestDir::new("canary-temp");
+    // A non-empty folder as the target: the rename fails on every platform, after the temporary file is written.
+    let target = dir.other_path("target.bmv");
+    fs::create_dir_all(target.join("occupied")).expect("the blocking folder");
+    let error = crate::file::write_atomic(&target, CANARY_MASTER.as_bytes());
+    assert!(
+        error.is_err(),
+        "the write must fail when the target is a folder"
+    );
+
+    let temp = dir.other_path(".target.bmv.tmp");
+    assert!(!temp.exists(), "the temporary file was not removed");
+    let names: Vec<PathBuf> = fs::read_dir(dir.0.as_path())
+        .expect("list")
+        .map(|entry| entry.expect("entry").path())
+        .collect();
+    for name in names {
+        if name.is_file() {
+            let bytes = fs::read(&name).expect("read");
+            for form in canary_forms(CANARY_MASTER) {
+                assert!(
+                    !contains(&bytes, &form),
+                    "a canary is left in {}",
+                    name.display()
+                );
+            }
+        }
     }
 }
 
