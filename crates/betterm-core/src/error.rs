@@ -1,5 +1,6 @@
 use core::fmt;
 
+use betterm_sftp::SftpError;
 use betterm_ssh::SshError;
 use serde::Serialize;
 use thiserror::Error;
@@ -30,6 +31,16 @@ pub enum ErrorCode {
     InvalidInput,
     /// The operation has no implementation yet.
     NotImplemented,
+    /// An SFTP operation failed for a reason that has no code of its own. The detail is always absent.
+    SftpFailed,
+    /// An SFTP operation would replace an existing file or folder, so it did not run. The detail is always absent.
+    PathExists,
+    /// The server or this system refused the operation. The detail is always absent.
+    PermissionDenied,
+    /// The SFTP session is closed or unknown, so the operation cannot run. The detail is always absent.
+    SftpClosed,
+    /// An SFTP path is empty or holds a NUL byte. The detail is always absent.
+    InvalidPath,
 }
 
 impl ErrorCode {
@@ -46,6 +57,11 @@ impl ErrorCode {
             Self::NotFound => "not-found",
             Self::InvalidInput => "invalid-input",
             Self::NotImplemented => "not-implemented",
+            Self::SftpFailed => "sftp-failed",
+            Self::PathExists => "path-exists",
+            Self::PermissionDenied => "permission-denied",
+            Self::SftpClosed => "sftp-closed",
+            Self::InvalidPath => "invalid-path",
         }
     }
 }
@@ -118,11 +134,57 @@ impl From<SshError> for CoreError {
     }
 }
 
+/// Maps every betterm-sftp error to a contract code. The SFTP codes carry no detail. An SSH error that comes out of
+/// opening the SFTP connection keeps the mapping of [`SshError`], so a host key prompt still gets its fingerprint.
+impl From<SftpError> for CoreError {
+    fn from(error: SftpError) -> Self {
+        match error {
+            // A missing file or folder is reported with the code the contract already has for a missing target.
+            SftpError::NotFound => Self::of(ErrorCode::NotFound),
+            SftpError::PathExists => Self::of(ErrorCode::PathExists),
+            SftpError::PermissionDenied => Self::of(ErrorCode::PermissionDenied),
+            SftpError::Closed => Self::of(ErrorCode::SftpClosed),
+            SftpError::InvalidPath => Self::of(ErrorCode::InvalidPath),
+            SftpError::Failed(_) => Self::of(ErrorCode::SftpFailed),
+            SftpError::Ssh(error) => Self::from(error),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn every_sftp_error_maps_to_its_contract_code_with_no_detail() {
+        let cases = [
+            (SftpError::NotFound, "not-found"),
+            (SftpError::PathExists, "path-exists"),
+            (SftpError::PermissionDenied, "permission-denied"),
+            (SftpError::Closed, "sftp-closed"),
+            (SftpError::InvalidPath, "invalid-path"),
+            (SftpError::Failed("a fixed phrase"), "sftp-failed"),
+        ];
+        for (error, code) in cases {
+            let mapped = CoreError::from(error);
+            assert_eq!(mapped.code().as_str(), code);
+            assert_eq!(mapped.detail(), None);
+        }
+    }
+
+    #[test]
+    fn an_ssh_error_from_an_sftp_open_keeps_its_host_key_mapping() {
+        let unknown = CoreError::from(SftpError::Ssh(SshError::HostKeyUnknown {
+            fingerprint: "SHA256:abc".to_owned(),
+        }));
+        assert_eq!(unknown.code(), ErrorCode::HostKeyUnknown);
+        assert_eq!(unknown.detail(), Some("SHA256:abc"));
+        let refused = CoreError::from(SftpError::Ssh(SshError::AuthFailed));
+        assert_eq!(refused.code(), ErrorCode::AuthFailed);
+        assert_eq!(refused.detail(), None);
+    }
 
     #[test]
     fn every_ssh_error_maps_to_its_contract_code() {
@@ -212,6 +274,11 @@ mod tests {
             ErrorCode::NotFound,
             ErrorCode::InvalidInput,
             ErrorCode::NotImplemented,
+            ErrorCode::SftpFailed,
+            ErrorCode::PathExists,
+            ErrorCode::PermissionDenied,
+            ErrorCode::SftpClosed,
+            ErrorCode::InvalidPath,
         ];
         for code in codes {
             assert_eq!(

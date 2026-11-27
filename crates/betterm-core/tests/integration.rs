@@ -92,7 +92,7 @@ async fn a_confirmed_host_key_opens_a_shell_that_streams_output() {
             port,
             username: user,
             tags: Vec::new(),
-            auth: HostAuth::Password(SecretString::new(password)),
+            auth: Some(HostAuth::Password(SecretString::new(password))),
         })
         .expect("the fixture host is valid");
 
