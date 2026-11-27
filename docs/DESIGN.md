@@ -251,7 +251,7 @@ Linux and Windows first, macOS second. On macOS, application commands use Cmd. T
 | Action | Linux, Windows | macOS |
 |---|---|---|
 | Command palette | Ctrl K | Cmd K |
-| New host | Ctrl Shift N | Cmd Shift N |
+| New host | Ctrl Shift N | Cmd N |
 | New session tab | Ctrl Shift T | Cmd T |
 | Close tab | Ctrl Shift W | Cmd W |
 | Next, previous tab | Ctrl Tab, Ctrl Shift Tab | Ctrl Tab, Ctrl Shift Tab |
@@ -260,7 +260,7 @@ Linux and Windows first, macOS second. On macOS, application commands use Cmd. T
 | Reconnect tab | Ctrl Shift R | Cmd Shift R |
 | Snippet runner (v0.2) | Ctrl Shift S | Cmd Shift S |
 | Find in scrollback | Ctrl Shift F | Cmd F |
-| SFTP panel show or hide | Ctrl Shift E | Cmd Shift E |
+| SFTP panel show or hide | Ctrl Shift M | Cmd Shift M |
 | Sidebar show or hide | Ctrl Shift B | Cmd Shift B |
 | Copy, paste in terminal | Ctrl Shift C, Ctrl Shift V | Cmd C, Cmd V |
 | Terminal font size | Ctrl =, Ctrl -, Ctrl 0 | Cmd =, Cmd -, Cmd 0 |
@@ -364,13 +364,13 @@ Question numbers stay stable because `ARCHITECTURE.md` cites questions 3 and 12.
 
 ## 12. Layout conventions
 
-The layout and keyboard conventions for the desktop window, with their status and screen, are in `docs/design/ux-conventions.md`, which also holds the shortcut table for Mod (Cmd on macOS, Ctrl elsewhere). This section summarizes the window regions. Labels follow rule 15 of the root rules file. The opening status line of this document says no screen is implemented yet. The labels below mark the desktop shell as Implemented (M1), so that status line needs an update when the maintainer agrees.
+The layout and keyboard conventions for the desktop window, with their status and screen, are in `docs/design/ux-conventions.md`, which also holds the shortcut table for Mod (Cmd on macOS, Ctrl elsewhere). This section summarizes the window regions. Labels follow rule 15 of the root rules file. The opening status line of this document says no screen is implemented yet. The labels below mark the desktop shell as Implemented (SSH slice), so that status line needs an update when the maintainer agrees.
 
-- **Hosts area (5.1).** The search field, the group listing and the group names are Implemented (M1). The labelled New host button with its chevron menu (New host, Import hosts, New group) is Planned (M1). Quick connect, in the palette and the hosts context menu, is Planned (M2).
-- **Tab bar (5.9).** Tabs with a status dot, a close control and an activity dot are Implemented (M1). A host picker on the plus control is Planned (M1). Today the plus control opens the palette.
-- **Terminal header (4).** The address is Implemented (M1). The host name in the header is Planned (M1). The search icon and the SFTP panel toggle are Planned (M2). The more menu is Planned (M1).
-- **Status bar (4).** The connection state and the session time are Implemented (M1). Encoding and terminal size are Planned (M1). Latency is Planned (M2).
-- **Command palette (5.11).** The shell is Implemented (M1). The palette action that sends Ctrl K to the terminal is Planned (M1). Recent items and the rest of the polish are Planned (M4).
+- **Hosts area (5.1).** The search field, the group listing and the group names are Implemented (SSH slice). The labelled New host button with its chevron menu (New host, Import hosts, New group) is Planned (M1). Quick connect, in the palette and the hosts context menu, is Planned (M2).
+- **Tab bar (5.9).** Tabs with a status dot, a close control and an activity dot are Implemented (SSH slice). A host picker on the plus control is Planned (M1). Today the plus control opens the palette.
+- **Terminal header (4).** The address is Implemented (SSH slice). The host name in the header is Planned (M1). The search icon and the SFTP panel toggle are Planned (M2). The more menu is Planned (M1).
+- **Status bar (4).** The connection state and the session time are Implemented (SSH slice). Encoding and terminal size are Planned (M1). Latency is Planned (M2).
+- **Command palette (5.11).** The shell is Implemented (SSH slice). The palette action that sends Ctrl K to the terminal is Planned (M1). Recent items and the rest of the polish are Planned (M4).
 - **Window (3).** Workspaces, split view, focus mode and command broadcast are Planned (M2). The SFTP side panel is Planned (M2) for its contents and toggle. Dual-pane SFTP is Planned (M4).
 
 The Shift variants of the shell keys on Linux and Windows, and the SFTP toggle key, are open conflicts in `docs/design/ux-conventions.md`. Section 6 of this document is unchanged.

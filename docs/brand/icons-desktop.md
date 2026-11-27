@@ -16,7 +16,7 @@ Colors come from `docs/design/tokens.json` (dark theme). The tile is `#1C222B` (
 Run from the repository root:
 
 ```sh
-BETTERM_ICON_DEPS=/tmp/claude-0/betterm-brand node apps/desktop-assets/scripts/build-icons.mjs
+BETTERM_ICON_DEPS=<dir with sharp installed> node apps/desktop-assets/scripts/build-icons.mjs
 ```
 
 `BETTERM_ICON_DEPS` names a directory whose `node_modules` holds `sharp` (0.35.5) and `png-to-ico` (3.0.2). They are not repository dependencies. Without the variable, the script looks in the current directory. Node 22 is required. The script writes 31 files and exits with 0 on success.

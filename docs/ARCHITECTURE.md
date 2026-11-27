@@ -228,7 +228,7 @@ Status: Decided (ADR 0002, 0009), M1; Snippet and PortForward are M2. Secret fie
 | Snippet (M2) | name, tags, group references, body | body: `SecretString` |
 | PortForward (M2) | label, kind (`local` or `remote` only), bind address and port, target, host reference | none |
 
-Device-local state stays outside the vault: window geometry, backend selection, and backend credentials, which go to the OS keychain (Q15).
+Device-local state stays outside the vault: window geometry, backend selection, and backend credentials. Where backend credentials are stored, the OS keychain or the vault, is open (Q15).
 
 ### 7.4 Vault header
 
