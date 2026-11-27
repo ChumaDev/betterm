@@ -2,16 +2,21 @@
 # Runs the ignored betterm-ssh and betterm-sftp integration tests against a throwaway OpenSSH server.
 #
 # Run as root. The script creates the test user bmtest with its password and an ed25519 key pair, makes a host
-# key, and writes an sshd configuration with the sftp subsystem. All of these live in /tmp/claude-0/betterm-sshd/.
-# It starts sshd on 127.0.0.1:2222, runs `cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored`, and
-# stops sshd on exit.
+# key, and writes an sshd configuration with the sftp subsystem. All of these live in a fixture directory:
+# $BETTERM_SSH_FIXTURE_DIR when it is set (CI sets it), otherwise a new directory from mktemp. The directory is
+# not removed on exit, so a second run reuses the keys. It starts sshd on 127.0.0.1:2222, runs
+# `cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored`, and stops sshd on exit.
 #
 # The user bmtest and its password exist for these tests only. They are not real credentials, and nothing else
 # uses them. The script is idempotent: a second run reuses the user and the keys, rewrites the configuration,
 # and stops any sshd that an earlier run left behind.
 set -euo pipefail
 
-readonly FIXTURE_DIR="/tmp/claude-0/betterm-sshd"
+FIXTURE_DIR="${BETTERM_SSH_FIXTURE_DIR:-}"
+if [[ -z "$FIXTURE_DIR" ]]; then
+    FIXTURE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/betterm-sshd.XXXXXX")"
+fi
+readonly FIXTURE_DIR
 readonly SSH_PORT=2222
 readonly TEST_USER="bmtest"
 # Throwaway password for the test user only.
@@ -148,7 +153,7 @@ main() {
     export BETTERM_TEST_HOME
 
     cd "$REPO_ROOT"
-    cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored
+    cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored
 }
 
 main "$@"

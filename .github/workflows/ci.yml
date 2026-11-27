@@ -115,8 +115,49 @@ jobs:
       - name: Check on the minimum supported Rust version
         run: cargo check --workspace --all-targets --locked
 
-  # apps/ui is Planned (M1) and is not in the repository yet. Until it is, the install step fails,
-  # because there is no package.json or pnpm-lock.yaml to install from (docs/i18n/README.md).
+  # Runs the ignored SSH, SFTP and core integration tests against a local OpenSSH server (scripts/ssh-integration.sh).
+  # The script needs root for useradd and sshd, so cargo also runs as root here. Ownership is handed back afterwards.
+  ssh-integration:
+    name: ssh integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install the OpenSSH server
+        run: sudo apt-get update && sudo apt-get install -y openssh-server
+
+      - name: Run the SSH, SFTP and core integration tests
+        env:
+          BETTERM_SSH_FIXTURE_DIR: ${{ runner.temp }}/betterm-sshd
+        run: sudo -E env "PATH=$PATH" bash scripts/ssh-integration.sh
+
+      - name: Hand the build directory back to the runner
+        if: always()
+        run: sudo chown -R "$(id -u):$(id -g)" target || true
+
+  # Exhaustive check of the folder sync protocol (ADR 0005 to 0007). The model is its own workspace, so it is run
+  # with its own manifest. It takes about 4 minutes at the bounds in models/protocol/src/main.rs.
+  protocol-model:
+    name: protocol model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: models/protocol
+
+      - name: Check every property of the folder protocol model
+        run: cargo run --release --locked --manifest-path models/protocol/Cargo.toml
+
+  # apps/ui is in the repository. The job checks the generated message module and the locale parity, runs the UI
+  # tests, and builds the UI.
   ui:
     name: ui
     runs-on: ubuntu-latest
