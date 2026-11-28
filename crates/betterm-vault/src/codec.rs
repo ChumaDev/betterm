@@ -49,6 +49,20 @@ pub(crate) fn encode_payload(payload: &Payload) -> Result<Zeroizing<Vec<u8>>, Va
     for parent in &payload.parents {
         writer.raw(&parent.0);
     }
+    write_body(&mut writer, payload)?;
+    Ok(Zeroizing::new(writer.finish()))
+}
+
+/// The body of a payload, without the record fields. Two records with equal body bytes hold the same content
+/// (ADR 0007, identical-body forks).
+pub(crate) fn body_bytes(payload: &Payload) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    let mut writer = Writer::new();
+    write_body(&mut writer, payload)?;
+    Ok(Zeroizing::new(writer.finish()))
+}
+
+/// Writes the body tag and the body of a payload.
+fn write_body(writer: &mut Writer, payload: &Payload) -> Result<(), VaultError> {
     match &payload.body {
         Body::Tombstone => writer.u8(BODY_TOMBSTONE),
         Body::Item(item) => {
@@ -56,10 +70,10 @@ pub(crate) fn encode_payload(payload: &Payload) -> Result<Zeroizing<Vec<u8>>, Va
                 return Err(VaultError::Integrity);
             }
             writer.u8(BODY_ITEM);
-            encode_item(&mut writer, item)?;
+            encode_item(writer, item)?;
         }
     }
-    Ok(Zeroizing::new(writer.finish()))
+    Ok(())
 }
 
 /// Decodes a payload. The caller checks it against the envelope (`Payload::check_against`).

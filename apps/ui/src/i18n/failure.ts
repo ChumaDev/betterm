@@ -43,6 +43,8 @@ export function failureText(t: TranslateFn, code: string, host: string): string 
       return t('error-recovery-invalid');
     case 'vault-integrity':
       return t('error-vault-integrity');
+    case 'vault-fork':
+      return t('error-vault-fork');
     case 'vault-io':
       return t('error-vault-io');
     default:

@@ -1,11 +1,15 @@
+//! The contract codes and the error that carries them. The mappings from the lower crates' errors are in
+//! `error/map.rs`, and their tests are in `error/tests.rs`.
+
 use core::fmt;
 
-use betterm_crypto::CryptoError;
-use betterm_sftp::SftpError;
-use betterm_ssh::SshError;
-use betterm_vault::VaultError;
 use serde::Serialize;
 use thiserror::Error;
+
+mod map;
+
+#[cfg(test)]
+mod tests;
 
 /// The codes of the IPC contract, as they appear in the `code` field of a [`CoreError`].
 ///
@@ -56,6 +60,9 @@ pub enum ErrorCode {
     RecoveryInvalid,
     /// The vault file fails its integrity check, or its layout is malformed. The detail is always absent.
     VaultIntegrity,
+    /// The item has two versions whose bodies differ. Nothing was changed, and the user has to choose one. The
+    /// detail is always absent.
+    VaultFork,
     /// The vault file could not be read or written, or the operating system random source failed. The detail is
     /// always absent.
     VaultIo,
@@ -86,6 +93,7 @@ impl ErrorCode {
             Self::WrongPassword => "wrong-password",
             Self::RecoveryInvalid => "recovery-invalid",
             Self::VaultIntegrity => "vault-integrity",
+            Self::VaultFork => "vault-fork",
             Self::VaultIo => "vault-io",
         }
     }
@@ -129,254 +137,5 @@ impl CoreError {
     #[must_use]
     pub fn detail(&self) -> Option<&str> {
         self.detail.as_deref()
-    }
-}
-
-/// Maps every betterm-vault error to a contract code. The vault codes carry no detail.
-///
-/// `NotFound` maps to `not-found`, which is right for an item. Opening or restoring a vault maps a missing file to
-/// `vault-absent` before this mapping runs. A failed random source is `vault-io`, and every other crypto failure is
-/// `vault-integrity`, because the file or its keys did not check out.
-impl From<VaultError> for CoreError {
-    fn from(error: VaultError) -> Self {
-        let code = match error {
-            VaultError::NotImplemented => ErrorCode::NotImplemented,
-            VaultError::WrongPassword => ErrorCode::WrongPassword,
-            VaultError::RecoveryInvalid => ErrorCode::RecoveryInvalid,
-            VaultError::NotFound => ErrorCode::NotFound,
-            // The core removes a key only when no host refers to it, and it ignores this refusal. No command returns
-            // it, so the code is a fixed fallback.
-            VaultError::InUse => ErrorCode::InvalidInput,
-            VaultError::AlreadyExists => ErrorCode::VaultExists,
-            VaultError::Io(_) | VaultError::Crypto(CryptoError::RandomSource) => ErrorCode::VaultIo,
-            VaultError::Format | VaultError::Integrity | VaultError::Crypto(_) => {
-                ErrorCode::VaultIntegrity
-            }
-        };
-        Self::of(code)
-    }
-}
-
-/// Maps every betterm-ssh error to a contract code. The mapping is fixed, so the UI sees the same code for the
-/// same failure.
-///
-/// The host key errors keep the fingerprint of the presented key as their detail, except
-/// [`SshError::HostKeyRejected`], which has no fingerprint and maps to `host-key-rejected` with no detail.
-///
-/// Two betterm-ssh errors have no contract code of their own, so they map to the nearest one:
-/// [`SshError::Protocol`] to `unreachable` (the peer did not complete the session), and [`SshError::InvalidKey`] to
-/// `invalid-input`.
-impl From<SshError> for CoreError {
-    fn from(error: SshError) -> Self {
-        match error {
-            SshError::HostKeyUnknown { fingerprint } => {
-                Self::new(ErrorCode::HostKeyUnknown, Some(fingerprint))
-            }
-            SshError::HostKeyChanged { fingerprint } => {
-                Self::new(ErrorCode::HostKeyChanged, Some(fingerprint))
-            }
-            SshError::HostKeyRejected => Self::of(ErrorCode::HostKeyRejected),
-            SshError::AuthFailed => Self::of(ErrorCode::AuthFailed),
-            SshError::Unreachable | SshError::Protocol => Self::of(ErrorCode::Unreachable),
-            SshError::Closed => Self::of(ErrorCode::SessionClosed),
-            SshError::InvalidKey | SshError::InvalidInput => Self::of(ErrorCode::InvalidInput),
-        }
-    }
-}
-
-/// Maps every betterm-sftp error to a contract code. The SFTP codes carry no detail. An SSH error that comes out of
-/// opening the SFTP connection keeps the mapping of [`SshError`], so a host key prompt still gets its fingerprint.
-impl From<SftpError> for CoreError {
-    fn from(error: SftpError) -> Self {
-        match error {
-            // A missing file or folder is reported with the code the contract already has for a missing target.
-            SftpError::NotFound => Self::of(ErrorCode::NotFound),
-            SftpError::PathExists => Self::of(ErrorCode::PathExists),
-            SftpError::PermissionDenied => Self::of(ErrorCode::PermissionDenied),
-            SftpError::Closed => Self::of(ErrorCode::SftpClosed),
-            SftpError::InvalidPath => Self::of(ErrorCode::InvalidPath),
-            SftpError::Failed(_) => Self::of(ErrorCode::SftpFailed),
-            SftpError::Ssh(error) => Self::from(error),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    #[test]
-    fn every_sftp_error_maps_to_its_contract_code_with_no_detail() {
-        let cases = [
-            (SftpError::NotFound, "not-found"),
-            (SftpError::PathExists, "path-exists"),
-            (SftpError::PermissionDenied, "permission-denied"),
-            (SftpError::Closed, "sftp-closed"),
-            (SftpError::InvalidPath, "invalid-path"),
-            (SftpError::Failed("a fixed phrase"), "sftp-failed"),
-        ];
-        for (error, code) in cases {
-            let mapped = CoreError::from(error);
-            assert_eq!(mapped.code().as_str(), code);
-            assert_eq!(mapped.detail(), None);
-        }
-    }
-
-    #[test]
-    fn an_ssh_error_from_an_sftp_open_keeps_its_host_key_mapping() {
-        let unknown = CoreError::from(SftpError::Ssh(SshError::HostKeyUnknown {
-            fingerprint: "SHA256:abc".to_owned(),
-        }));
-        assert_eq!(unknown.code(), ErrorCode::HostKeyUnknown);
-        assert_eq!(unknown.detail(), Some("SHA256:abc"));
-        let refused = CoreError::from(SftpError::Ssh(SshError::AuthFailed));
-        assert_eq!(refused.code(), ErrorCode::AuthFailed);
-        assert_eq!(refused.detail(), None);
-    }
-
-    #[test]
-    fn every_ssh_error_maps_to_its_contract_code() {
-        let cases = [
-            (
-                SshError::HostKeyUnknown {
-                    fingerprint: "SHA256:x".to_owned(),
-                },
-                ErrorCode::HostKeyUnknown,
-            ),
-            (
-                SshError::HostKeyChanged {
-                    fingerprint: "SHA256:x".to_owned(),
-                },
-                ErrorCode::HostKeyChanged,
-            ),
-            (SshError::HostKeyRejected, ErrorCode::HostKeyRejected),
-            (SshError::AuthFailed, ErrorCode::AuthFailed),
-            (SshError::Unreachable, ErrorCode::Unreachable),
-            (SshError::Protocol, ErrorCode::Unreachable),
-            (SshError::Closed, ErrorCode::SessionClosed),
-            (SshError::InvalidKey, ErrorCode::InvalidInput),
-            (SshError::InvalidInput, ErrorCode::InvalidInput),
-        ];
-        for (error, code) in cases {
-            assert_eq!(CoreError::from(error).code(), code);
-        }
-    }
-
-    #[test]
-    fn host_key_unknown_and_changed_carry_the_presented_fingerprint() {
-        let unknown = CoreError::from(SshError::HostKeyUnknown {
-            fingerprint: "SHA256:abc".to_owned(),
-        });
-        assert_eq!(unknown.detail(), Some("SHA256:abc"));
-        let changed = CoreError::from(SshError::HostKeyChanged {
-            fingerprint: "SHA256:abc".to_owned(),
-        });
-        assert_eq!(changed.code(), ErrorCode::HostKeyChanged);
-        assert_eq!(changed.detail(), Some("SHA256:abc"));
-    }
-
-    #[test]
-    fn host_key_rejected_maps_to_its_own_code_with_no_detail() {
-        let rejected = CoreError::from(SshError::HostKeyRejected);
-        assert_eq!(rejected.code(), ErrorCode::HostKeyRejected);
-        assert_eq!(rejected.code().as_str(), "host-key-rejected");
-        assert_ne!(rejected.code(), ErrorCode::HostKeyChanged);
-        assert_eq!(rejected.detail(), None);
-        assert_eq!(
-            serde_json::to_value(&rejected).expect("serializes"),
-            json!({ "code": "host-key-rejected", "detail": null })
-        );
-    }
-
-    #[test]
-    fn errors_without_a_fingerprint_carry_no_detail() {
-        assert_eq!(CoreError::from(SshError::AuthFailed).detail(), None);
-        assert_eq!(CoreError::from(SshError::Unreachable).detail(), None);
-        assert_eq!(CoreError::from(SshError::Protocol).detail(), None);
-        assert_eq!(CoreError::from(SshError::HostKeyRejected).detail(), None);
-    }
-
-    #[test]
-    fn the_serialized_shape_is_code_and_detail() {
-        let unknown = CoreError::new(ErrorCode::HostKeyUnknown, Some("SHA256:abc".to_owned()));
-        assert_eq!(
-            serde_json::to_value(&unknown).expect("serializes"),
-            json!({ "code": "host-key-unknown", "detail": "SHA256:abc" })
-        );
-        let plain = CoreError::of(ErrorCode::NotFound);
-        assert_eq!(
-            serde_json::to_value(&plain).expect("serializes"),
-            json!({ "code": "not-found", "detail": null })
-        );
-    }
-
-    #[test]
-    fn every_code_serializes_as_its_contract_string() {
-        let codes = [
-            ErrorCode::HostKeyUnknown,
-            ErrorCode::HostKeyChanged,
-            ErrorCode::HostKeyRejected,
-            ErrorCode::AuthFailed,
-            ErrorCode::Unreachable,
-            ErrorCode::SessionClosed,
-            ErrorCode::NotFound,
-            ErrorCode::InvalidInput,
-            ErrorCode::NotImplemented,
-            ErrorCode::SftpFailed,
-            ErrorCode::PathExists,
-            ErrorCode::PermissionDenied,
-            ErrorCode::SftpClosed,
-            ErrorCode::InvalidPath,
-            ErrorCode::VaultLocked,
-            ErrorCode::VaultAbsent,
-            ErrorCode::VaultExists,
-            ErrorCode::WrongPassword,
-            ErrorCode::RecoveryInvalid,
-            ErrorCode::VaultIntegrity,
-            ErrorCode::VaultIo,
-        ];
-        for code in codes {
-            assert_eq!(
-                serde_json::to_value(code).expect("serializes"),
-                json!(code.as_str())
-            );
-        }
-        // The contract strings are unique, so no two codes share one.
-        let strings: std::collections::BTreeSet<&str> =
-            codes.iter().map(|code| code.as_str()).collect();
-        assert_eq!(strings.len(), codes.len());
-    }
-
-    #[test]
-    fn every_vault_error_maps_to_its_code_with_no_detail() {
-        let cases = [
-            (VaultError::NotImplemented, "not-implemented"),
-            (VaultError::WrongPassword, "wrong-password"),
-            (VaultError::RecoveryInvalid, "recovery-invalid"),
-            (VaultError::NotFound, "not-found"),
-            (VaultError::InUse, "invalid-input"),
-            (VaultError::AlreadyExists, "vault-exists"),
-            (VaultError::Io(std::io::ErrorKind::Other), "vault-io"),
-            (VaultError::Format, "vault-integrity"),
-            (VaultError::Integrity, "vault-integrity"),
-            (VaultError::Crypto(CryptoError::RandomSource), "vault-io"),
-            (
-                VaultError::Crypto(CryptoError::MacMismatch),
-                "vault-integrity",
-            ),
-        ];
-        for (error, code) in cases {
-            let mapped = CoreError::from(error);
-            assert_eq!(mapped.code().as_str(), code);
-            assert_eq!(mapped.detail(), None);
-        }
-    }
-
-    #[test]
-    fn the_message_names_the_code_and_never_the_detail() {
-        let error = CoreError::new(ErrorCode::HostKeyUnknown, Some("SHA256:abc".to_owned()));
-        assert_eq!(error.to_string(), "backend error: host-key-unknown");
     }
 }

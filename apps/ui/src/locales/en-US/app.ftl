@@ -314,4 +314,5 @@ error-vault-exists = A vault already exists. Unlock it instead.
 error-wrong-password = Could not unlock with this password.
 error-recovery-invalid = That recovery code does not match this vault.
 error-vault-integrity = Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.
+error-vault-fork = Two versions of this item differ. Betterm kept both and changed nothing. Choosing one is not available in this version yet.
 error-vault-io = Betterm could not read or write the vault. Check that its folder is available, then try again.

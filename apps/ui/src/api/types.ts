@@ -54,6 +54,7 @@ export type CoreErrorCode =
   | 'wrong-password'
   | 'recovery-invalid'
   | 'vault-integrity'
+  | 'vault-fork'
   | 'vault-io';
 
 /** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */

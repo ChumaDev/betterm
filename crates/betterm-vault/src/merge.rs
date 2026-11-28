@@ -7,9 +7,10 @@
 //! The function takes verified payloads, not envelopes. The item id is inside the encrypted payload
 //! (ADR 0007, Record format), so only a decrypted payload says which item a record belongs to.
 //!
-//! Done in M1: `heads` and its property tests (`merge/tests.rs`, run with the `merge` filter). Not yet
-//! done: the index keeps one head per item and still refuses a fork, and the identical-body resolution
-//! record is not written. Both change `vault/index.rs` and are the next step of M1 (ARCHITECTURE 13).
+//! Done in M1: `heads` and its property tests (`merge/tests.rs`, run with the `merge` filter). The index
+//! keeps every head of an item and marks a fork (`vault/index.rs`), and an identical-body fork is settled
+//! with one resolution record on open (`vault/settle.rs`). Not yet done: the user's choice of a body for a
+//! fork with different bodies (ARCHITECTURE 13).
 
 use std::collections::HashSet;
 

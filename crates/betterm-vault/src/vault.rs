@@ -7,8 +7,9 @@
 //!
 //! Known gaps in this pass, all Planned in the ADRs: the file holds no manifest and no high-water mark,
 //! so dropping whole records or rolling the file back is not detected here (ADR 0007, Manifest and
-//! High-water marks); a fork in the file is an integrity error, not a resolution (ADR 0007, Forks and
-//! resolution); key rotation is not implemented (key epoch 0 only).
+//! High-water marks); a fork whose bodies differ stays open, because the user's choice of a body is not
+//! built (ADR 0007, Forks and resolution); key rotation is not implemented (key epoch 0 only). A fork whose
+//! heads hold equal bodies is settled on open (`vault/settle.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -54,10 +55,13 @@ impl RecoveryCode {
 struct Entry {
     item_id: ItemId,
     item_type: ItemType,
-    /// The `record_id` of the current head.
+    /// The `record_id` of the head. When the item is forked, this is the first head in file order.
     head: RecordId,
-    /// The position of the head in `Vault::records`.
+    /// The position of that head in `Vault::records`.
     head_index: usize,
+    /// True when the item has more than one head with different bodies. Reads and writes of a forked item fail
+    /// with `VaultError::Fork` until the user resolves it (ADR 0007). Identical-body forks are settled on open.
+    forked: bool,
     /// The revision of the head. Reported to the caller; no decision reads it (CLAUDE.md rule 12).
     revision: u64,
     /// False when the head is a tombstone.
@@ -87,6 +91,7 @@ mod items;
 mod lifecycle;
 mod queries;
 mod records;
+mod settle;
 mod slots;
 
 use self::index::{index_records, open_record};
@@ -126,13 +131,15 @@ impl Vault {
         let VaultFile { header, records } = file;
         verify_header_mac(&vault_key, &header.message()?, &header.mac).map_err(mac_error)?;
         let entries = index_records(&vault_key, &header.vault_id, &records)?;
-        Ok(Self {
+        let mut vault = Self {
             path: path.to_owned(),
             header,
             vault_key,
             records,
             entries,
-        })
+        };
+        vault.settle_identical_forks()?;
+        Ok(vault)
     }
 }
 

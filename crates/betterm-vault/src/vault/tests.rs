@@ -511,9 +511,58 @@ fn secret_fields_and_keys_never_appear_in_the_file_as_plaintext() {
     assert!(contains(&file_bytes, b"BMVAULT1"));
 }
 
+/// A record of item 5 with no parent. Two such records make a fork (ADR 0007, Forks and resolution).
+fn root_record_payload(record_id: RecordId, port: u16) -> Payload {
+    Payload {
+        record_id,
+        item_id: ItemId([5; 16]),
+        item_type: ItemType::Host,
+        parents: Vec::new(),
+        revision: 1,
+        body: Body::Item(Item::Host(host_with(5, port))),
+    }
+}
+
 #[test]
-fn a_second_head_or_a_foreign_parent_is_an_integrity_error() {
-    let dir = TestDir::new("fork");
+fn a_fork_with_different_bodies_opens_and_blocks_reads_and_writes() {
+    let dir = TestDir::new("fork-open");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(5, 22)).expect("put");
+    let key = copy_key(&vault.vault_key);
+
+    let second_root = root_record_payload(RecordId([0xF0; 16]), 23);
+    let forked = vault.seal_payload(&second_root).expect("seal");
+    let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
+    records.push(&forked);
+    let bytes = file::encode(&vault.header, &records).expect("encode");
+    fs::write(&path, &bytes).expect("write the forked file");
+
+    let mut reopened = load_bytes(&path, &bytes, &key).expect("a fork with different bodies opens");
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        bytes,
+        "opening a fork writes nothing"
+    );
+    assert_eq!(
+        reopened.get_host(ItemId([5; 16])).err(),
+        Some(VaultError::Fork)
+    );
+    assert_eq!(
+        reopened.put_host(host_with(5, 24)).err(),
+        Some(VaultError::Fork)
+    );
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        bytes,
+        "a refused write writes nothing"
+    );
+}
+
+#[test]
+fn identical_bodies_in_a_fork_resolve_on_open_with_one_record() {
+    let dir = TestDir::new("fork-settle");
     let path = dir.vault_path();
     let (mut vault, _code) =
         Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
@@ -521,23 +570,115 @@ fn a_second_head_or_a_foreign_parent_is_an_integrity_error() {
     let key = copy_key(&vault.vault_key);
     let root_id = vault.records[0].record_id;
 
-    // A second root for the same item: no parent links it to the first record, so both are heads.
-    let second_root = Payload {
-        record_id: RecordId([0xF0; 16]),
-        item_id: ItemId([5; 16]),
-        item_type: ItemType::Host,
-        parents: Vec::new(),
-        revision: 1,
-        body: Body::Item(Item::Host(host_with(5, 23))),
-    };
+    let second_root = root_record_payload(RecordId([0xF0; 16]), 22);
     let forked = vault.seal_payload(&second_root).expect("seal");
     let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
     records.push(&forked);
     let bytes = file::encode(&vault.header, &records).expect("encode");
+    fs::write(&path, &bytes).expect("write the forked file");
+
+    let reopened = load_bytes(&path, &bytes, &key).expect("an identical-body fork opens");
+    drop(reopened);
+    let settled = fs::read(&path).expect("read");
+    let on_disk = file::parse(&settled).expect("parse");
     assert_eq!(
-        load_bytes(&path, &bytes, &key).err(),
-        Some(VaultError::Integrity)
+        on_disk.records.len(),
+        3,
+        "one resolution record is appended"
     );
+    let resolution = &on_disk.records[2];
+    let mut expected_parents = vec![root_id, RecordId([0xF0; 16])];
+    expected_parents.sort_by_key(|id| id.0);
+    assert_eq!(
+        resolution.parents, expected_parents,
+        "the resolution lists every head"
+    );
+    assert_eq!(
+        resolution.revision, 2,
+        "the resolution is one revision above the heads"
+    );
+
+    // A settled vault opens without writing, and the item accepts an edit again.
+    let mut again = Vault::open(&path, secret(PASSWORD)).expect("the settled vault opens");
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        settled,
+        "a settled vault opens without writing"
+    );
+    assert_eq!(
+        again
+            .get_host(ItemId([5; 16]))
+            .expect("the item reads")
+            .port,
+        22
+    );
+    again
+        .put_host(host_with(5, 25))
+        .expect("the item is no longer forked");
+}
+
+#[test]
+fn settling_a_fork_follows_its_definition_for_each_shape() {
+    // Forks of 2 to 4 heads, with equal bodies (even cases) and different bodies (odd cases). The file holds only
+    // the heads, so every case has the same header and Vault Key and needs no Argon2id run.
+    let dir = TestDir::new("fork-shapes");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+
+    for case in 0..24_u8 {
+        let count: u8 = 2 + (case / 2) % 3;
+        let identical = case % 2 == 0;
+        let roots: Vec<Payload> = (0..count)
+            .map(|index| {
+                let port = if identical { 22 } else { 22 + u16::from(index) };
+                root_record_payload(RecordId([0xE0 + index; 16]), port)
+            })
+            .collect();
+        let sealed: Vec<RecordEnvelope> = roots
+            .iter()
+            .map(|root| vault.seal_payload(root).expect("seal"))
+            .collect();
+        let records: Vec<&RecordEnvelope> = sealed.iter().collect();
+        let bytes = file::encode(&vault.header, &records).expect("encode");
+        fs::write(&path, &bytes).expect("write the case file");
+
+        let opened = load_bytes(&path, &bytes, &key).expect("the fork opens");
+        let on_disk = file::parse(&fs::read(&path).expect("read")).expect("parse");
+        let mut heads: Vec<RecordId> = roots.iter().map(|root| root.record_id).collect();
+        heads.sort_by_key(|id| id.0);
+        if identical {
+            assert_eq!(on_disk.records.len(), usize::from(count) + 1, "case {case}");
+            assert_eq!(
+                on_disk.records.last().expect("the resolution").parents,
+                heads,
+                "case {case}"
+            );
+            assert!(opened.get_host(ItemId([5; 16])).is_ok(), "case {case}");
+        } else {
+            assert_eq!(
+                on_disk.records.len(),
+                usize::from(count),
+                "case {case}: a fork with different bodies writes nothing"
+            );
+            assert_eq!(
+                opened.get_host(ItemId([5; 16])).err(),
+                Some(VaultError::Fork),
+                "case {case}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_record_that_names_another_items_record_as_parent_is_an_integrity_error() {
+    let dir = TestDir::new("foreign-parent");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(5, 22)).expect("put");
+    let key = copy_key(&vault.vault_key);
+    let root_id = vault.records[0].record_id;
 
     // A record of another item that names the first item's record as its parent.
     let foreign = Payload {

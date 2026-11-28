@@ -78,6 +78,7 @@ export const MESSAGE_IDS = [
   "error-username-required",
   "error-vault-absent",
   "error-vault-exists",
+  "error-vault-fork",
   "error-vault-integrity",
   "error-vault-io",
   "error-vault-locked",
@@ -323,6 +324,7 @@ export interface MessageVariables {
   "error-username-required": Record<never, never>;
   "error-vault-absent": Record<never, never>;
   "error-vault-exists": Record<never, never>;
+  "error-vault-fork": Record<never, never>;
   "error-vault-integrity": Record<never, never>;
   "error-vault-io": Record<never, never>;
   "error-vault-locked": Record<never, never>;

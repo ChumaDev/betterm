@@ -97,6 +97,7 @@ impl Vault {
             item_id: id,
             item_type,
             head: record_id,
+            forked: false,
             head_index: self.records.len(),
             revision,
             live: false,

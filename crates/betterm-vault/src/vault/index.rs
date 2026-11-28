@@ -27,9 +27,10 @@ pub(super) fn open_record(
 
 /// Builds the item index from the records. Every record is opened here, so a bad record fails the open.
 ///
-/// Each item must have exactly one head: a record that no other record of the same item lists as a
-/// parent. Every parent must be a record of the same item, listed once and in byte order. A file that
-/// breaks any of these rules is an integrity error (ADR 0007, Record format and Forks and resolution).
+/// An item may have one head, or several. A head is a record that no other record of the same item lists as a
+/// parent. More than one head is a fork: the item is kept and marked `forked`. Every parent must be a record of
+/// the same item, listed once and in byte order. A file that breaks that rule is an integrity error (ADR 0007,
+/// Record format and Forks and resolution).
 pub(super) fn index_records(
     vault_key: &VaultKey,
     vault_id: &VaultId,
@@ -78,17 +79,22 @@ pub(super) fn index_records(
             .copied()
             .filter(|&index| !referenced.contains(&payloads[index].record_id))
             .collect();
-        let [head] = heads.as_slice() else {
-            return Err(VaultError::Integrity);
-        };
-        let head_payload = &payloads[*head];
+        let &first_head = heads.first().ok_or(VaultError::Integrity)?;
+        let head_payload = &payloads[first_head];
         entries.push(Entry {
             item_id,
             item_type,
             head: head_payload.record_id,
-            head_index: *head,
-            revision: head_payload.revision,
-            live: matches!(head_payload.body, Body::Item(_)),
+            head_index: first_head,
+            revision: heads
+                .iter()
+                .map(|&index| payloads[index].revision)
+                .max()
+                .unwrap_or(head_payload.revision),
+            live: heads
+                .iter()
+                .any(|&index| matches!(payloads[index].body, Body::Item(_))),
+            forked: heads.len() > 1,
         });
     }
     Ok(entries)

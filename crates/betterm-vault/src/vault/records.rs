@@ -12,6 +12,7 @@ impl Vault {
             .copied()
             .find(|entry| entry.item_id == item_id)
         {
+            Some(existing) if existing.forked => return Err(VaultError::Fork),
             Some(existing) if existing.item_type == item_type => (
                 vec![existing.head],
                 existing.revision.checked_add(1).ok_or(VaultError::Format)?,
@@ -36,6 +37,7 @@ impl Vault {
             head_index: self.records.len(),
             revision,
             live: true,
+            forked: false,
         };
         self.commit(envelope, entry)?;
         Ok(revision)
@@ -88,10 +90,15 @@ impl Vault {
     }
 
     pub(super) fn live_entry(&self, id: ItemId, item_type: ItemType) -> Result<Entry, VaultError> {
-        self.live_entries(item_type)
+        let entry = self
+            .live_entries(item_type)
             .into_iter()
             .find(|entry| entry.item_id == id)
-            .ok_or(VaultError::NotFound)
+            .ok_or(VaultError::NotFound)?;
+        if entry.forked {
+            return Err(VaultError::Fork);
+        }
+        Ok(entry)
     }
 
     pub(super) fn live_entries(&self, item_type: ItemType) -> Vec<Entry> {
@@ -103,6 +110,9 @@ impl Vault {
     }
 
     pub(super) fn decode_head(&self, entry: &Entry) -> Result<Payload, VaultError> {
+        if entry.forked {
+            return Err(VaultError::Fork);
+        }
         let envelope = self
             .records
             .get(entry.head_index)
