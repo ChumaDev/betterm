@@ -64,7 +64,7 @@ impl SshConnection {
             host,
             port,
             username,
-            credentials,
+            methods,
             timeout,
         } = options;
         let refusal: Refusal = Arc::new(Mutex::new(None));
@@ -79,7 +79,7 @@ impl SshConnection {
             let mut handle = client::connect(config, (host.as_str(), port), handler)
                 .await
                 .map_err(|error| map_connect_error(&refusal, error))?;
-            authenticate(&mut handle, username, credentials).await?;
+            authenticate(&mut handle, username, methods).await?;
             Ok::<_, SshError>(handle)
         };
         let handle = tokio::time::timeout(timeout, attempt)

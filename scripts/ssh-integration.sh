@@ -3,7 +3,8 @@
 #
 # Run as root. The script creates the test user bmtest with its password, and makes an ed25519 host key. It writes an
 # sshd configuration with the sftp subsystem. scripts/lib/ssh-fixture-keys.sh makes the client keys: a plain one, an
-# encrypted one with a random passphrase, and a second one that the server does not list. All of these live in a
+# encrypted one with a random passphrase, and a second one that the server does not list. An ssh-agent holds the
+# first two (scripts/lib/ssh-fixture-agent.sh), and the tests find it through SSH_AUTH_SOCK. All of these live in a
 # fixture directory:
 # $BETTERM_SSH_FIXTURE_DIR when it is set (CI sets it), otherwise a new directory from mktemp. The directory is
 # not removed on exit, so a second run reuses the keys. It starts sshd on 127.0.0.1:2222, runs
@@ -43,6 +44,8 @@ readonly REPO_ROOT
 
 # shellcheck source=lib/ssh-fixture-keys.sh
 source "$REPO_ROOT/scripts/lib/ssh-fixture-keys.sh"
+# shellcheck source=lib/ssh-fixture-agent.sh
+source "$REPO_ROOT/scripts/lib/ssh-fixture-agent.sh"
 
 # Stops the sshd that this fixture started. It checks that the process runs this config before it signals it, so
 # a PID reused by another process is left alone.
@@ -133,7 +136,7 @@ main() {
     fi
 
     install -d -m 700 "$FIXTURE_DIR"
-    trap stop_sshd EXIT
+    trap 'stop_sshd; stop_agent' EXIT
     stop_sshd
 
     ensure_test_user
@@ -143,6 +146,7 @@ main() {
     ensure_unauthorized_key
     install_authorized_key
     ensure_host_key
+    start_agent
     write_config
 
     # sshd needs this directory for privilege separation.

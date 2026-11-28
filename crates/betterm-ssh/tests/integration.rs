@@ -434,3 +434,58 @@ async fn a_key_the_server_does_not_list_is_auth_failed() {
         other => panic!("expected AuthFailed, got {other:?}"),
     }
 }
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture and its agent; run scripts/ssh-integration.sh"]
+async fn agent_login_succeeds_with_a_key_loaded_in_the_agent() {
+    let fx = fixture();
+    let store = trusted_store(&fx).await;
+    let options = ConnectOptions::new(HOST, fx.port, fx.user.clone(), Credentials::Agent);
+    let connection = SshConnection::connect(options, store)
+        .await
+        .expect("agent login succeeds");
+    let (shell, _events) = connection
+        .open_shell(80, 24)
+        .await
+        .expect("the shell opens");
+    shell.close().await.expect("close succeeds");
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture and its agent; run scripts/ssh-integration.sh"]
+async fn a_refused_key_falls_through_to_the_agent() {
+    let fx = fixture();
+    let store = trusted_store(&fx).await;
+    let options = key_options_at(&fx, &fx.unauthorized_key_path, None).then_try(Credentials::Agent);
+    let _connection = SshConnection::connect(options, store)
+        .await
+        .expect("the agent method is accepted after the refused key");
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture and its agent; run scripts/ssh-integration.sh"]
+async fn a_refused_password_falls_through_to_the_next_method() {
+    let fx = fixture();
+    let store = trusted_store(&fx).await;
+    let options = password_options(&fx, "not-the-fixture-password").then_try(
+        Credentials::Password(SecretString::new(fx.password.clone())),
+    );
+    let _connection = SshConnection::connect(options, store)
+        .await
+        .expect("the second password is accepted");
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture and its agent; run scripts/ssh-integration.sh"]
+async fn refused_methods_in_turn_are_auth_failed() {
+    let fx = fixture();
+    let store = trusted_store(&fx).await;
+    let options =
+        password_options(&fx, "not-the-fixture-password").then_try(Credentials::Password(
+            SecretString::new("also-not-the-fixture-password".to_owned()),
+        ));
+    match SshConnection::connect(options, store).await {
+        Err(SshError::AuthFailed) => {}
+        other => panic!("expected AuthFailed, got {other:?}"),
+    }
+}
