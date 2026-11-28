@@ -31,7 +31,6 @@ struct Fixture {
     password: String,
     key_path: String,
     encrypted_key_path: String,
-    key_passphrase: String,
     unauthorized_key_path: String,
 }
 
@@ -48,7 +47,6 @@ fn fixture() -> Fixture {
         password: env_var("BETTERM_TEST_PASSWORD"),
         key_path: env_var("BETTERM_TEST_KEY_PATH"),
         encrypted_key_path: env_var("BETTERM_TEST_ENC_KEY_PATH"),
-        key_passphrase: env_var("BETTERM_TEST_KEY_PASSPHRASE"),
         unauthorized_key_path: env_var("BETTERM_TEST_UNAUTH_KEY_PATH"),
     }
 }
@@ -60,6 +58,11 @@ fn password_options(fx: &Fixture, password: &str) -> ConnectOptions {
         fx.user.clone(),
         Credentials::Password(SecretString::new(password.to_owned())),
     )
+}
+
+/// The passphrase of the encrypted test key. It is a secret from the moment it is read.
+fn key_passphrase() -> SecretString {
+    SecretString::new(env_var("BETTERM_TEST_KEY_PASSPHRASE"))
 }
 
 /// Options that log in with the private key at `key_path`. An encrypted key needs `passphrase`.
@@ -375,7 +378,7 @@ async fn an_unknown_subsystem_is_refused() {
 async fn encrypted_key_login_succeeds_with_its_passphrase() {
     let fx = fixture();
     let store = trusted_store(&fx).await;
-    let passphrase = SecretString::new(fx.key_passphrase.clone());
+    let passphrase = key_passphrase();
     let connection = SshConnection::connect(
         key_options_at(&fx, &fx.encrypted_key_path, Some(passphrase)),
         store,

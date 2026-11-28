@@ -1,5 +1,5 @@
-//! The client side of the handshake: the host key check, and the reason a refused key is reported (ADR 0001, host
-//! key verification).
+//! The client side of the handshake: the host key check, and the reason a refused key is reported. The rules are in
+//! docs/ARCHITECTURE.md section 5.2 and docs/THREAT_MODEL.md I10 to I12.
 
 use std::sync::{Arc, Mutex};
 

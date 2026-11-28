@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Runs the ignored betterm-ssh and betterm-sftp integration tests against a throwaway OpenSSH server.
 #
-# Run as root. The script creates the test user bmtest with its password, an ed25519 key pair, an encrypted
-# ed25519 key pair, and a second key pair that the server does not list. It makes a host key and writes an sshd
-# configuration with the sftp subsystem. All of these live in a fixture directory:
+# Run as root. The script creates the test user bmtest with its password, and makes an ed25519 host key. It writes an
+# sshd configuration with the sftp subsystem. scripts/lib/ssh-fixture-keys.sh makes the client keys: a plain one, an
+# encrypted one with a random passphrase, and a second one that the server does not list. All of these live in a
+# fixture directory:
 # $BETTERM_SSH_FIXTURE_DIR when it is set (CI sets it), otherwise a new directory from mktemp. The directory is
 # not removed on exit, so a second run reuses the keys. It starts sshd on 127.0.0.1:2222, runs
 # `cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored`, and stops sshd on exit.
@@ -33,12 +34,15 @@ readonly HOST_KEY="$FIXTURE_DIR/ssh_host_ed25519_key"
 # The encrypted client key is listed in authorized_keys. The unauthorized key is not, so the server refuses it.
 readonly ENC_KEY="$FIXTURE_DIR/id_ed25519_encrypted"
 readonly UNAUTH_KEY="$FIXTURE_DIR/id_ed25519_unauthorized"
-# Throwaway passphrase for the encrypted test key only. ssh-keygen reads it from its command line, because it has
-# no other input for this, so it is visible in the process list while ssh-keygen runs. The fixture is for CI and a
-# throwaway container only.
-readonly KEY_PASSPHRASE="bm-test-key-pass"
+# The passphrase of the encrypted key is random, and it is kept in this file with mode 600.
+readonly PASSPHRASE_FILE="$FIXTURE_DIR/encrypted_key.passphrase"
+# Set by load_key_passphrase in scripts/lib/ssh-fixture-keys.sh.
+KEY_PASSPHRASE=""
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_ROOT
+
+# shellcheck source=lib/ssh-fixture-keys.sh
+source "$REPO_ROOT/scripts/lib/ssh-fixture-keys.sh"
 
 # Stops the sshd that this fixture started. It checks that the process runs this config before it signals it, so
 # a PID reused by another process is left alone.
@@ -65,42 +69,6 @@ ensure_test_user() {
     fi
     # The password goes to chpasswd on stdin, never on the command line.
     printf '%s:%s\n' "$TEST_USER" "$TEST_PASSWORD" | chpasswd
-}
-
-ensure_client_key() {
-    if [[ ! -f "$CLIENT_KEY" || ! -f "$CLIENT_KEY.pub" ]]; then
-        rm -f "$CLIENT_KEY" "$CLIENT_KEY.pub"
-        ssh-keygen -q -t ed25519 -N "" -C "betterm-integration-test" -f "$CLIENT_KEY"
-    fi
-    chmod 600 "$CLIENT_KEY"
-}
-
-ensure_encrypted_key() {
-    if [[ ! -f "$ENC_KEY" || ! -f "$ENC_KEY.pub" ]]; then
-        rm -f "$ENC_KEY" "$ENC_KEY.pub"
-        ssh-keygen -q -t ed25519 -N "$KEY_PASSPHRASE" -C "betterm-integration-encrypted" -f "$ENC_KEY"
-    fi
-    chmod 600 "$ENC_KEY"
-}
-
-ensure_unauthorized_key() {
-    if [[ ! -f "$UNAUTH_KEY" || ! -f "$UNAUTH_KEY.pub" ]]; then
-        rm -f "$UNAUTH_KEY" "$UNAUTH_KEY.pub"
-        ssh-keygen -q -t ed25519 -N "" -C "betterm-integration-unauthorized" -f "$UNAUTH_KEY"
-    fi
-    chmod 600 "$UNAUTH_KEY"
-}
-
-install_authorized_key() {
-    local home ssh_dir listed
-    home="$(getent passwd "$TEST_USER" | cut -d: -f6)"
-    ssh_dir="$home/.ssh"
-    install -d -m 700 -o "$TEST_USER" -g "$TEST_USER" "$ssh_dir"
-    # The plain and the encrypted client keys are listed. The unauthorized key is not.
-    listed="$(mktemp)"
-    cat "$CLIENT_KEY.pub" "$ENC_KEY.pub" > "$listed"
-    install -m 600 -o "$TEST_USER" -g "$TEST_USER" "$listed" "$ssh_dir/authorized_keys"
-    rm -f "$listed"
 }
 
 ensure_host_key() {
@@ -170,6 +138,7 @@ main() {
 
     ensure_test_user
     ensure_client_key
+    load_key_passphrase
     ensure_encrypted_key
     ensure_unauthorized_key
     install_authorized_key
