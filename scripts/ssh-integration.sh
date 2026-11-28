@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the ignored betterm-ssh and betterm-sftp integration tests against a throwaway OpenSSH server.
 #
-# Run as root. The script creates the test user bmtest with its password and an ed25519 key pair, makes a host
-# key, and writes an sshd configuration with the sftp subsystem. All of these live in a fixture directory:
+# Run as root. The script creates the test user bmtest with its password, an ed25519 key pair, an encrypted
+# ed25519 key pair, and a second key pair that the server does not list. It makes a host key and writes an sshd
+# configuration with the sftp subsystem. All of these live in a fixture directory:
 # $BETTERM_SSH_FIXTURE_DIR when it is set (CI sets it), otherwise a new directory from mktemp. The directory is
 # not removed on exit, so a second run reuses the keys. It starts sshd on 127.0.0.1:2222, runs
 # `cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored`, and stops sshd on exit.
@@ -29,6 +30,13 @@ readonly PID_FILE="$FIXTURE_DIR/sshd.pid"
 readonly LOG_FILE="$FIXTURE_DIR/sshd.log"
 readonly CLIENT_KEY="$FIXTURE_DIR/id_ed25519"
 readonly HOST_KEY="$FIXTURE_DIR/ssh_host_ed25519_key"
+# The encrypted client key is listed in authorized_keys. The unauthorized key is not, so the server refuses it.
+readonly ENC_KEY="$FIXTURE_DIR/id_ed25519_encrypted"
+readonly UNAUTH_KEY="$FIXTURE_DIR/id_ed25519_unauthorized"
+# Throwaway passphrase for the encrypted test key only. ssh-keygen reads it from its command line, because it has
+# no other input for this, so it is visible in the process list while ssh-keygen runs. The fixture is for CI and a
+# throwaway container only.
+readonly KEY_PASSPHRASE="bm-test-key-pass"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_ROOT
 
@@ -67,12 +75,32 @@ ensure_client_key() {
     chmod 600 "$CLIENT_KEY"
 }
 
+ensure_encrypted_key() {
+    if [[ ! -f "$ENC_KEY" || ! -f "$ENC_KEY.pub" ]]; then
+        rm -f "$ENC_KEY" "$ENC_KEY.pub"
+        ssh-keygen -q -t ed25519 -N "$KEY_PASSPHRASE" -C "betterm-integration-encrypted" -f "$ENC_KEY"
+    fi
+    chmod 600 "$ENC_KEY"
+}
+
+ensure_unauthorized_key() {
+    if [[ ! -f "$UNAUTH_KEY" || ! -f "$UNAUTH_KEY.pub" ]]; then
+        rm -f "$UNAUTH_KEY" "$UNAUTH_KEY.pub"
+        ssh-keygen -q -t ed25519 -N "" -C "betterm-integration-unauthorized" -f "$UNAUTH_KEY"
+    fi
+    chmod 600 "$UNAUTH_KEY"
+}
+
 install_authorized_key() {
-    local home ssh_dir
+    local home ssh_dir listed
     home="$(getent passwd "$TEST_USER" | cut -d: -f6)"
     ssh_dir="$home/.ssh"
     install -d -m 700 -o "$TEST_USER" -g "$TEST_USER" "$ssh_dir"
-    install -m 600 -o "$TEST_USER" -g "$TEST_USER" "$CLIENT_KEY.pub" "$ssh_dir/authorized_keys"
+    # The plain and the encrypted client keys are listed. The unauthorized key is not.
+    listed="$(mktemp)"
+    cat "$CLIENT_KEY.pub" "$ENC_KEY.pub" > "$listed"
+    install -m 600 -o "$TEST_USER" -g "$TEST_USER" "$listed" "$ssh_dir/authorized_keys"
+    rm -f "$listed"
 }
 
 ensure_host_key() {
@@ -142,6 +170,8 @@ main() {
 
     ensure_test_user
     ensure_client_key
+    ensure_encrypted_key
+    ensure_unauthorized_key
     install_authorized_key
     ensure_host_key
     write_config
@@ -160,6 +190,9 @@ main() {
     export BETTERM_TEST_USER="$TEST_USER"
     export BETTERM_TEST_PASSWORD="$TEST_PASSWORD"
     export BETTERM_TEST_KEY_PATH="$CLIENT_KEY"
+    export BETTERM_TEST_ENC_KEY_PATH="$ENC_KEY"
+    export BETTERM_TEST_KEY_PASSPHRASE="$KEY_PASSPHRASE"
+    export BETTERM_TEST_UNAUTH_KEY_PATH="$UNAUTH_KEY"
     BETTERM_TEST_HOME="$(getent passwd "$TEST_USER" | cut -d: -f6)"
     export BETTERM_TEST_HOME
 
