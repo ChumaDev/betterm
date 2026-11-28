@@ -705,7 +705,7 @@ async fn a_refused_connect_is_unreachable_and_reports_an_error_state() {
 }
 
 #[tokio::test]
-async fn an_agent_login_is_tried_and_reports_unreachable_not_not_implemented() {
+async fn an_agent_login_is_routed_and_a_closed_port_is_unreachable() {
     let scratch = Scratch::new("facade-agent");
     let betterm = unlocked(&scratch);
     let view = betterm
