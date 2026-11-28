@@ -78,11 +78,11 @@ impl Betterm {
 
     /// A Betterm with a vault at `path` that uses `kdf` for new vaults. The tests use the smallest valid costs.
     #[cfg(test)]
-    pub(super) fn with_test_vault(path: PathBuf, kdf: betterm_crypto::KdfParams) -> Self {
+    fn with_test_vault(path: PathBuf, kdf: betterm_crypto::KdfParams) -> Self {
         Self::with_slot(VaultSlot::new(Some(path), kdf))
     }
 
-    pub(super) fn with_slot(vault: VaultSlot) -> Self {
+    fn with_slot(vault: VaultSlot) -> Self {
         let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
         Self {
             vault: Arc::new(vault),
@@ -103,11 +103,12 @@ impl Betterm {
 }
 
 /// Parses an id from the UI. Anything that is not a UUID names nothing, so it is `not-found`.
-pub(super) fn parse_id(text: &str) -> Result<Uuid, CoreError> {
+fn parse_id(text: &str) -> Result<Uuid, CoreError> {
     Uuid::parse_str(text).map_err(|_| CoreError::of(ErrorCode::NotFound))
 }
 
-/// `not-implemented`, for a stored host the core cannot use, such as a prompt or an agent login.
-pub(super) fn not_implemented() -> CoreError {
+/// `not-implemented`, for a stored host that has no view yet: a prompt login, or an agent login, because the
+/// contract has no kind for either.
+fn not_implemented() -> CoreError {
     CoreError::of(ErrorCode::NotImplemented)
 }

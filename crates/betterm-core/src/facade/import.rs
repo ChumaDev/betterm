@@ -37,13 +37,13 @@ impl Betterm {
     }
 
     /// The name and host name of every stored host. The import uses them to skip a host it has already stored.
-    pub(super) fn stored_names(&self) -> Result<Vec<(String, String)>, CoreError> {
+    fn stored_names(&self) -> Result<Vec<(String, String)>, CoreError> {
         self.vault.with_open(|vault| Ok(names_of(&vault.hosts()?)))
     }
 
     /// Plans the import of a config text and adds its hosts. The plan reads the keys first, and every candidate is
     /// checked before any write, so an import that fails on a bad `Port` or a blank field adds nothing.
-    pub(super) fn import_text(
+    fn import_text(
         &self,
         text: &str,
         env: &Environment<'_>,

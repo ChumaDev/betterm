@@ -50,8 +50,8 @@ pub(crate) fn group_names(groups: Vec<Group>) -> HashMap<ItemId, String> {
         .collect()
 }
 
-/// The view of a stored host, with the name of its group (`None` for no group). A login the core cannot use (a
-/// prompt or an agent) has no view, because this build never writes one.
+/// The view of a stored host, with the name of its group (`None` for no group). A prompt login and an agent login
+/// have no view, because the contract has no kind for either. The core still connects an agent login.
 pub(crate) fn host_view(host: &VaultHost, group: Option<&str>) -> Option<HostView> {
     let auth_kind = match &host.auth {
         VaultAuth::Password(_) => AuthKind::Password,

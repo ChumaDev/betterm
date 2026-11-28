@@ -42,7 +42,8 @@ impl Betterm {
     /// # Errors
     ///
     /// Returns `vault-locked` or `vault-absent` when the vault is not open, `not-found` for an unknown host, and
-    /// `invalid-input` for a field that cannot connect, or for a blank group name.
+    /// `invalid-input` for a field that cannot connect, or for a blank group name. It returns `not-implemented` for a
+    /// stored agent login, because the view has no agent kind yet. Nothing is written in that case.
     pub fn update_host(&self, host_id: &str, input: HostInput) -> Result<HostView, CoreError> {
         let (host, view) = self.vault.with_open(|vault| {
             let host = parse_id(host_id)?;
@@ -107,7 +108,7 @@ pub(super) fn write_host(
 }
 
 /// The id of the stored group with this exact name. The group is created when no stored group has the name.
-pub(super) fn group_id(vault: &mut Vault, name: &str) -> Result<ItemId, CoreError> {
+fn group_id(vault: &mut Vault, name: &str) -> Result<ItemId, CoreError> {
     if let Some(group) = vault.get_group_by_name(name)? {
         return Ok(group.id);
     }
@@ -130,7 +131,7 @@ pub(super) fn key_of(auth: &VaultAuth) -> Option<ItemId> {
 /// Removes the key record `key` when no host refers to it. A key that a host still refers to stays, and so does a
 /// key that is already gone. A failure to remove is ignored: the change to the host is stored already, so the command
 /// still succeeds, and the key stays as an unreferenced record.
-pub(super) fn release_key(vault: &mut Vault, key: Option<ItemId>) {
+fn release_key(vault: &mut Vault, key: Option<ItemId>) {
     if let Some(key) = key {
         let _ = vault.remove_ssh_key(key);
     }
