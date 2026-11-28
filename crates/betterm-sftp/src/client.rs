@@ -23,7 +23,7 @@ const SFTP_SUBSYSTEM: &str = "sftp";
 /// The fixed buffer of a transfer. A transfer never holds more than this in memory.
 const TRANSFER_BUFFER_BYTES: usize = 64 * 1024;
 /// The largest file that a transfer accepts, in either direction.
-pub(crate) const TRANSFER_LIMIT_BYTES: u64 = 64 * 1024 * 1024;
+pub(crate) const TRANSFER_LIMIT_BYTES: u64 = 100 * 1024 * 1024;
 /// The suffix of the local file that a download writes before it renames the file into place.
 const PARTIAL_SUFFIX: &str = ".betterm-part";
 
@@ -116,12 +116,12 @@ impl SftpClient {
     /// Downloads the remote file `remote` to the local path `local_path`.
     ///
     /// The bytes go to `<local_path>.betterm-part` first. The file replaces `local_path` only after the whole
-    /// file arrived, and a failed download removes the partial file. A file larger than 64 MiB is refused.
+    /// file arrived, and a failed download removes the partial file. A file larger than 100 MiB is refused.
     ///
     /// # Errors
     ///
     /// Returns [`SftpError::NotFound`] when the remote file or the local folder is missing, and
-    /// [`SftpError::Failed`] when the remote path is not a regular file or is larger than 64 MiB.
+    /// [`SftpError::Failed`] when the remote path is not a regular file or is larger than 100 MiB.
     pub async fn download(&self, remote: &str, local_path: &str) -> Result<(), SftpError> {
         self.ensure_open()?;
         let remote = check_path(remote)?;
@@ -150,13 +150,13 @@ impl SftpClient {
 
     /// Uploads the local file `local_path` to the remote path `remote`, replacing the remote file if it exists.
     ///
-    /// A file larger than 64 MiB is refused before the remote file is created. If the transfer fails after that,
+    /// A file larger than 100 MiB is refused before the remote file is created. If the transfer fails after that,
     /// the remote file may hold a partial copy.
     ///
     /// # Errors
     ///
     /// Returns [`SftpError::NotFound`] when the local file or the remote folder is missing, and
-    /// [`SftpError::Failed`] when the local path is not a regular file or is larger than 64 MiB.
+    /// [`SftpError::Failed`] when the local path is not a regular file or is larger than 100 MiB.
     pub async fn upload(&self, local_path: &str, remote: &str) -> Result<(), SftpError> {
         self.ensure_open()?;
         let local = check_path(local_path)?;
@@ -344,7 +344,7 @@ mod tests {
 
     #[test]
     fn the_transfer_limit_is_64_mebibytes() {
-        assert_eq!(TRANSFER_LIMIT_BYTES, 64 * 1024 * 1024);
+        assert_eq!(TRANSFER_LIMIT_BYTES, 100 * 1024 * 1024);
         assert_eq!(check_size(TRANSFER_LIMIT_BYTES), Ok(()));
         assert_eq!(
             check_size(TRANSFER_LIMIT_BYTES + 1),

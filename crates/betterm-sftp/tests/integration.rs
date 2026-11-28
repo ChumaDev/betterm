@@ -19,7 +19,7 @@ const HOST: &str = "127.0.0.1";
 const SETUP_HINT: &str =
     "run scripts/ssh-integration.sh, which starts the fixture and sets these variables";
 /// The limit of a transfer, which the script's fixture does not change.
-const TRANSFER_LIMIT: u64 = 64 * 1024 * 1024;
+const TRANSFER_LIMIT: u64 = 100 * 1024 * 1024;
 
 /// The fixture settings, read from the environment.
 struct Fixture {
@@ -130,6 +130,51 @@ async fn scratch_folder(client: &SftpClient, fx: &Fixture, prefix: &str) -> Stri
 /// A local file in the test target folder, which `cargo test` creates for integration tests.
 fn local_path(name: &str) -> PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join(unique(name))
+}
+
+/// Writes `size` bytes whose value depends on the offset, so a moved or dropped chunk changes the content.
+fn write_offset_pattern(path: &Path, size: u64) {
+    use std::io::Write;
+    let mut file = std::fs::File::create(path).expect("the local file is created");
+    let mut chunk = vec![0u8; 1 << 20];
+    let mut written = 0u64;
+    while written < size {
+        let len = (size - written).min(chunk.len() as u64) as usize;
+        for (i, byte) in chunk[..len].iter_mut().enumerate() {
+            let offset = written + i as u64;
+            *byte = (offset ^ (offset >> 8) ^ (offset >> 16)) as u8;
+        }
+        file.write_all(&chunk[..len]).expect("a chunk is written");
+        written += len as u64;
+    }
+}
+
+/// Compares two files of `size` bytes one megabyte at a time. A failure names the offset, not the paths.
+fn assert_same_bytes(a: &Path, b: &Path, size: u64) {
+    use std::io::Read;
+    let mut left = std::fs::File::open(a).expect("the first file opens");
+    let mut right = std::fs::File::open(b).expect("the second file opens");
+    assert_eq!(
+        right.metadata().expect("the metadata is read").len(),
+        size,
+        "the downloaded file has the uploaded size"
+    );
+    let mut left_chunk = vec![0u8; 1 << 20];
+    let mut right_chunk = vec![0u8; 1 << 20];
+    let mut compared = 0u64;
+    while compared < size {
+        let len = (size - compared).min(left_chunk.len() as u64) as usize;
+        left.read_exact(&mut left_chunk[..len])
+            .expect("the first file reads");
+        right
+            .read_exact(&mut right_chunk[..len])
+            .expect("the second file reads");
+        assert!(
+            left_chunk[..len] == right_chunk[..len],
+            "the content differs at offset {compared}"
+        );
+        compared += len as u64;
+    }
 }
 
 /// Bytes that span several transfer buffers and do not repeat in short runs.
@@ -432,6 +477,33 @@ async fn an_oversized_upload_is_refused_before_the_remote_file_exists() {
 
     cleanup(&client, &folder).await;
     client.close().await.expect("close succeeds");
+}
+
+#[tokio::test]
+#[ignore = "needs the OpenSSH fixture; run scripts/ssh-integration.sh"]
+async fn a_file_at_the_limit_round_trips_with_matching_content() {
+    let fx = fixture();
+    let client = connect(&fx).await;
+    let folder = scratch_folder(&client, &fx, "limit").await;
+    let source = local_path("limit-source");
+    write_offset_pattern(&source, TRANSFER_LIMIT);
+    let remote = format!("{folder}/at-the-limit.bin");
+
+    client
+        .upload(source.to_str().unwrap(), &remote)
+        .await
+        .expect("a file of the limit size uploads");
+    let back = local_path("limit-back");
+    client
+        .download(&remote, back.to_str().unwrap())
+        .await
+        .expect("a file of the limit size downloads");
+    assert_same_bytes(&source, &back, TRANSFER_LIMIT);
+
+    cleanup(&client, &folder).await;
+    client.close().await.expect("close succeeds");
+    std::fs::remove_file(&source).expect("the source is removed");
+    std::fs::remove_file(&back).expect("the copy is removed");
 }
 
 #[tokio::test]

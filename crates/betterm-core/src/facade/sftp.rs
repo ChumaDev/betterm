@@ -67,7 +67,7 @@ impl Betterm {
     ///
     /// Returns `sftp-closed` for a closed or unknown session, `invalid-path` for an empty path, `not-found` for a
     /// missing file, `permission-denied`, and `sftp-failed` for a transfer that does not complete or a file over
-    /// 64 MiB.
+    /// 100 MiB.
     pub async fn sftp_download(
         &self,
         sftp_id: &str,
@@ -82,7 +82,7 @@ impl Betterm {
     /// # Errors
     ///
     /// Returns `sftp-closed` for a closed or unknown session, `invalid-path` for an empty path, `not-found` for a
-    /// missing local file or remote folder, `permission-denied`, and `sftp-failed` for a file over 64 MiB or a
+    /// missing local file or remote folder, `permission-denied`, and `sftp-failed` for a file over 100 MiB or a
     /// transfer that does not complete.
     pub async fn sftp_upload(
         &self,
