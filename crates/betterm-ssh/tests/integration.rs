@@ -477,7 +477,7 @@ async fn a_refused_password_falls_through_to_the_next_method() {
 
 #[tokio::test]
 #[ignore = "needs the OpenSSH fixture and its agent; run scripts/ssh-integration.sh"]
-async fn refused_methods_in_turn_are_auth_failed() {
+async fn two_refused_passwords_are_auth_failed() {
     let fx = fixture();
     let store = trusted_store(&fx).await;
     let options =

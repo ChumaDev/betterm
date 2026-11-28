@@ -8,13 +8,13 @@ readonly AGENT_SOCK="$FIXTURE_DIR/agent.sock"
 readonly AGENT_ENV="$FIXTURE_DIR/agent.env"
 readonly ASKPASS="$FIXTURE_DIR/askpass.sh"
 
-# Stops the agent that this fixture started. It checks the process name before it signals the PID, so a PID reused by
-# another process is left alone.
+# Stops the agent that this fixture started. It checks that the process was started with this fixture's socket path
+# before it signals the PID, so an agent of another run, or an unrelated process, is left alone.
 stop_agent() {
     if [[ -f "$AGENT_ENV" ]]; then
         local pid
         pid="$(sed -n 's/^SSH_AGENT_PID=\([0-9][0-9]*\).*/\1/p' "$AGENT_ENV")"
-        if [[ -n "$pid" ]] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q -F ssh-agent; then
+        if [[ -n "$pid" ]] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q -F "$AGENT_SOCK"; then
             kill "$pid" 2>/dev/null || true
         fi
         rm -f "$AGENT_ENV"

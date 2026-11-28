@@ -32,7 +32,11 @@ pub(super) async fn await_reply(
 /// Maps a failure from a channel or an authentication request.
 pub(super) fn map_channel_error(error: RusshError) -> SshError {
     match error {
-        RusshError::SendError | RusshError::Disconnect | RusshError::HUP => SshError::Closed,
+        // Inconsistent means that a pending reply was dropped with its session, so the connection has ended too.
+        RusshError::SendError
+        | RusshError::Disconnect
+        | RusshError::HUP
+        | RusshError::Inconsistent => SshError::Closed,
         _ => SshError::Protocol,
     }
 }
