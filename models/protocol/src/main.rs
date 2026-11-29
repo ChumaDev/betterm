@@ -1129,8 +1129,9 @@ fn shortest_counterexample(name: &'static str, longest: usize) -> Option<(Vec<Ac
 }
 
 fn main() {
-    let checker = Protocol.checker().spawn_bfs().join();
-    println!("Folder-backend sync protocol model, Stateright 0.31.0, breadth-first search");
+    // Depth-first: the same reachable states as breadth-first, with about a ninth of the memory at one edit (ADR 0011, D5).
+    let checker = Protocol.checker().spawn_dfs().join();
+    println!("Folder-backend sync protocol model, Stateright 0.31.0, depth-first search");
     println!(
         "Bounds: MAX_EDITS {MAX_EDITS}, MAX_RESOLUTIONS {MAX_RESOLUTIONS}, MAX_ROTATION_WRITES {MAX_ROTATION_WRITES}, MAX_HEADER_REVISION {MAX_HEADER_REVISION}, MAX_RECORDS {MAX_RECORDS}, MAX_HEADERS {MAX_HEADERS}"
     );
