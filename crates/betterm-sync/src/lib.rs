@@ -18,7 +18,11 @@ mod wire;
 
 pub use backend::{Capabilities, SyncBackend};
 pub use error::SyncError;
-pub use file::FileBackend;
+pub use file::names::{
+    WriterId, header_file_name, manifest_file_name, parse_header_file_name,
+    parse_manifest_file_name, parse_record_file_name, record_file_name,
+};
+pub use file::{Created, FileBackend, FolderLayout, Subdir};
 pub use wire::{
     Cursor, Manifest, NONCE_LEN, PutOutcome, RecordEnvelope, RecordId, RecordPage, VaultHeader,
     VaultId,

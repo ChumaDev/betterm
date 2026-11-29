@@ -1,3 +1,10 @@
+mod create;
+mod layout;
+pub mod names;
+
+pub use create::Created;
+pub use layout::{FolderLayout, Subdir};
+
 use std::path::{Path, PathBuf};
 
 use crate::{
@@ -7,8 +14,9 @@ use crate::{
 
 /// Syncs through a local or shared folder. Works with Syncthing, iCloud Drive, Dropbox, and git.
 ///
-/// Placeholder. M1 defines the on-disk layout: one file per record, written atomically. Every operation
-/// returns `SyncError::Unavailable` until then.
+/// Placeholder for the `SyncBackend` operations. The folder primitives in [`FolderLayout`] are implemented (M1): the
+/// layout, the file names, and the no-replace create. The operations that decide what a write means (the record accept
+/// rule, headers, and manifests) are Planned (M1). Every operation returns `SyncError::Unavailable` until then.
 #[derive(Debug, Clone)]
 pub struct FileBackend {
     root: PathBuf,
