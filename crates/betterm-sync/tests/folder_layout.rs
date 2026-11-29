@@ -37,6 +37,10 @@ impl Scratch {
     fn vault(&self) -> &Path {
         &self.0
     }
+
+    fn records(&self) -> PathBuf {
+        self.0.join("vault/records")
+    }
 }
 
 impl Drop for Scratch {
@@ -66,6 +70,19 @@ impl Rng {
 
 const WRITER_HEX: &str = "00112233445566778899aabbccddeeff";
 
+fn record(byte: u8) -> RecordId {
+    RecordId([byte; 16])
+}
+
+fn writer() -> WriterId {
+    let mut bytes = [0u8; 16];
+    for (index, slot) in bytes.iter_mut().enumerate() {
+        let high = u8::try_from(index).expect("index fits in a byte");
+        *slot = high.wrapping_mul(17);
+    }
+    WriterId::from_bytes(bytes)
+}
+
 #[test]
 fn ensure_creates_the_four_folders_and_keeps_what_is_already_there() {
     let scratch = Scratch::new("ensure");
@@ -86,30 +103,64 @@ fn ensure_creates_the_four_folders_and_keeps_what_is_already_there() {
 }
 
 #[test]
-fn a_free_name_is_created_and_a_taken_name_is_left_alone() {
+fn a_free_record_is_created_and_a_taken_one_is_left_alone() {
     let scratch = Scratch::new("create");
     let layout = scratch.layout();
     layout.ensure().expect("create the folders");
-    let name = record_file_name(RecordId([7; 16]));
 
     assert_eq!(
-        layout
-            .create_new(Subdir::Records, &name, b"first")
-            .expect("create"),
+        layout.create_record(record(7), b"first").expect("create"),
         Created::New
     );
     assert_eq!(
         layout
-            .create_new(Subdir::Records, &name, b"second")
+            .create_record(record(7), b"second")
             .expect("second create"),
         Created::Existing
     );
     assert_eq!(
-        layout.read(Subdir::Records, &name).expect("read"),
+        layout.read_record(record(7)).expect("read"),
         Some(b"first".to_vec())
     );
     // The temporary name of the second write is gone, so only the record is listed.
-    assert_eq!(layout.list(Subdir::Records).expect("list"), vec![name]);
+    assert_eq!(
+        layout.list(Subdir::Records).expect("list"),
+        vec![record_file_name(record(7))]
+    );
+}
+
+#[test]
+fn headers_and_manifests_are_created_and_read_by_revision_and_writer() {
+    let scratch = Scratch::new("headers");
+    let layout = scratch.layout();
+    layout.ensure().expect("create the folders");
+    let writer = writer();
+
+    assert_eq!(
+        layout.create_header(5, writer, b"h5").expect("header"),
+        Created::New
+    );
+    assert_eq!(
+        layout.read_header(5, writer).expect("read header"),
+        Some(b"h5".to_vec())
+    );
+    assert_eq!(layout.read_header(6, writer).expect("missing header"), None);
+    assert_eq!(
+        layout.create_manifest(9, writer, b"m9").expect("manifest"),
+        Created::New
+    );
+    assert_eq!(
+        layout.read_manifest(9, writer).expect("read manifest"),
+        Some(b"m9".to_vec())
+    );
+    assert_eq!(
+        layout.list(Subdir::Headers).expect("list headers"),
+        vec![header_file_name(5, writer)]
+    );
+    assert_eq!(
+        layout.list(Subdir::Manifests).expect("list manifests"),
+        vec![manifest_file_name(9, writer)]
+    );
 }
 
 #[cfg(unix)]
@@ -120,11 +171,8 @@ fn a_created_file_is_readable_only_by_its_owner() {
     let scratch = Scratch::new("mode");
     let layout = scratch.layout();
     layout.ensure().expect("create the folders");
-    let name = record_file_name(RecordId([9; 16]));
-    layout
-        .create_new(Subdir::Records, &name, b"bytes")
-        .expect("create");
-    let path = scratch.vault().join("vault/records").join(&name);
+    layout.create_record(record(9), b"bytes").expect("create");
+    let path = scratch.records().join(record_file_name(record(9)));
     let mode = fs::metadata(path).expect("metadata").permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
 }
@@ -134,44 +182,59 @@ fn a_missing_folder_is_unavailable_and_never_an_absent_file_or_an_empty_list() {
     let scratch = Scratch::new("missing");
     let layout = scratch.layout();
     // ensure is not called, so the folders do not exist.
-    assert_eq!(
-        layout.read(Subdir::Records, "anything"),
-        Err(SyncError::Unavailable)
-    );
+    assert_eq!(layout.read_record(record(1)), Err(SyncError::Unavailable));
     assert_eq!(layout.list(Subdir::Records), Err(SyncError::Unavailable));
     assert_eq!(
-        layout.create_new(Subdir::Records, "anything", b"x"),
+        layout.create_record(record(1), b"x"),
         Err(SyncError::Unavailable)
     );
 }
 
 #[test]
-fn a_file_that_is_not_there_in_an_existing_folder_is_none() {
+fn a_record_that_is_not_there_in_an_existing_folder_is_none() {
     let scratch = Scratch::new("absent");
     let layout = scratch.layout();
     layout.ensure().expect("create the folders");
-    assert_eq!(layout.read(Subdir::Records, "absent").expect("read"), None);
+    assert_eq!(layout.read_record(record(1)).expect("read"), None);
 }
 
 #[test]
-fn a_listing_is_sorted_and_skips_folders() {
+fn a_listing_is_sorted_by_name_and_skips_folders_and_temporary_names() {
     let scratch = Scratch::new("listing");
     let layout = scratch.layout();
     layout.ensure().expect("create the folders");
-    let later = record_file_name(RecordId([2; 16]));
-    let earlier = record_file_name(RecordId([1; 16]));
-    layout
-        .create_new(Subdir::Records, &later, b"b")
-        .expect("create");
-    layout
-        .create_new(Subdir::Records, &earlier, b"a")
-        .expect("create");
-    fs::create_dir(scratch.vault().join("vault/records/folder")).expect("create a folder");
+    for byte in [3u8, 1, 2] {
+        layout.create_record(record(byte), b"x").expect("create");
+    }
+    fs::create_dir(scratch.records().join("folder")).expect("create a folder");
+    fs::write(scratch.records().join(".tmp-1-2-3"), b"partial").expect("write a temporary name");
 
     assert_eq!(
         layout.list(Subdir::Records).expect("list"),
-        vec![earlier, later]
+        vec![
+            record_file_name(record(1)),
+            record_file_name(record(2)),
+            record_file_name(record(3))
+        ]
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_is_neither_listed_nor_read_as_a_record() {
+    let scratch = Scratch::new("link");
+    let layout = scratch.layout();
+    layout.ensure().expect("create the folders");
+    layout.create_record(record(1), b"target").expect("create");
+    let target = scratch.records().join(record_file_name(record(1)));
+    std::os::unix::fs::symlink(&target, scratch.records().join(record_file_name(record(2))))
+        .expect("symlink");
+
+    assert_eq!(
+        layout.list(Subdir::Records).expect("list"),
+        vec![record_file_name(record(1))]
+    );
+    assert_eq!(layout.read_record(record(2)), Err(SyncError::Unavailable));
 }
 
 #[test]
@@ -252,6 +315,7 @@ fn names_that_are_not_canonical_do_not_parse() {
         None,
         "the wrong prefix"
     );
+    assert_eq!(parse_header_file_name("../header-1-x"), None, "a path");
     assert_eq!(
         parse_header_file_name(".tmp-1-2-3"),
         None,
@@ -282,13 +346,4 @@ fn writer_ids_compare_their_most_significant_byte_first() {
     low[15] = 255;
     assert!(WriterId::from_bytes(high) > WriterId::from_bytes(low));
     assert_eq!(WriterId::from_bytes(low).as_bytes(), &low);
-}
-
-fn writer() -> WriterId {
-    let mut bytes = [0u8; 16];
-    for (index, slot) in bytes.iter_mut().enumerate() {
-        let high = u8::try_from(index).expect("index fits in a byte");
-        *slot = high.wrapping_mul(17);
-    }
-    WriterId::from_bytes(bytes)
 }

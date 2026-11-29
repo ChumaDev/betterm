@@ -1,10 +1,12 @@
 mod create;
 mod layout;
 pub mod names;
+mod reads;
 
 pub use create::Created;
 pub use layout::{FolderLayout, Subdir};
 
+use core::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::{
@@ -12,14 +14,21 @@ use crate::{
     SyncError, VaultHeader,
 };
 
-/// Syncs through a local or shared folder. Works with Syncthing, iCloud Drive, Dropbox, and git.
+/// Syncs through a local or shared folder, meant for Syncthing, iCloud Drive, Dropbox, and git folders.
 ///
 /// Placeholder for the `SyncBackend` operations. The folder primitives in [`FolderLayout`] are implemented (M1): the
 /// layout, the file names, and the no-replace create. The operations that decide what a write means (the record accept
 /// rule, headers, and manifests) are Planned (M1). Every operation returns `SyncError::Unavailable` until then.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FileBackend {
     root: PathBuf,
+}
+
+impl fmt::Debug for FileBackend {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The root is a user folder, often inside a cloud-sync folder, so it is not printed.
+        f.debug_struct("FileBackend").finish_non_exhaustive()
+    }
 }
 
 impl FileBackend {

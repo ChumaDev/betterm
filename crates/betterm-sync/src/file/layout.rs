@@ -1,13 +1,14 @@
-//! The folder layout (ADR 0007, Folder layout): the four folders of a folder vault and the operations on them. Each
-//! operation names a folder and a file. The file names come from the name functions in `names`, so a caller cannot put
-//! a path separator into a name through this API.
+//! The folder layout (ADR 0007, Folder layout): the four folders of a folder vault and the no-replace creates in them.
+//! Every file name is built here from a typed value (a record id, a writer id, or a number) through the functions in
+//! `names`. A caller never passes a name, so no call can reach a path outside its folder. The reads and the listing are
+//! in `reads`.
 
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use super::create::{self, Created};
-use crate::SyncError;
+use super::names::{self, WriterId};
+use crate::{RecordId, SyncError};
 
 /// One of the folders of a folder vault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,9 +35,16 @@ impl Subdir {
 }
 
 /// The folder of a vault on disk. Call `ensure` once before the first write.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct FolderLayout {
     root: PathBuf,
+}
+
+impl std::fmt::Debug for FolderLayout {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The root is a user folder, often inside a cloud-sync folder, so it is not printed.
+        f.debug_struct("FolderLayout").finish_non_exhaustive()
+    }
 }
 
 impl FolderLayout {
@@ -69,59 +77,57 @@ impl FolderLayout {
         Ok(())
     }
 
-    /// Creates `name` in `subdir` with `bytes`, unless that name already exists. An existing file is never replaced.
+    /// Creates the record file for `id` with `bytes`, unless it exists. An existing file is never replaced.
     ///
     /// # Errors
     ///
-    /// Returns `Unavailable` when the folder is missing or the write fails. The folder is left as it was.
-    pub fn create_new(
+    /// Returns `Unavailable` when the folder is missing or the write fails. See `create` for the state after a failure.
+    pub fn create_record(&self, id: RecordId, bytes: &[u8]) -> Result<Created, SyncError> {
+        self.create(Subdir::Records, &names::record_file_name(id), bytes)
+    }
+
+    /// Creates the header file for `revision` and `writer` with `bytes`, unless it exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Unavailable` when the folder is missing or the write fails.
+    pub fn create_header(
         &self,
-        subdir: Subdir,
-        name: &str,
+        revision: u64,
+        writer: WriterId,
         bytes: &[u8],
     ) -> Result<Created, SyncError> {
+        self.create(
+            Subdir::Headers,
+            &names::header_file_name(revision, writer),
+            bytes,
+        )
+    }
+
+    /// Creates the manifest file for `sequence` and `writer` with `bytes`, unless it exists.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Unavailable` when the folder is missing or the write fails.
+    pub fn create_manifest(
+        &self,
+        sequence: u64,
+        writer: WriterId,
+        bytes: &[u8],
+    ) -> Result<Created, SyncError> {
+        self.create(
+            Subdir::Manifests,
+            &names::manifest_file_name(sequence, writer),
+            bytes,
+        )
+    }
+
+    fn create(&self, subdir: Subdir, name: &str, bytes: &[u8]) -> Result<Created, SyncError> {
         create::create_new(&self.path(subdir), name, bytes)
     }
 
-    /// The bytes of `name` in `subdir`, or `None` when that file does not exist.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Unavailable` when the folder itself is missing, which is not the same as a missing file, or when the read
-    /// fails. A missing folder is never reported as an absent file.
-    pub fn read(&self, subdir: Subdir, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
-        match fs::read(self.path(subdir).join(name)) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == ErrorKind::NotFound && self.path(subdir).is_dir() => {
-                Ok(None)
-            }
-            Err(_) => Err(SyncError::Unavailable),
-        }
-    }
-
-    /// The names of the regular files in `subdir`, sorted. Folders and symbolic links are skipped.
-    ///
-    /// # Errors
-    ///
-    /// Returns `Unavailable` when the folder cannot be read. An unreadable folder is never an empty list.
-    pub fn list(&self, subdir: Subdir) -> Result<Vec<String>, SyncError> {
-        let entries = fs::read_dir(self.path(subdir)).map_err(|_| SyncError::Unavailable)?;
-        let mut names = Vec::new();
-        for entry in entries {
-            let entry = entry.map_err(|_| SyncError::Unavailable)?;
-            let file_type = entry.file_type().map_err(|_| SyncError::Unavailable)?;
-            if !file_type.is_file() {
-                continue;
-            }
-            if let Some(name) = entry.file_name().to_str() {
-                names.push(name.to_owned());
-            }
-        }
-        names.sort();
-        Ok(names)
-    }
-
-    fn path(&self, subdir: Subdir) -> PathBuf {
+    /// The folder of `subdir` under the root. Visible to the reads in the sibling module.
+    pub(super) fn path(&self, subdir: Subdir) -> PathBuf {
         self.root.join(subdir.relative())
     }
 }
