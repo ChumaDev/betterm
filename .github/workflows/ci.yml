@@ -169,6 +169,32 @@ jobs:
       - name: Check every property of the folder protocol model
         run: cargo run --release --locked --manifest-path models/protocol/Cargo.toml
 
+  # The two-edit run that the brief allows (ADR 0011, D5). It is slow and memory-hungry, so it does not run on every push:
+  # it runs only when the head commit message carries the marker [two-edit-model]. The committed model keeps one edit. This
+  # job changes the bound in the runner's copy only, and it prints the peak memory of the run.
+  protocol-model-two-edits:
+    name: protocol model, two edits
+    if: contains(github.event.head_commit.message, '[two-edit-model]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: models/protocol
+
+      - name: Install a tool that reports the peak memory
+        run: sudo apt-get update && sudo apt-get install -y time
+
+      - name: Run the model with two edits per device
+        run: |
+          sed -i 's/^const MAX_EDITS: u8 = 1;/const MAX_EDITS: u8 = 2;/' models/protocol/src/main.rs
+          grep -q '^const MAX_EDITS: u8 = 2;' models/protocol/src/main.rs
+          /usr/bin/time -v cargo run --release --locked --manifest-path models/protocol/Cargo.toml
+
   # apps/ui is in the repository. The job checks the generated message module and the locale parity, runs the UI
   # tests, and builds the UI.
   ui:
