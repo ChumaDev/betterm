@@ -48,7 +48,8 @@ pub struct RecordEnvelope {
 /// One page of records from `SyncBackend::list_records`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordPage {
-    pub records: Vec<RecordEnvelope>,
+    /// The ids of the records in this page. The bytes of each record come from `get_record`.
+    pub records: Vec<RecordId>,
     /// Pass this to the next `list_records` call. `None` means the list is complete.
     pub next_cursor: Option<Cursor>,
 }

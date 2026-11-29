@@ -10,15 +10,16 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Capabilities, Cursor, Manifest, PutOutcome, RecordEnvelope, RecordId, RecordPage, SyncBackend,
-    SyncError, VaultHeader,
+    Capabilities, Cursor, Manifest, PutOutcome, RecordId, RecordPage, SyncBackend, SyncError,
+    VaultHeader,
 };
 
 /// Syncs through a local or shared folder, meant for Syncthing, iCloud Drive, Dropbox, and git folders.
 ///
-/// Placeholder for the `SyncBackend` operations. The folder primitives in [`FolderLayout`] are implemented (M1): the
-/// layout, the file names, and the no-replace create. The operations that decide what a write means (the record accept
-/// rule, headers, and manifests) are Planned (M1). Every operation returns `SyncError::Unavailable` until then.
+/// The record operations are implemented (M1). They apply the accept rule of ADR 0007 to the bytes of a record, through
+/// [`FolderLayout`]: a record is created without replacing a file, an identical repeat is `Identical`, and a different
+/// repeat is `Integrity`. The header and manifest operations are Planned (M1). They wait for the rule 12 ruling (ADR 0011,
+/// D3), and they return `SyncError::Unavailable` until then.
 #[derive(Clone)]
 pub struct FileBackend {
     root: PathBuf,
@@ -43,6 +44,10 @@ impl FileBackend {
     pub fn root(&self) -> &Path {
         &self.root
     }
+
+    fn layout(&self) -> FolderLayout {
+        FolderLayout::new(self.root.clone())
+    }
 }
 
 impl SyncBackend for FileBackend {
@@ -53,28 +58,48 @@ impl SyncBackend for FileBackend {
     }
 
     async fn list_records(&self, cursor: Option<Cursor>) -> Result<RecordPage, SyncError> {
-        // M1: not implemented.
+        // A folder has no server sequence, so the cursor is ignored and the page is the whole set.
         let _ = cursor;
-        Err(SyncError::Unavailable)
+        let layout = self.layout();
+        layout.ensure()?;
+        let records = layout
+            .list(Subdir::Records)?
+            .iter()
+            .map(String::as_str)
+            .filter_map(names::parse_record_file_name)
+            .collect();
+        Ok(RecordPage {
+            records,
+            next_cursor: None,
+        })
     }
 
-    async fn get_record(&self, record_id: RecordId) -> Result<Option<RecordEnvelope>, SyncError> {
-        // M1: not implemented.
-        let _ = record_id;
-        Err(SyncError::Unavailable)
+    async fn get_record(&self, record_id: RecordId) -> Result<Option<Vec<u8>>, SyncError> {
+        let layout = self.layout();
+        layout.ensure()?;
+        layout.read_record(record_id)
     }
 
-    async fn put_record(&self, record: &RecordEnvelope) -> Result<PutOutcome, SyncError> {
-        // M1: not implemented.
-        let _ = record;
-        Err(SyncError::Unavailable)
+    async fn put_record(&self, record_id: RecordId, bytes: &[u8]) -> Result<PutOutcome, SyncError> {
+        // The accept rule of ADR 0007 (lines 69 to 73). A file is never replaced, so a stored record never changes.
+        let layout = self.layout();
+        layout.ensure()?;
+        match layout.create_record(record_id, bytes)? {
+            Created::New => Ok(PutOutcome::Created),
+            Created::Existing => match layout.read_record(record_id)? {
+                Some(stored) if stored == bytes => Ok(PutOutcome::Identical),
+                Some(_) => Err(SyncError::Integrity),
+                // The file was there a moment ago and is gone now. The write is unknown, so the caller retries.
+                None => Err(SyncError::Unavailable),
+            },
+        }
     }
 
     async fn get_header(
         &self,
         header_revision: Option<u64>,
     ) -> Result<Option<VaultHeader>, SyncError> {
-        // M1: not implemented.
+        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
         let _ = header_revision;
         Err(SyncError::Unavailable)
     }
@@ -84,13 +109,13 @@ impl SyncBackend for FileBackend {
         header: &VaultHeader,
         expected_header_revision: u64,
     ) -> Result<(), SyncError> {
-        // M1: not implemented.
+        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
         let _ = (header, expected_header_revision);
         Err(SyncError::Unavailable)
     }
 
     async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError> {
-        // M1: not implemented.
+        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
         Err(SyncError::Unavailable)
     }
 
@@ -99,7 +124,7 @@ impl SyncBackend for FileBackend {
         manifest: &Manifest,
         expected_sequence: u64,
     ) -> Result<(), SyncError> {
-        // M1: not implemented.
+        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
         let _ = (manifest, expected_sequence);
         Err(SyncError::Unavailable)
     }

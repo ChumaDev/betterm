@@ -1,6 +1,4 @@
-use crate::{
-    Cursor, Manifest, PutOutcome, RecordEnvelope, RecordId, RecordPage, SyncError, VaultHeader,
-};
+use crate::{Cursor, Manifest, PutOutcome, RecordId, RecordPage, SyncError, VaultHeader};
 
 /// What a backend can guarantee (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,8 +10,9 @@ pub struct Capabilities {
 
 /// A place where encrypted records, headers, and manifests are stored and synced.
 ///
-/// Backends never decrypt anything. The accept rule is the same for every
-/// backend (ADR 0007):
+/// Backends never decrypt anything, and they never encode a record. The vault encodes a record to
+/// bytes and decodes them, so the backend sees only the id and the bytes (ADR 0011, D4). The accept
+/// rule is the same for every backend (ADR 0007, lines 69 to 73):
 ///
 /// - `record_id` absent: store it (`Created`).
 /// - `record_id` present with identical bytes: `Identical`, a success.
@@ -30,15 +29,15 @@ pub trait SyncBackend {
     /// Reports which conditional writes this backend enforces.
     fn capabilities(&self) -> Capabilities;
 
-    /// Lists records in server sequence order, starting after `cursor`. `None` starts from the beginning.
+    /// Lists the ids of the stored records, starting after `cursor`. `None` starts from the beginning.
     /// A backend without a server sequence returns the whole set with `next_cursor` set to `None`.
     async fn list_records(&self, cursor: Option<Cursor>) -> Result<RecordPage, SyncError>;
 
-    /// Returns the record with `record_id`, or `None` if it is not stored.
-    async fn get_record(&self, record_id: RecordId) -> Result<Option<RecordEnvelope>, SyncError>;
+    /// Returns the bytes stored under `record_id`, or `None` if no record has that id.
+    async fn get_record(&self, record_id: RecordId) -> Result<Option<Vec<u8>>, SyncError>;
 
-    /// Stores `record` under the accept rule.
-    async fn put_record(&self, record: &RecordEnvelope) -> Result<PutOutcome, SyncError>;
+    /// Stores `bytes` under `record_id` by the accept rule. The bytes are the vault's encoding of the record.
+    async fn put_record(&self, record_id: RecordId, bytes: &[u8]) -> Result<PutOutcome, SyncError>;
 
     /// Returns the header with `header_revision`, or the current header when `header_revision` is `None`.
     /// Returns `None` when no such header is stored.
