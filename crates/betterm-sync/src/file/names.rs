@@ -98,7 +98,9 @@ fn parse_hex(text: &str) -> Option<[u8; ID_LEN]> {
         return None;
     }
     let mut out = [0u8; ID_LEN];
-    for (slot, pair) in out.iter_mut().zip(digits.chunks_exact(2)) {
+    // The length check above makes the remainder empty, so only the 16 pairs are used.
+    let (pairs, _) = digits.as_chunks::<2>();
+    for (slot, pair) in out.iter_mut().zip(pairs) {
         *slot = (nibble(pair[0])? << 4) | nibble(pair[1])?;
     }
     Some(out)
