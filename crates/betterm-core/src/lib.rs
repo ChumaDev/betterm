@@ -32,6 +32,7 @@ pub use error::{CoreError, ErrorCode};
 pub use facade::Betterm;
 pub use host::{AuthKind, HostAuth, HostInput, HostView};
 pub use i18n::describe_sync_error;
+pub use known_hosts::KnownHostView;
 pub use session::{SessionEventView, SessionState};
 pub use sftp::{SftpEntryView, SftpKind};
 pub use ssh_import::{ImportResult, SkipReason, SkippedHost};

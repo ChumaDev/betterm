@@ -141,6 +141,13 @@ pub(super) fn encode_known_host(writer: &mut Writer, known: &KnownHost) -> Resul
     writer.text(&known.fingerprint)?;
     writer.raw(&known.first_seen.to_be_bytes());
     writer.raw(&known.last_verified.to_be_bytes());
+    match known.replaced_at {
+        None => writer.u8(OPTIONAL_ABSENT),
+        Some(at) => {
+            writer.u8(OPTIONAL_PRESENT);
+            writer.raw(&at.to_be_bytes());
+        }
+    }
     Ok(())
 }
 
@@ -153,6 +160,11 @@ pub(super) fn decode_known_host(reader: &mut Reader<'_>) -> Result<KnownHost, Va
     let fingerprint = reader.text()?;
     let first_seen = i64::from_be_bytes(reader.array::<8>()?);
     let last_verified = i64::from_be_bytes(reader.array::<8>()?);
+    let replaced_at = match reader.u8()? {
+        OPTIONAL_ABSENT => None,
+        OPTIONAL_PRESENT => Some(i64::from_be_bytes(reader.array::<8>()?)),
+        _ => return Err(VaultError::Format),
+    };
     Ok(KnownHost {
         id,
         hostname,
@@ -162,6 +174,7 @@ pub(super) fn decode_known_host(reader: &mut Reader<'_>) -> Result<KnownHost, Va
         fingerprint,
         first_seen,
         last_verified,
+        replaced_at,
     })
 }
 

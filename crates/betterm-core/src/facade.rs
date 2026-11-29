@@ -18,6 +18,7 @@ use crate::vault::VaultSlot;
 mod connect;
 mod hosts;
 mod import;
+mod known;
 mod sftp;
 mod vault_cmds;
 

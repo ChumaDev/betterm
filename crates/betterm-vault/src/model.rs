@@ -232,6 +232,9 @@ pub struct KnownHost {
     pub first_seen: i64,
     /// Unix seconds when the key last matched a connection.
     pub last_verified: i64,
+    /// Unix seconds when a reset replaced this key, or `None` while it is the key the host presents (DESIGN 5.13).
+    /// A replaced key stays in the vault as history, and a connection matches only a key with `None`.
+    pub replaced_at: Option<i64>,
 }
 
 impl fmt::Debug for KnownHost {

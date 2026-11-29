@@ -915,3 +915,26 @@ fn the_view_kind_of_a_password_host_is_password() {
     assert_eq!(view.auth_kind, AuthKind::Password);
     assert_eq!(view.group, None);
 }
+
+#[test]
+fn known_hosts_are_empty_and_refuse_their_actions_while_locked() {
+    let scratch = Scratch::new("facade-known-locked");
+    let betterm = unlocked(&scratch);
+    assert_eq!(
+        betterm
+            .reset_known_host("not-an-id")
+            .expect_err("a malformed id is refused")
+            .code(),
+        ErrorCode::NotFound
+    );
+    betterm.lock_vault();
+    assert!(betterm.list_known_hosts().is_empty());
+    let reset = betterm
+        .reset_known_host(&Uuid::nil().to_string())
+        .expect_err("the vault is locked");
+    assert_eq!(reset.code(), ErrorCode::VaultLocked);
+    let removed = betterm
+        .remove_known_host(&Uuid::nil().to_string())
+        .expect_err("the vault is locked");
+    assert_eq!(removed.code(), ErrorCode::VaultLocked);
+}

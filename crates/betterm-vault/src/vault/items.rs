@@ -53,6 +53,31 @@ impl Vault {
         self.remove_item(id, ItemType::Host)
     }
 
+    /// Deletes a known host key, live or replaced. Its tombstone keeps the history (ADR 0007, Tombstones).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError::NotFound`] when no live known host has the id. Nothing is written on error.
+    pub fn remove_known_host(&mut self, id: ItemId) -> Result<(), VaultError> {
+        self.remove_item(id, ItemType::KnownHost)
+    }
+
+    /// Marks the live known host `id` as replaced at `replaced_at` (Unix seconds). The record keeps its key, so
+    /// the replaced key stays in the vault as history. The new key of the host is a new record.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError::NotFound`] when no live known host that is not already replaced has the id.
+    pub fn archive_known_host(&mut self, id: ItemId, replaced_at: i64) -> Result<u64, VaultError> {
+        let mut known = self
+            .known_hosts()?
+            .into_iter()
+            .find(|known| known.id == id && known.replaced_at.is_none())
+            .ok_or(VaultError::NotFound)?;
+        known.replaced_at = Some(replaced_at);
+        self.put_known_host(known)
+    }
+
     /// Deletes an SSH key. Its tombstone keeps the history, as for a host (ADR 0007, Tombstones).
     ///
     /// The key is removed only when no live host refers to it. A host is the only item that refers to a

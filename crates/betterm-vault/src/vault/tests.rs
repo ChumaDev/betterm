@@ -143,6 +143,7 @@ fn known_with(seed: u8) -> KnownHost {
         fingerprint: format!("SHA256:{seed}"),
         first_seen: 1_700_000_000,
         last_verified: -1,
+        replaced_at: None,
     }
 }
 
@@ -1174,4 +1175,72 @@ fn every_byte_flip_of_a_group_and_a_key_record_is_rejected() {
             }
         }
     }
+}
+
+#[test]
+fn archiving_a_known_host_keeps_its_key_and_survives_a_reopen() {
+    let dir = TestDir::new("known-archive");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let known = known_with(8);
+    let id = known.id;
+    let key = known.public_key.clone();
+    vault.put_known_host(known).expect("put");
+
+    vault
+        .archive_known_host(id, 1_700_000_900)
+        .expect("the host is archived");
+    drop(vault);
+
+    let reopened = Vault::open(&path, secret(PASSWORD)).expect("the vault reopens");
+    let stored = reopened.known_hosts().expect("read");
+    assert_eq!(stored.len(), 1, "the record stays in the vault");
+    assert_eq!(stored[0].replaced_at, Some(1_700_000_900));
+    assert_eq!(
+        stored[0].public_key, key,
+        "the replaced key is kept as history"
+    );
+}
+
+#[test]
+fn archiving_twice_or_an_unknown_host_is_not_found() {
+    let dir = TestDir::new("known-archive-twice");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let known = known_with(9);
+    let id = known.id;
+    vault.put_known_host(known).expect("put");
+    vault.archive_known_host(id, 1).expect("the first archive");
+
+    assert_eq!(
+        vault.archive_known_host(id, 2).err(),
+        Some(VaultError::NotFound)
+    );
+    assert_eq!(
+        vault.archive_known_host(ItemId([0xEE; 16]), 3).err(),
+        Some(VaultError::NotFound)
+    );
+}
+
+#[test]
+fn removing_a_known_host_removes_a_replaced_one_too() {
+    let dir = TestDir::new("known-remove");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let known = known_with(10);
+    let id = known.id;
+    vault.put_known_host(known).expect("put");
+    vault.archive_known_host(id, 1).expect("archive");
+
+    vault
+        .remove_known_host(id)
+        .expect("the replaced key is removed");
+    assert!(vault.known_hosts().expect("read").is_empty());
+    assert_eq!(
+        vault.remove_known_host(id).err(),
+        Some(VaultError::NotFound)
+    );
 }

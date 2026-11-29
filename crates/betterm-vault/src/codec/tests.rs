@@ -44,6 +44,15 @@ fn known() -> KnownHost {
         fingerprint: "SHA256:abc".to_owned(),
         first_seen: 1_700_000_000,
         last_verified: -1,
+        replaced_at: None,
+    }
+}
+
+/// A known host that a reset replaced, so its encoding carries the time.
+fn replaced_known() -> KnownHost {
+    KnownHost {
+        replaced_at: Some(1_700_000_500),
+        ..known()
     }
 }
 
@@ -100,6 +109,18 @@ fn known_host_round_trips_and_keeps_negative_times() {
         panic!("expected a known host body");
     };
     assert_eq!(k, known());
+}
+
+#[test]
+fn a_replaced_known_host_round_trips_with_its_time() {
+    let original = payload(Item::KnownHost(replaced_known()), false);
+    let bytes = encode_payload(&original).expect("encode");
+    let decoded = decode_payload(&bytes).expect("decode");
+    let Body::Item(Item::KnownHost(k)) = decoded.body else {
+        panic!("expected a known host body");
+    };
+    assert_eq!(k, replaced_known());
+    assert_eq!(k.replaced_at, Some(1_700_000_500));
 }
 
 #[test]
