@@ -22,9 +22,10 @@
 //! * R1 (open detail 32), action `Reencrypt`. A device whose selected header has a
 //!   higher key epoch than one of its own records re-encrypts each such record that is
 //!   still a head of its epoch. The new record has the old record as its only parent,
-//!   the new epoch and the new device's selected attempt id. Its id is derived from the
-//!   old record and the new epoch, so a second write of the same re-encryption is
-//!   identical and adds no record. Re-encryption applies to own records only, as the
+//!   the new epoch and the new device's selected attempt id. Its id is fresh and random
+//!   (ADR 0007, line 44), so a re-encryption is always one new record. A device writes at
+//!   most one re-encryption of a record per epoch, which it checks by content: the only
+//!   parent and the epoch. Re-encryption applies to own records only, as the
 //!   rule says, so two devices never write the same re-encryption in this model. D-MANDATORY
 //!   (open detail 36) makes the step required, so a state in which it is pending is not
 //!   quiescent (see the quiescence rule below).
@@ -116,7 +117,7 @@ const MAX_HEADER_REVISION: u8 = 2;
 /// The edits and the resolutions of both devices. Each one is a base record.
 const BASE_RECORDS: usize = 2 * MAX_EDITS as usize + 2 * MAX_RESOLUTIONS as usize;
 /// Every record is a base record, a re-encryption of a base record (R1 writes each base
-/// record at most once, because the id is derived from the record and the epoch), or a
+/// record at most once, because a device checks its own records before it writes one), or a
 /// rotation copy.
 const MAX_RECORDS: usize = 2 * BASE_RECORDS + MAX_ROTATION_WRITES as usize;
 /// The genesis header, plus one commit per base revision and device.
@@ -267,7 +268,7 @@ enum Action {
         parents: Mask,
     },
     /// R1: device `dev` re-encrypts its own record `source` under its selected header.
-    /// `id` is the derived id. If a record with that id exists, the write is identical.
+    /// `id` is the index of the new record. The id is fresh (ADR 0007, line 44).
     Reencrypt {
         dev: usize,
         source: usize,
@@ -539,7 +540,7 @@ impl State {
     }
 
     /// The re-encryption of record `source` under `epoch`, if the records hold it (R1). The
-    /// id is derived from the source and the epoch, so at most one such record exists.
+    /// Matched by content (the only parent and the epoch), so at most one such record exists per device.
     fn reencryption_of(&self, source: usize, epoch: u8) -> Option<usize> {
         self.records().iter().position(|r| {
             r.kind == RecordKind::Reencryption && r.parents == 1u16 << source && r.epoch == epoch
@@ -564,7 +565,7 @@ impl State {
     /// one of its own visible records has an epoch below the epoch of its selected header, is
     /// still a head or unreferenced in its own group (the R1 source test), and has no
     /// re-encryption under the selected epoch yet. These are the conditions under which the
-    /// Reencrypt action offers that record. The derived id makes a second write identical, so
+    /// Reencrypt action offers that record. A second write is never made, so
     /// the existence of the re-encryption in the store is enough to count it as done.
     fn has_pending_reencryption(&self, dev: usize) -> bool {
         let Some(epoch) = self.epoch(dev) else {
@@ -786,11 +787,10 @@ impl Model for Protocol {
                     {
                         continue;
                     }
-                    let id = match s.reencryption_of(i, epoch) {
-                        Some(existing) => existing,
-                        None if room => records,
-                        None => continue,
-                    };
+                    if s.reencryption_of(i, epoch).is_some() || !room {
+                        continue;
+                    }
+                    let id = records;
                     out.push(Action::Reencrypt { dev, source: i, id });
                 }
             }
@@ -913,16 +913,8 @@ impl Model for Protocol {
             }
             Action::Reencrypt { dev, source, id } => {
                 let record = s.reencrypt_record(dev, source)?;
-                if id < s.record_total() {
-                    // The record with the derived id exists. The write is identical, so it
-                    // changes nothing but the writer's view of it.
-                    if s.records[id] != record {
-                        return None;
-                    }
-                    s.devices[dev].seen_records |= 1u16 << id;
-                } else {
-                    s.push_record(record, id)?;
-                }
+                // The id is fresh, so the re-encryption is a new record.
+                s.push_record(record, id)?;
             }
             Action::Sync { dev, file } => {
                 match file {
