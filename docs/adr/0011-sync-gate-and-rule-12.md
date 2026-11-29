@@ -25,6 +25,8 @@ Two further conflicts block protocol code.
 
 The model now searches depth-first (`spawn_dfs`). Measured at one edit, with the same 39,305,073 states and the same four results: breadth-first peaked at 5.65 GB resident, and depth-first at 0.61 GB. The breadth-first queue kept a full state and a copy of the action path for every pending state, and depth-first keeps only the current path. What remains is the set of visited fingerprints, about 16 bytes a state. The state record itself is not the bottleneck.
 
+A capped two-edit run (depth-first, stopped at 200,000,000 generated states) explored 38,004,094 distinct states in 2 minutes 33 seconds, at 0.61 GB resident. That is a partial search. Its four property results cover only the explored states and are not the exhaustive check, so they are not recorded as a pass. The total two-edit state count is still unknown.
+
 The two-edit run that the brief allows is not complete. A breadth-first two-edit run in the CI job `protocol-model-two-edits` stopped after 2 minutes 16 seconds with a runner shutdown signal, which is consistent with memory exhaustion. The job now runs depth-first on the marker `[two-edit-model]`, on a GitHub-hosted `ubuntu-latest` runner with 16 GB, and it prints the peak memory. Until that run passes, the two-edit case is recorded as not run, and no text may say it passed. The two-edit state count is not measured. If the visited set exceeds the runner's memory, the next step is a symmetry or partial-order reduction that keeps every property, or a larger runner.
 
 **D6. Scope of the gate (Q14).** A folder backend that only stores and returns record bytes, and that makes the accept rule of ADR 0007 line 69 by content, is protocol code, so the gate applies. D5 meets it for the default bounds.
