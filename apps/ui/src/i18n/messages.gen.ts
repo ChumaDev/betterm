@@ -131,6 +131,33 @@ export const MESSAGE_IDS = [
   "key-escape",
   "key-shift-enter",
   "key-up",
+  "known-action-remove",
+  "known-action-remove-for",
+  "known-action-reset",
+  "known-action-reset-for",
+  "known-col-algorithm",
+  "known-col-fingerprint",
+  "known-col-first-verified",
+  "known-col-host",
+  "known-col-last-used",
+  "known-col-status",
+  "known-copy-fingerprint",
+  "known-empty-body",
+  "known-empty-title",
+  "known-gone",
+  "known-intro",
+  "known-load-failed",
+  "known-remove-body-current",
+  "known-remove-body-replaced",
+  "known-remove-confirm",
+  "known-remove-title",
+  "known-reset-body",
+  "known-reset-confirm",
+  "known-reset-title",
+  "known-reset-type",
+  "known-status-current",
+  "known-status-replaced",
+  "known-title",
   "lock-password-label",
   "lock-title",
   "lock-unlock-button",
@@ -150,8 +177,6 @@ export const MESSAGE_IDS = [
   "palette-suggest-new-host",
   "planned-keychain-body",
   "planned-keychain-title",
-  "planned-known-hosts-body",
-  "planned-known-hosts-title",
   "planned-settings-body",
   "planned-settings-title",
   "quick-connect-field",
@@ -377,6 +402,33 @@ export interface MessageVariables {
   "key-escape": Record<never, never>;
   "key-shift-enter": Record<never, never>;
   "key-up": Record<never, never>;
+  "known-action-remove": Record<never, never>;
+  "known-action-remove-for": { host: string };
+  "known-action-reset": Record<never, never>;
+  "known-action-reset-for": { host: string };
+  "known-col-algorithm": Record<never, never>;
+  "known-col-fingerprint": Record<never, never>;
+  "known-col-first-verified": Record<never, never>;
+  "known-col-host": Record<never, never>;
+  "known-col-last-used": Record<never, never>;
+  "known-col-status": Record<never, never>;
+  "known-copy-fingerprint": Record<never, never>;
+  "known-empty-body": Record<never, never>;
+  "known-empty-title": Record<never, never>;
+  "known-gone": Record<never, never>;
+  "known-intro": Record<never, never>;
+  "known-load-failed": Record<never, never>;
+  "known-remove-body-current": { host: string };
+  "known-remove-body-replaced": Record<never, never>;
+  "known-remove-confirm": Record<never, never>;
+  "known-remove-title": { host: string };
+  "known-reset-body": { date: string; host: string };
+  "known-reset-confirm": Record<never, never>;
+  "known-reset-title": { host: string };
+  "known-reset-type": { host: string };
+  "known-status-current": Record<never, never>;
+  "known-status-replaced": { date: string };
+  "known-title": Record<never, never>;
   "lock-password-label": Record<never, never>;
   "lock-title": Record<never, never>;
   "lock-unlock-button": Record<never, never>;
@@ -396,8 +448,6 @@ export interface MessageVariables {
   "palette-suggest-new-host": { query: string };
   "planned-keychain-body": Record<never, never>;
   "planned-keychain-title": Record<never, never>;
-  "planned-known-hosts-body": Record<never, never>;
-  "planned-known-hosts-title": Record<never, never>;
   "planned-settings-body": Record<never, never>;
   "planned-settings-title": Record<never, never>;
   "quick-connect-field": Record<never, never>;

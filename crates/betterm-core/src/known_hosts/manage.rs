@@ -87,7 +87,8 @@ pub(crate) fn reset(vault: &mut Vault, id: Uuid) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// Deletes the record `id`, current or replaced. The next connection to its host asks for the key again.
+/// Deletes the record `id`, current or replaced. Deleting the current key makes the next connection to its host ask for
+/// trust again. Deleting a replaced key changes nothing a connection sees, since only the current key matches.
 ///
 /// # Errors
 ///

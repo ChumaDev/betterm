@@ -69,11 +69,39 @@ empty-body = Выберите хост на боковой панели или �
 
 planned-keychain-title = Связка ключей
 planned-keychain-body = Ключи и учётные данные хранятся в зашифрованном хранилище. Хранилище появится в M1.
-planned-known-hosts-title = Известные хосты
-planned-known-hosts-body = Хост попадает в список при первой проверке его ключа. Список появится вместе с хранилищем в M1.
 planned-settings-title = Настройки
 planned-settings-body = Настройки сохраняются в хранилище, поэтому появятся в M1.
 settings-language-stub = Выбор языка (Planned, M1)
+
+## Известные хосты (docs/DESIGN.md, разделы 5.13 и 5.8)
+
+known-title = Известные хосты
+known-intro = Betterm сохраняет каждый ключ хоста, которому вы доверились, с датой. Подключение, которое предъявляет другой ключ, заблокировано, пока вы не сбросите сохранённый ключ.
+known-empty-title = Известных хостов пока нет
+known-empty-body = Betterm сохранит здесь ключ хоста, когда вы впервые ему доверитесь.
+known-col-host = Хост
+known-col-algorithm = Алгоритм
+known-col-fingerprint = Отпечаток
+known-col-first-verified = Впервые подтверждён
+known-col-last-used = Последнее подключение
+known-col-status = Статус
+known-status-current = Текущий
+known-status-replaced = Заменён { $date }
+known-copy-fingerprint = Копировать отпечаток
+known-action-reset = Сбросить сохранённый ключ
+known-action-remove = Удалить
+known-action-reset-for = Сбросить сохранённый ключ для { $host }
+known-action-remove-for = Удалить сохранённый ключ для { $host }
+known-reset-title = Сбросить сохранённый ключ для { $host }?
+known-reset-body = Ключ, сохранённый { $date }, останется в списке как заменённый. Следующее подключение к { $host } попросит проверить ключ, который предъявит сервер, и не отправит учётные данные до вашего решения.
+known-reset-type = Введите { $host }, чтобы подтвердить.
+known-reset-confirm = Сбросить сохранённый ключ
+known-remove-title = Удалить сохранённый ключ для { $host }?
+known-remove-body-current = Следующее подключение к { $host } попросит проверить ключ заново.
+known-remove-body-replaced = Этот ключ заменён, поэтому ни одно подключение его не использует. Удаление только очищает историю.
+known-remove-confirm = Удалить
+known-gone = Этот сохранённый ключ уже не существует. Список обновлён.
+known-load-failed = Не удалось загрузить сохранённые ключи. Попробуйте ещё раз.
 
 ## Проверка ключа хоста
 

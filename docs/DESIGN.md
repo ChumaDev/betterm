@@ -113,7 +113,7 @@ Rules for every screen: say what is happening in plain words. Errors state what 
 ### 5.1 First run and empty states
 - **No vault.** A centered panel with primary "Create vault". It also offers "Restore with recovery code" (ghost): for a folder vault in v0.1 (M1), for a server account in v0.2 (M2). Text: "Betterm keeps your hosts and keys in an encrypted vault on this device."
 - **No hosts.** Sidebar section reads "No hosts yet." with "New host" (primary). In v0.2 "Quick connect" (ghost) joins it. A search with no matches reads "No hosts match "db"." with "Clear search".
-- **Other empty lists** (keychain, known hosts, and snippets in v0.2) show one sentence about what the list holds and one action. Known hosts: "Hosts are added the first time you verify them."
+- **Other empty lists** (keychain, known hosts, and snippets in v0.2) show one sentence about what the list holds and one action. Known hosts: "Betterm saves a host key here the first time you trust it." The screen shows this sentence with the heading "No known hosts yet", and its action is the sidebar's "Known hosts" entry, not a button.
 
 ### 5.2 Create vault (three steps, "Step 1 of 3")
 1. **Master password.** Fields "Master password" and "Confirm master password", each with show/hide. A strength meter (ProgressBar with the words "Fair" or "Strong") and one concrete hint, such as "Use four or more unrelated words." Validation on blur. Helper line: "Betterm cannot recover this password. Your recovery code can." An Advanced disclosure shows the Argon2id memory, iteration and parallelism settings, read-only. Primary "Continue".
@@ -214,6 +214,8 @@ Not built in v0.1. The design is fixed here so the v0.1 layout leaves room for i
 
 ### 5.13 Known hosts
 A table: Host, Algorithm, Fingerprint (SHA256, mono, middle-truncated, copy), First verified, Last used. Row menu: "Reset saved key" (danger, opens the reset flow in 5.8) and "Remove" (danger; the confirmation says the next connection asks again). The detail view lists every replaced key with its date.
+
+Status: Implemented (M1, local vault) for the table, the reset and the remove. The app draws the table with a Status column ("Current" or "Replaced <date>"), so a replaced key is a row, not a detail view. Only a current key offers a reset. The row actions are buttons, not a menu. The reset asks the user to type the host name, as 5.8 step 2 does. Planned (M1): the per-host detail view of replaced keys.
 
 ### 5.14 Sync folder and conflict review (v0.1, folder backend; Decided, ADR 0007; M1)
 - Settings > Sync: folder path chosen with the native dialog, "Last synced 2 min ago", "Sync now" (ghost). Folder sync supports Syncthing, iCloud Drive, Dropbox or git folders (`ARCHITECTURE.md` section 5.4). The folder holds only encrypted records, headers and manifests.

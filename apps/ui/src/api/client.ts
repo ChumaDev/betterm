@@ -10,6 +10,7 @@ import {
   type HostInput,
   type HostView,
   type ImportResult,
+  type KnownHostView,
   type RecoveryCodeView,
   type SessionEvent,
   type SftpEntry,
@@ -57,6 +58,9 @@ export function createTauriBackend(): BettermApi {
     unlockVault: (password) => call<void>('unlock_vault', { password }),
     lockVault: () => call<void>('lock_vault'),
     restoreVault: (recoveryCode, newPassword) => call<void>('restore_vault', { recoveryCode, newPassword }),
+    listKnownHosts: () => call<KnownHostView[]>('list_known_hosts'),
+    resetKnownHost: (knownId) => call<void>('reset_known_host', { knownId }),
+    removeKnownHost: (knownId) => call<void>('remove_known_host', { knownId }),
     onSessionEvent(handler) {
       let unlisten: UnlistenFn | null = null;
       let stopped = false;

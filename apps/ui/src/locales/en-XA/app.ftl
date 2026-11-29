@@ -68,15 +68,43 @@ terminal-banner-closed = [Ţĥé ŗéɱöţé ĥöšţ çļöšéđ ţĥé çö�
 empty-title = [Ñö šéššïöñ öþéñ.~~~~]
 empty-body = [Þïçķ à ĥöšţ ïñ ţĥé šïđéƀàŗ, öŗ þŗéšš Çţŗļ Ķ ţö šéàŗçĥ ĥöšţš àñđ àçţïöñš.~~~~~~~~~~~~~~~~~]
 
-## Planned screens (docs/DESIGN.md sections 5.13 and 5.15)
+## Planned screens (docs/DESIGN.md section 5.15)
 
 planned-keychain-title = [Ķéÿçĥàïñ~~~]
 planned-keychain-body = [Ķéÿš àñđ ïđéñţïţïéš àŗé šţöŗéđ ïñ ţĥé éñçŗÿþţéđ ṽàüļţ. Ţĥé ṽàüļţ àŗŗïṽéš ïñ Ɱ1.~~~~~~~~~~~~~~~~~~~]
-planned-known-hosts-title = [Ķñöŵñ ĥöšţš~~~]
-planned-known-hosts-body = [Ĥöšţš àŗé àđđéđ ţĥé ƒïŗšţ ţïɱé ÿöü ṽéŗïƒÿ ţĥéɱ. Ţĥé ļïšţ àŗŗïṽéš ŵïţĥ ţĥé ṽàüļţ ïñ Ɱ1.~~~~~~~~~~~~~~~~~~~~~]
 planned-settings-title = [Šéţţïñĝš~~~]
 planned-settings-body = [Šéţţïñĝš àŗé šàṽéđ ŵïţĥ ţĥé ṽàüļţ, šö ţĥéÿ àŗŗïṽé ïñ Ɱ1.~~~~~~~~~~~~~]
 settings-language-stub = [Ļàñĝüàĝé öṽéŗŗïđé (Þļàññéđ, Ɱ1)~~~~~~~~]
+
+## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)
+
+known-title = [Ķñöŵñ ĥöšţš~~~]
+known-intro = [Ƀéţţéŗɱ šàṽéš éàçĥ ĥöšţ ķéÿ ÿöü ţŗüšţ, ŵïţĥ ţĥé đàţé. À çöññéçţïöñ ţĥàţ þŗéšéñţš à đïƒƒéŗéñţ ķéÿ ïš ƀļöçķéđ üñţïļ ÿöü ŗéšéţ ţĥé šàṽéđ ķéÿ.~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~]
+known-empty-title = [Ñö ķñöŵñ ĥöšţš ÿéţ~~~~~]
+known-empty-body = [Ƀéţţéŗɱ šàṽéš à ĥöšţ ķéÿ ĥéŗé ţĥé ƒïŗšţ ţïɱé ÿöü ţŗüšţ ïţ.~~~~~~~~~~~~~~]
+known-col-host = [Ĥöšţ~~]
+known-col-algorithm = [Àļĝöŗïţĥɱ~~~]
+known-col-fingerprint = [Ƒïñĝéŗþŗïñţ~~~~]
+known-col-first-verified = [Ƒïŗšţ ṽéŗïƒïéđ~~~~]
+known-col-last-used = [Ļàšţ üšéđ~~~]
+known-col-status = [Šţàţüš~~]
+known-status-current = [Çüŗŗéñţ~~~]
+known-status-replaced = [Ŗéþļàçéđ ~~~{ $date }]
+known-copy-fingerprint = [Çöþÿ ƒïñĝéŗþŗïñţ~~~~~]
+known-action-reset = [Ŗéšéţ šàṽéđ ķéÿ~~~~]
+known-action-remove = [Ŗéɱöṽé~~]
+known-action-reset-for = [Ŗéšéţ šàṽéđ ķéÿ ƒöŗ ~~~~~{ $host }]
+known-action-remove-for = [Ŗéɱöṽé šàṽéđ ķéÿ ƒöŗ ~~~~~~{ $host }]
+known-reset-title = [Ŗéšéţ ţĥé šàṽéđ ķéÿ ƒöŗ ~~~~~~{ $host }?]
+known-reset-body = [Ţĥé ķéÿ šàṽéđ öñ ~~~~{ $date } šţàÿš ïñ ţĥé ļïšţ àš ŗéþļàçéđ. Ţĥé ñéẋţ çöññéçţïöñ ţö ~~~~~~~~~~~~~{ $host } àšķš ÿöü ţö ṽéŗïƒÿ ţĥé ķéÿ ţĥé šéŗṽéŗ þŗéšéñţš ƀéƒöŗé Ƀéţţéŗɱ šéñđš àñÿ çŗéđéñţïàļš.~~~~~~~~~~~~~~~~~~~~~]
+known-reset-type = [Ţÿþé ~~{ $host } ţö çöñƒïŗɱ.~~~]
+known-reset-confirm = [Ŗéšéţ šàṽéđ ķéÿ~~~~]
+known-remove-title = [Ŗéɱöṽé ţĥé šàṽéđ ķéÿ ƒöŗ ~~~~~~{ $host }?]
+known-remove-body-current = [Ţĥé ñéẋţ çöññéçţïöñ ţö ~~~~~~{ $host } àšķš ÿöü ţö ṽéŗïƒÿ ïţš ķéÿ àĝàïñ.~~~~~~~~]
+known-remove-body-replaced = [Ţĥïš ķéÿ ŵàš ŗéþļàçéđ, šö ñö çöññéçţïöñ üšéš ïţ. Ŗéɱöṽïñĝ ïţ öñļÿ çļéàŗš ţĥé ĥïšţöŗÿ.~~~~~~~~~~~~~~~~~~~~~]
+known-remove-confirm = [Ŗéɱöṽé~~]
+known-gone = [Ţĥàţ šàṽéđ ķéÿ ñö ļöñĝéŗ éẋïšţš. Ţĥé ļïšţ ĥàš ƀééñ ŗéƒŗéšĥéđ.~~~~~~~~~~~~~~~]
+known-load-failed = [Ţĥé šàṽéđ ķéÿš çöüļđ ñöţ ƀé ļöàđéđ. Ţŗÿ àĝàïñ.~~~~~~~~~~~]
 
 ## Host-key verification (docs/DESIGN.md sections 5.7 and 5.8)
 

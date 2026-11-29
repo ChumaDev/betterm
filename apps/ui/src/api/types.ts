@@ -104,6 +104,25 @@ export interface SftpEntry {
   modifiedMs: number | null;
 }
 
+/** A stored host key, as the Known hosts screen lists it. It carries no secret and no public key, only the fingerprint. */
+export interface KnownHostView {
+  /** The record id. */
+  id: string;
+  /** The host name, in lower case as it was stored. */
+  hostname: string;
+  port: number;
+  /** The key algorithm, for example ssh-ed25519. */
+  algorithm: string;
+  /** The SHA-256 fingerprint in the OpenSSH form. */
+  fingerprint: string;
+  /** Unix seconds when the key was first trusted. */
+  firstVerified: number;
+  /** Unix seconds when the key last matched a connection. */
+  lastUsed: number;
+  /** Unix seconds when a reset replaced the key, or null for the key the host presents now. */
+  replacedAt: number | null;
+}
+
 export type SessionState = 'connecting' | 'connected' | 'closed' | 'error';
 
 export type SessionEvent =
@@ -146,6 +165,12 @@ export interface BettermApi {
   lockVault(): Promise<void>;
   /** Opens the vault with a recovery code and sets a new master password. The code is not changed. */
   restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Lists the stored host keys, current and replaced. The list is empty while the vault is locked or absent. */
+  listKnownHosts(): Promise<KnownHostView[]>;
+  /** Archives the current key of a stored record, so the next connection to its host asks for the key again. */
+  resetKnownHost(knownId: string): Promise<void>;
+  /** Deletes a stored record. Deleting the current key makes the next connection to its host ask for trust again. */
+  removeKnownHost(knownId: string): Promise<void>;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
 }

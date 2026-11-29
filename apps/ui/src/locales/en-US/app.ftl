@@ -66,15 +66,43 @@ terminal-banner-closed = The remote host closed the connection. Scrollback is ke
 empty-title = No session open.
 empty-body = Pick a host in the sidebar, or press Ctrl K to search hosts and actions.
 
-## Planned screens (docs/DESIGN.md sections 5.13 and 5.15)
+## Planned screens (docs/DESIGN.md section 5.15)
 
 planned-keychain-title = Keychain
 planned-keychain-body = Keys and identities are stored in the encrypted vault. The vault arrives in M1.
-planned-known-hosts-title = Known hosts
-planned-known-hosts-body = Hosts are added the first time you verify them. The list arrives with the vault in M1.
 planned-settings-title = Settings
 planned-settings-body = Settings are saved with the vault, so they arrive in M1.
 settings-language-stub = Language override (Planned, M1)
+
+## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)
+
+known-title = Known hosts
+known-intro = Betterm saves each host key you trust, with the date. A connection that presents a different key is blocked until you reset the saved key.
+known-empty-title = No known hosts yet
+known-empty-body = Betterm saves a host key here the first time you trust it.
+known-col-host = Host
+known-col-algorithm = Algorithm
+known-col-fingerprint = Fingerprint
+known-col-first-verified = First verified
+known-col-last-used = Last used
+known-col-status = Status
+known-status-current = Current
+known-status-replaced = Replaced { $date }
+known-copy-fingerprint = Copy fingerprint
+known-action-reset = Reset saved key
+known-action-remove = Remove
+known-action-reset-for = Reset saved key for { $host }
+known-action-remove-for = Remove saved key for { $host }
+known-reset-title = Reset the saved key for { $host }?
+known-reset-body = The key saved on { $date } stays in the list as replaced. The next connection to { $host } asks you to verify the key the server presents before Betterm sends any credentials.
+known-reset-type = Type { $host } to confirm.
+known-reset-confirm = Reset saved key
+known-remove-title = Remove the saved key for { $host }?
+known-remove-body-current = The next connection to { $host } asks you to verify its key again.
+known-remove-body-replaced = This key was replaced, so no connection uses it. Removing it only clears the history.
+known-remove-confirm = Remove
+known-gone = That saved key no longer exists. The list has been refreshed.
+known-load-failed = The saved keys could not be loaded. Try again.
 
 ## Host-key verification (docs/DESIGN.md sections 5.7 and 5.8)
 
