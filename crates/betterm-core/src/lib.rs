@@ -19,6 +19,7 @@ mod error;
 mod facade;
 mod host;
 mod i18n;
+mod idle;
 mod known_hosts;
 mod session;
 mod sftp;

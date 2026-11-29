@@ -4,6 +4,7 @@ use core::fmt;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use betterm_crypto::constants::DESKTOP_KDF_DEFAULTS;
 use betterm_sftp::SftpClient;
@@ -11,6 +12,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 use crate::error::{CoreError, ErrorCode};
+use crate::idle::{DEFAULT_AUTO_LOCK, IdleTimer};
 use crate::session::{SessionEventView, Sessions, locked};
 use crate::sftp::SftpSessions;
 use crate::vault::VaultSlot;
@@ -22,6 +24,8 @@ mod known;
 mod sftp;
 mod vault_cmds;
 
+#[cfg(test)]
+mod auto_lock_tests;
 #[cfg(test)]
 mod tests;
 
@@ -47,6 +51,8 @@ pub struct Betterm {
     sftp: SftpSessions<SftpClient>,
     events_tx: mpsc::Sender<SessionEventView>,
     events_rx: Mutex<Option<mpsc::Receiver<SessionEventView>>>,
+    /// The auto-lock count (docs/DESIGN.md section 5.15). The UI's activity reports restart it.
+    idle: Mutex<IdleTimer>,
 }
 
 impl fmt::Debug for Betterm {
@@ -92,6 +98,7 @@ impl Betterm {
             sftp: SftpSessions::default(),
             events_tx,
             events_rx: Mutex::new(Some(events_rx)),
+            idle: Mutex::new(IdleTimer::new(Some(DEFAULT_AUTO_LOCK), Instant::now())),
         }
     }
 

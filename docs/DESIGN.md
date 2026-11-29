@@ -348,7 +348,7 @@ Question numbers stay stable because `ARCHITECTURE.md` cites questions 3 and 12.
 
 **2. Ctrl K against the shell.** Readline uses Ctrl K for kill-to-end-of-line. Proposed: the palette wins on Linux and Windows, with the "Send Ctrl K to terminal" action and a setting as the escape hatch.
 
-**3. Lock and sessions.** In v0.1, locking the vault does not close open SSH sessions, and section 5.3 follows that (Planned, M1). Still open: the auto-lock timing, to be decided before M1 ships, and the v0.2 setting that may close sessions on lock, to be decided before M2 ships (`ARCHITECTURE.md` question 16).
+**3. Lock and sessions.** In v0.1, locking the vault does not close open SSH sessions, and section 5.3 follows that (Planned, M1). The idle trigger of auto-lock is Implemented (M1, local vault): 15 minutes by default, with the timing choice open until the Settings screen ships. It closes the open sessions before it locks, because the UI that shows their tabs leaves the screen when the vault locks. That contradicts the rule above, so the maintainer must decide which holds. Still open: the v0.2 setting that may close sessions on lock, to be decided before M2 ships (`ARCHITECTURE.md` question 16).
 
 **5. Palette scope.** The full palette is specified here. M1 ships the shell with host, key and action search. Snippet search arrives with v0.2 (M2). M4 adds the polish listed in `ARCHITECTURE.md`.
 

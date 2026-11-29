@@ -12,6 +12,7 @@ import { hostsMethods } from './mock/hosts';
 import { knownHostsMethods } from './mock/known';
 import { sessionsMethods } from './mock/sessions';
 import { sftpMethods } from './mock/sftp';
+import { activityMethods } from './mock/activity';
 import { createMockState } from './mock/state';
 import type { MockOptions } from './mock/types';
 import { vaultMethods } from './mock/vault';
@@ -29,5 +30,6 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     ...sftpMethods(state, helpers),
     ...vaultMethods(state, helpers),
     ...knownHostsMethods(state, helpers),
+    ...activityMethods(),
   };
 }

@@ -6,6 +6,7 @@ import { toCoreError } from './errors';
 import { createMockBackend } from './mock';
 import {
   SESSION_EVENT,
+  VAULT_LOCKED_EVENT,
   type BettermApi,
   type HostInput,
   type HostView,
@@ -28,6 +29,23 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   } catch (thrown) {
     throw toCoreError(thrown);
   }
+}
+
+/**
+ * Listens for a Tauri event and returns the function that stops listening. Stopping before the listener is registered
+ * stops it as soon as it is.
+ */
+function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  let unlisten: UnlistenFn | null = null;
+  let stopped = false;
+  void listen<T>(event, (received) => handler(received.payload)).then((fn) => {
+    if (stopped) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
 }
 
 /** The backend for a Tauri webview. Argument names are camelCase here and snake_case on the Rust side. */
@@ -61,18 +79,9 @@ export function createTauriBackend(): BettermApi {
     listKnownHosts: () => call<KnownHostView[]>('list_known_hosts'),
     resetKnownHost: (knownId) => call<void>('reset_known_host', { knownId }),
     removeKnownHost: (knownId) => call<void>('remove_known_host', { knownId }),
-    onSessionEvent(handler) {
-      let unlisten: UnlistenFn | null = null;
-      let stopped = false;
-      void listen<SessionEvent>(SESSION_EVENT, (event) => handler(event.payload)).then((fn) => {
-        if (stopped) fn();
-        else unlisten = fn;
-      });
-      return () => {
-        stopped = true;
-        unlisten?.();
-      };
-    },
+    reportActivity: () => call<void>('report_activity'),
+    onVaultLocked: (handler) => subscribe<null>(VAULT_LOCKED_EVENT, () => handler()),
+    onSessionEvent: (handler) => subscribe<SessionEvent>(SESSION_EVENT, handler),
   };
 }
 

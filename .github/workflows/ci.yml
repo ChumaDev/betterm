@@ -201,6 +201,19 @@ jobs:
       - name: Build
         run: pnpm --dir apps/ui build
 
+      # The icon grid and the design tokens must match their sources (docs/design).
+      - name: Check icons
+        run: pnpm --dir apps/ui check:icons
+
+      - name: Check design tokens
+        run: pnpm --dir apps/ui check:tokens
+
+      # The production CSP is an allow-list (THREAT_MODEL webview rules), checked against tauri.conf.json.
+      - name: Check the production CSP
+        run: |
+          node --test scripts/check-csp.test.mjs
+          node scripts/check-csp.mjs
+
   # Runs the betterm-core message tests (ADR 0010): ru against en-US, variables, and plural forms.
   i18n-rust:
     name: i18n-rust

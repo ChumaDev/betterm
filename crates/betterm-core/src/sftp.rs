@@ -195,6 +195,11 @@ impl<B: SftpBackend> SftpSessions<B> {
         id.to_string()
     }
 
+    /// The ids of every open session, as strings. Auto-lock closes them all.
+    pub(crate) fn ids(&self) -> Vec<String> {
+        locked(&self.table).keys().map(Uuid::to_string).collect()
+    }
+
     /// The client of an open session. An id that is not a UUID, or that names no open session, is `sftp-closed`.
     fn get(&self, sftp_id: &str) -> Result<Arc<B>, CoreError> {
         let id = Uuid::parse_str(sftp_id).map_err(|_| closed())?;

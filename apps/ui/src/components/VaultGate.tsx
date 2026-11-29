@@ -8,6 +8,7 @@ import { toCoreError } from '../api/errors';
 import { App } from '../App';
 import { failureText } from '../i18n/failure';
 import { useI18n } from '../i18n/loader';
+import { ACTIVITY_INTERVAL_MS, throttle } from '../state/activity';
 import { firstScreenFor } from '../state/vault';
 import { Icon } from './primitives';
 import { CreateVault, RestoreVault, UnlockVault, VaultShell } from './VaultScreens';
@@ -41,6 +42,23 @@ export function VaultGate() {
       active = false;
     };
   }, [api, attempt]);
+
+  // While the app shell is open, input restarts the auto-lock count in the shell. The reports are throttled, so a key held
+  // down sends one per interval. A lock from the shell moves the gate to the unlock screen, as a manual lock does.
+  const appOpen = phase.kind === 'app';
+  useEffect(() => {
+    if (!appOpen) return;
+    const report = throttle(() => {
+      void api.reportActivity().catch(() => undefined);
+    }, ACTIVITY_INTERVAL_MS);
+    const inputs = ['pointerdown', 'keydown'] as const;
+    for (const name of inputs) window.addEventListener(name, report, { passive: true });
+    const stopListening = api.onVaultLocked(() => setPhase({ kind: 'unlock' }));
+    return () => {
+      for (const name of inputs) window.removeEventListener(name, report);
+      stopListening();
+    };
+  }, [api, appOpen]);
 
   const unlocked = () => setPhase({ kind: 'app' });
   // Reads the status again. It moves the gate to whichever screen the vault now calls for.

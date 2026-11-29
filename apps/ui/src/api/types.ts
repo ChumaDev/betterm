@@ -132,6 +132,9 @@ export type SessionEvent =
 /** The Tauri event name the Rust side emits session events on. */
 export const SESSION_EVENT = 'betterm://session-event';
 
+/** The Tauri event the shell sends when auto-lock has locked the vault. It carries no data. */
+export const VAULT_LOCKED_EVENT = 'betterm://vault-locked';
+
 /** The backend commands, with the JavaScript names the UI calls them by. */
 export interface BettermApi {
   listHosts(): Promise<HostView[]>;
@@ -171,6 +174,10 @@ export interface BettermApi {
   resetKnownHost(knownId: string): Promise<void>;
   /** Deletes a stored record. Deleting the current key makes the next connection to its host ask for trust again. */
   removeKnownHost(knownId: string): Promise<void>;
+  /** Reports that the user is active, which restarts the auto-lock count. The UI sends it at most every few seconds. */
+  reportActivity(): Promise<void>;
+  /** Subscribes to the event the shell sends when auto-lock locks the vault. Returns the function that unsubscribes. */
+  onVaultLocked(handler: () => void): () => void;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
 }

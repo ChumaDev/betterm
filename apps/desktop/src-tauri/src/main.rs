@@ -3,6 +3,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod autolock;
 mod commands;
 mod events;
 #[cfg(test)]
@@ -27,6 +28,7 @@ fn main() -> tauri::Result<()> {
             let core = open_core(app);
             events::spawn_session_forwarder(app.handle(), &core)?;
             app.manage(core);
+            autolock::spawn(app.handle().clone());
             Ok(())
         })
         .invoke_handler(commands::handler())

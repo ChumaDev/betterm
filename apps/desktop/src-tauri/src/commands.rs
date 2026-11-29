@@ -13,6 +13,7 @@
 //! The file pickers are not in this module. The webview opens them with the dialog plugin, which the capabilities
 //! file allows for open and save only.
 
+mod activity;
 mod hosts;
 mod known;
 mod sessions;
@@ -52,6 +53,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         sftp::sftp_close,
         known::list_known_hosts,
         known::reset_known_host,
-        known::remove_known_host
+        known::remove_known_host,
+        activity::report_activity
     ]
 }

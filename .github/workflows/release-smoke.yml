@@ -1,0 +1,167 @@
+# Release smoke test (docs/ARCHITECTURE.md, M1 exit criteria). It builds one desktop bundle per platform, installs it on a
+# clean runner, starts the installed program, and checks that it is still running after 20 seconds. It runs only when
+# started by hand, so it never runs on a push. The workflow prints pass or fail with the exit status, and no paths or
+# host names (CLAUDE.md rule 5).
+name: release-smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: build ${{ matrix.bundle }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            bundle: deb
+          - os: macos-latest
+            bundle: dmg
+          - os: windows-latest
+            bundle: nsis
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install GTK and WebKit for the Tauri shell (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libxdo-dev libssl-dev build-essential
+
+      - name: Install UI dependencies
+        run: pnpm --dir apps/ui install --frozen-lockfile
+
+      - name: Build the bundle
+        run: cd apps/desktop && ../../apps/ui/node_modules/.bin/tauri build --bundles ${{ matrix.bundle }}
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.bundle }}
+          path: target/release/bundle/${{ matrix.bundle }}/*
+          if-no-files-found: error
+
+  smoke-linux:
+    name: install and start (deb)
+    needs: build
+    # A clean runner: none of the build packages are installed here, so the .deb must bring its own runtime.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle-deb
+          path: bundle
+
+      - name: Install the package
+        run: |
+          sudo apt-get update >/dev/null
+          sudo apt-get install -y xvfb >/dev/null
+          sudo apt-get install -y ./bundle/*.deb >/dev/null
+
+      - name: Start the installed program and check it stays up
+        run: |
+          package=$(dpkg-deb -f bundle/*.deb Package)
+          binary=$(dpkg -L "$package" | grep '^/usr/bin/' | head -n 1)
+          test -x "$binary" || { echo "smoke: no executable in the package"; exit 1; }
+          xvfb-run -a "$binary" >/dev/null 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "smoke: the program is running after 20 seconds"
+            kill "$pid" 2>/dev/null || true
+          else
+            wait "$pid"
+            echo "smoke: the program exited early"
+            exit 1
+          fi
+
+  smoke-macos:
+    name: install and start (dmg)
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle-dmg
+          path: bundle
+
+      - name: Copy the app out of the disk image
+        run: |
+          mount="$RUNNER_TEMP/mount"
+          mkdir -p "$mount" "$RUNNER_TEMP/app"
+          hdiutil attach -nobrowse -readonly -mountpoint "$mount" bundle/*.dmg >/dev/null
+          cp -R "$mount"/*.app "$RUNNER_TEMP/app/"
+          hdiutil detach "$mount" >/dev/null
+          # Only the copy is cleared of the quarantine flag; the downloaded disk image is left as it is.
+          xattr -dr com.apple.quarantine "$RUNNER_TEMP/app" || true
+
+      - name: Start the installed program and check it stays up
+        run: |
+          app=$(ls -d "$RUNNER_TEMP"/app/*.app | head -n 1)
+          executable=$(defaults read "$app/Contents/Info" CFBundleExecutable)
+          "$app/Contents/MacOS/$executable" >/dev/null 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "smoke: the program is running after 20 seconds"
+            kill "$pid" 2>/dev/null || true
+          else
+            wait "$pid"
+            echo "smoke: the program exited early"
+            exit 1
+          fi
+
+  smoke-windows:
+    name: install and start (nsis)
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle-nsis
+          path: bundle
+
+      - name: Install silently
+        run: |
+          installer=$(ls bundle/*.exe | head -n 1)
+          "$installer" /S
+          # The installer finishes before its child process exits, so wait for the install folder to appear.
+          for _ in $(seq 1 60); do
+            if ls "$LOCALAPPDATA/Programs"/*/*.exe >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+
+      - name: Start the installed program and check it stays up
+        run: |
+          exe=$(ls "$LOCALAPPDATA/Programs"/*/*.exe 2>/dev/null | grep -v -i uninstall | head -n 1)
+          test -n "$exe" || { echo "smoke: no installed program found"; exit 1; }
+          "$exe" >/dev/null 2>&1 &
+          pid=$!
+          sleep 20
+          if kill -0 "$pid" 2>/dev/null; then
+            echo "smoke: the program is running after 20 seconds"
+            kill "$pid" 2>/dev/null || true
+          else
+            wait "$pid"
+            echo "smoke: the program exited early"
+            exit 1
+          fi
