@@ -704,7 +704,7 @@ function emptyPage(kind) {
 }
 function unlockPage() {
   return `<div class="unlock"><form data-act="unlockform"><span class="label">Хранилище «Личное»</span><h2>Хранилище заблокировано</h2>
-    <p class="sec" style="margin:0">Заблокировано в 10:42. ${S.sessions.length} сесс. продолжают работать. Для новых подключений нужна разблокировка.</p>
+    <p class="sec" style="margin:0">Заблокировано в 10:42. Сессии закрыты. Для подключения нужна разблокировка.</p>
     <label class="field">${svg('lock')}<input id="pw" type="password" placeholder="Мастер-пароль" autocomplete="off"></label>
     <div class="row"><button class="btn primary" type="submit">Разблокировать</button><button class="btn ghost" type="button">Восстановить кодом</button></div></form></div>`;
 }
@@ -788,7 +788,7 @@ function termHtml(q, h) {
 }
 function sessionPage(s) {
   const h = host(s.host);
-  if (S.locked) return `<div class="lockplate"><div><span class="label">${esc(h.label)}</span><p style="margin:0">Хранилище заблокировано. Сессия продолжает работать.</p><button class="btn primary" data-act="gounlock">Разблокировать</button></div></div>`;
+  if (S.locked) return `<div class="lockplate"><div><span class="label">${esc(h.label)}</span><p style="margin:0">Хранилище заблокировано. Сессия закрыта.</p><button class="btn primary" data-act="gounlock">Разблокировать</button></div></div>`;
   const t = termHtml(S.find || '', h);
   const tab = (id, ic, l, tag) => `<button role="tab" data-act="utab" data-id="${id}" aria-selected="${S.utab === id}" title="${tag || ''}">${svg(ic)}<span>${l}</span></button>`;
   let up = '';
@@ -870,7 +870,7 @@ On branch <span style="color:${t.b}">main</span>
   else if (S.setSec === 'vault') c = `<span class="label">Хранилище</span><div class="scard">
       ${row('Имя хранилища', 'Показывается в хабе.', '<input class="input" style="width:200px" value="Личное">')}
       ${row('Автоблокировка', '', '<select class="input" style="width:160px"><option>15 минут</option><option>Выкл</option><option>5 минут</option><option>60 минут</option></select>')}
-      ${row('Кэш разблокировки', 'Хранится в системной связке ключей. Пароль всё равно нужен.', sw(true, 'Кэш разблокировки'))}
+      ${row('Кэш разблокировки (не в v0.1, ADR 0011)', 'Пароль нужен при каждом запуске.', sw(false, 'Кэш разблокировки'))}
       ${row('Мастер-пароль', 'Записи и код восстановления не меняются.', '<button class="btn">Сменить…</button>')}
       ${row('Заблокировать сейчас', '', '<button class="btn" data-act="lock">Заблокировать <span class="kbd">Ctrl Shift L</span></button>')}</div>
     <div class="scard danger">${row('Перевыпустить код восстановления', 'Создаёт новый код и перешифровывает хранилище. Старые коды перестают работать.', '<button class="btn danger">Перевыпустить…</button>')}</div>`;
@@ -1006,7 +1006,7 @@ win.addEventListener('click', (ev) => {
     case 'tab': S.active = id; { const s = S.sessions.find((x) => x.id === id); if (s) s.activity = false; } break;
     case 'closetab': ev.stopPropagation(); closeTab(id); break;
     case 'newtab': { const s = { id: 's' + seq++, tab: 'launcher' }; S.sessions.push(s); S.active = s.id; S.menu = null; render('#lq'); return; }
-    case 'lock': ev.stopPropagation(); S.locked = !S.locked; S.menu = null; S.editor = null; if (S.locked) toast('Хранилище заблокировано. Сессии продолжают работать.'); break;
+    case 'lock': ev.stopPropagation(); S.locked = !S.locked; S.menu = null; S.editor = null; if (S.locked) toast('Хранилище заблокировано. Сессии закрыты.'); break;
     case 'gounlock': S.active = 'vault'; render('#pw'); return;
     case 'nav': S.view = id; S.editor = null; break;
     case 'appmenu': S.menu ? (S.menu = null) : openMenu('app', el); break;

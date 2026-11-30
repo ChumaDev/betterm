@@ -1,5 +1,7 @@
 # ADR 0007: Sync write and fork rules
 
+Superseded in part by ADR 0011: header selection and the header rollback mark (D3), and the unlock cache (ruling 4B). The manifest rollback mark is open for a maintainer ruling (ADR 0011).
+
 Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 
 ## Context

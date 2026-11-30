@@ -21,6 +21,7 @@ mod connect;
 mod hosts;
 mod import;
 mod known;
+mod login;
 mod sftp;
 mod vault_cmds;
 

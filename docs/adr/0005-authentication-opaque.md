@@ -1,5 +1,7 @@
 # ADR 0005: Account authentication with OPAQUE
 
+Superseded for v0.1 by ADR 0011, ruling 4B: there is no unlock cache in v0.1.
+
 Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 
 ## Context

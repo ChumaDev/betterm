@@ -4,7 +4,6 @@ use std::time::Instant;
 
 use betterm_secret::SecretString;
 use betterm_vault::RecoveryCode;
-use uuid::Uuid;
 
 use crate::error::CoreError;
 use crate::session::locked;
@@ -46,19 +45,30 @@ impl Betterm {
         self.vault.lock();
     }
 
-    /// Closes every open shell and SFTP session, then locks the vault. The screen that shows the tabs leaves when the
-    /// vault locks, so a session left open could be neither seen nor closed. The user's lock and the auto-lock both
-    /// use this (ADR 0011, ruling 3A; docs/DESIGN.md section 5.3).
+    /// Whether the vault is open now. The session tables check it under their own locks.
+    pub(super) fn vault_is_open(&self) -> bool {
+        matches!(self.vault_status(), VaultStatus::Unlocked)
+    }
+
+    /// Locks the vault and closes every open shell and SFTP session (ADR 0011, ruling 3A). The vault locks first, so a
+    /// connect that finishes after this point sees the lock under the table lock and closes its own session. The
+    /// sessions leave their tables at once and close on tasks of their own, so a stalled remote host cannot stop the lock.
     pub async fn lock_closing_sessions(&self) {
-        let shells: Vec<String> = locked(&self.sessions).keys().map(Uuid::to_string).collect();
-        for id in shells {
-            // A session that already ended may fail to close; the lock goes ahead regardless.
-            let _ = self.session_close(&id).await;
-        }
-        for id in self.sftp.ids() {
-            let _ = self.sftp_close(&id).await;
-        }
         self.lock_vault();
+        let shells: Vec<_> = locked(&self.sessions)
+            .drain()
+            .filter_map(|(_, entry)| entry.shell)
+            .collect();
+        for shell in shells {
+            tokio::spawn(async move {
+                let _ = shell.close().await;
+            });
+        }
+        for client in self.sftp.drain() {
+            tokio::spawn(async move {
+                let _ = client.close().await;
+            });
+        }
     }
 
     /// Records that the user was active. The auto-lock count starts again from now (docs/DESIGN.md section 5.15).
@@ -69,8 +79,7 @@ impl Betterm {
     /// Locks the vault when auto-lock is due at `now`, and says whether it did. The lock closes the sessions first, as
     /// [`Betterm::lock_closing_sessions`] does.
     pub async fn auto_lock_at(&self, now: Instant) -> bool {
-        let unlocked = matches!(self.vault_status(), VaultStatus::Unlocked);
-        if !unlocked || !locked(&self.idle).is_due(now) {
+        if !self.vault_is_open() || !locked(&self.idle).is_due(now) {
             return false;
         }
         self.lock_closing_sessions().await;

@@ -3,7 +3,7 @@
 use betterm_sftp::{SftpClient, SftpError};
 use betterm_ssh::SshError;
 
-use crate::error::CoreError;
+use crate::error::{CoreError, ErrorCode};
 use crate::sftp::SftpEntryView;
 
 use super::Betterm;
@@ -28,7 +28,16 @@ impl Betterm {
         let (host, options) = self.login(host_id, None)?;
         let verifier = self.verifier_for(host, trust_host_key);
         match SftpClient::connect(options, verifier).await {
-            Ok(client) => Ok(self.sftp.insert(client)),
+            Ok(client) => match self.sftp.insert_while(client, || self.vault_is_open()) {
+                Ok(id) => Ok(id),
+                Err(client) => {
+                    // The vault locked while the client connected. The client is closed, not stored.
+                    tokio::spawn(async move {
+                        let _ = client.close().await;
+                    });
+                    Err(CoreError::of(ErrorCode::VaultLocked))
+                }
+            },
             Err(error) => {
                 if let SftpError::Ssh(SshError::HostKeyUnknown { fingerprint }) = &error {
                     self.remember_fingerprint(host, fingerprint);

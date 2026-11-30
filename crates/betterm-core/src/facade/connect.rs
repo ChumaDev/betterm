@@ -5,17 +5,14 @@ use std::sync::Arc;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use betterm_secret::SecretBytes;
-use betterm_ssh::{ConnectOptions, SshConnection, SshError};
+use betterm_ssh::{SshConnection, SshError};
 use uuid::Uuid;
 
 use crate::error::{CoreError, ErrorCode};
-use crate::host;
-use crate::known_hosts::ConnectVerifier;
 use crate::session::{
     SessionEntry, SessionEventView, SessionState, Sessions, forward, locked, state_event,
 };
 
-use super::hosts::key_of;
 use super::{Betterm, parse_id};
 
 impl Betterm {
@@ -62,7 +59,29 @@ impl Betterm {
             Ok(opened) => opened,
             Err(error) => return Err(self.fail(&session_id, error).await),
         };
-        locked(&self.sessions).insert(session, SessionEntry { shell: Some(shell) });
+        // The check and the insert share the session table lock, so a lock that drains the table either sees this
+        // session or refuses it (ADR 0011, ruling 3A).
+        let refused = {
+            let mut table = locked(&self.sessions);
+            if self.vault_is_open() {
+                table.insert(session, SessionEntry { shell: Some(shell) });
+                None
+            } else {
+                Some(shell)
+            }
+        };
+        if let Some(refused) = refused {
+            tokio::spawn(async move {
+                let _ = refused.close().await;
+            });
+            self.emit(state_event(
+                &session_id,
+                SessionState::Error,
+                Some(ErrorCode::VaultLocked),
+            ))
+            .await;
+            return Err(CoreError::of(ErrorCode::VaultLocked));
+        }
         self.emit(state_event(&session_id, SessionState::Connected, None))
             .await;
         tokio::spawn(forward(
@@ -127,44 +146,6 @@ impl Betterm {
             shell.close().await.map_err(CoreError::from)?;
         }
         Ok(())
-    }
-
-    /// The id and the login options of a stored host. The vault gate comes first, so a locked vault is
-    /// `vault-locked`. A `size` must be non-zero when it is given. A key login loads its key record here, and the
-    /// options then hold the key until the caller has connected with them.
-    pub(super) fn login(
-        &self,
-        host_id: &str,
-        size: Option<(u32, u32)>,
-    ) -> Result<(Uuid, ConnectOptions), CoreError> {
-        self.vault.with_open(|vault| {
-            let host = parse_id(host_id)?;
-            if size.is_some_and(|(cols, rows)| cols == 0 || rows == 0) {
-                return Err(CoreError::of(ErrorCode::InvalidInput));
-            }
-            let stored = vault.get_host(host::item_id(host))?;
-            let key = match key_of(&stored.auth) {
-                Some(key_id) => vault.get_ssh_key(key_id)?,
-                None => None,
-            };
-            Ok((host, host::login_options(stored, key)?))
-        })
-    }
-
-    /// The verifier for one login to `host`. With `trust_host_key`, it trusts the fingerprint from the last
-    /// unknown-key failure of that host, and the failure is consumed here, so one confirmation covers one attempt.
-    pub(super) fn verifier_for(&self, host: Uuid, trust_host_key: bool) -> Arc<ConnectVerifier> {
-        let confirmed = if trust_host_key {
-            locked(&self.pending_trust).remove(&host)
-        } else {
-            None
-        };
-        Arc::new(ConnectVerifier::new(Arc::clone(&self.vault), confirmed))
-    }
-
-    /// Keeps the fingerprint of an unknown key, so a confirmed retry can trust it.
-    pub(super) fn remember_fingerprint(&self, host: Uuid, fingerprint: &str) {
-        locked(&self.pending_trust).insert(host, fingerprint.to_owned());
     }
 
     /// Sends one event. Without a receiver the event is dropped.
