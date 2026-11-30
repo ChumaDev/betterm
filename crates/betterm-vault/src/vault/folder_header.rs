@@ -6,6 +6,15 @@ use betterm_sync::{HeaderId, HeaderMeta};
 use super::*;
 
 impl Vault {
+    /// The header id that a folder header file carries, or `None` when the bytes do not have the header layout. The id is
+    /// read without a key, so a caller checks it against the file name before it trusts the bytes (ADR 0011, D10).
+    #[must_use]
+    pub fn folder_header_id(bytes: &[u8]) -> Option<HeaderId> {
+        file::parse_header(bytes)
+            .ok()
+            .map(|header| header.header_id)
+    }
+
     /// The current header as a folder header file holds it, with the id that names the file (ADR 0011, D4).
     ///
     /// # Errors

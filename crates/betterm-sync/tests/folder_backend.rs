@@ -38,6 +38,8 @@ impl Scratch {
     }
 
     fn backend(&self) -> FileBackend {
+        // The folder itself must exist: the backend creates its subfolders, never the folder.
+        std::fs::create_dir_all(self.0.join("vault")).expect("the folder");
         FileBackend::new(self.0.join("vault"), WriterId::from_bytes([0x31; 16]))
     }
 }
@@ -109,11 +111,24 @@ fn a_listing_gives_the_stored_ids_in_name_order_with_no_cursor() {
 }
 
 #[test]
-fn a_listing_of_a_folder_that_was_never_written_is_empty_and_not_unavailable() {
-    let scratch = Scratch::new("fresh");
-    let page = block_on(scratch.backend().list_records(None)).expect("list");
-    assert!(page.records.is_empty());
-    assert_eq!(page.next_cursor, None);
+fn a_folder_with_nothing_written_yet_lists_empty_and_a_missing_folder_is_unavailable() {
+    let scratch = Scratch::new("empty-listing");
+    let root = scratch.0.join("vault");
+    // The folder exists, and nothing has been written to it.
+    std::fs::create_dir_all(&root).expect("the folder");
+    let backend = FileBackend::new(&root, WriterId::from_bytes([0x31; 16]));
+    assert_eq!(
+        block_on(backend.list_records(None)).map(|page| page.records),
+        Ok(Vec::new())
+    );
+    assert_eq!(block_on(backend.list_headers()), Ok(Vec::new()));
+    // A folder that is not there, such as one on a share that is not mounted, is never an empty listing.
+    let missing = FileBackend::new(scratch.0.join("absent"), WriterId::from_bytes([0x31; 16]));
+    assert_eq!(
+        block_on(missing.list_records(None)).err(),
+        Some(SyncError::Unavailable)
+    );
+    assert!(!scratch.0.join("absent").exists(), "a read creates nothing");
 }
 
 #[test]
@@ -207,6 +222,7 @@ fn a_manifest_is_stored_once_and_a_different_one_under_the_same_sequence_is_refu
 fn every_device_manifest_is_listed_and_a_name_that_is_not_a_manifest_is_ignored() {
     let scratch = Scratch::new("manifests-two");
     let root = scratch.0.join("vault");
+    std::fs::create_dir_all(&root).expect("the folder");
     let first = FileBackend::new(&root, WriterId::from_bytes([1; 16]));
     let second = FileBackend::new(&root, WriterId::from_bytes([2; 16]));
     block_on(first.put_manifest(1, b"a", 0)).expect("the first device writes");

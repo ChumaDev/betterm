@@ -7,23 +7,25 @@
 use super::{Created, FileBackend, Subdir, names};
 use crate::{HeaderId, PutOutcome, RecordId, RecordPage, SyncError};
 
-/// Runs `operation` on the blocking pool. A task that panics or is cancelled is `Unavailable`, which is what a folder
-/// that cannot be reached is, so a caller never sees the panic.
+/// Runs `operation` on the blocking pool. A panic inside the operation is a bug, and it is resumed here, so it is not
+/// reported as a folder outage. A task that is cancelled is `Unavailable`.
 pub(super) async fn blocking<T, F>(operation: F) -> Result<T, SyncError>
 where
     T: Send + 'static,
     F: FnOnce() -> Result<T, SyncError> + Send + 'static,
 {
-    tokio::task::spawn_blocking(operation)
-        .await
-        .unwrap_or(Err(SyncError::Unavailable))
+    match tokio::task::spawn_blocking(operation).await {
+        Ok(result) => result,
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => Err(SyncError::Unavailable),
+    }
 }
 
 impl FileBackend {
     /// Every record name in the folder, as a page with no cursor.
     pub(super) fn records_page(&self) -> Result<RecordPage, SyncError> {
         let layout = self.layout();
-        layout.ensure()?;
+        layout.require_root()?;
         let records = layout
             .list(Subdir::Records)?
             .iter()
@@ -38,7 +40,7 @@ impl FileBackend {
 
     pub(super) fn record_bytes(&self, record_id: RecordId) -> Result<Option<Vec<u8>>, SyncError> {
         let layout = self.layout();
-        layout.ensure()?;
+        layout.require_root()?;
         layout.read_record(record_id)
     }
 
@@ -63,7 +65,7 @@ impl FileBackend {
 
     pub(super) fn header_ids(&self) -> Result<Vec<HeaderId>, SyncError> {
         let layout = self.layout();
-        layout.ensure()?;
+        layout.require_root()?;
         Ok(layout
             .list(Subdir::Headers)?
             .iter()
@@ -74,7 +76,7 @@ impl FileBackend {
 
     pub(super) fn header_bytes(&self, header_id: HeaderId) -> Result<Option<Vec<u8>>, SyncError> {
         let layout = self.layout();
-        layout.ensure()?;
+        layout.require_root()?;
         layout.read_header(header_id)
     }
 
@@ -100,7 +102,7 @@ impl FileBackend {
     /// Every manifest file's bytes. A file that vanished after the listing is skipped: the listing is a snapshot.
     pub(super) fn manifest_bytes(&self) -> Result<Vec<Vec<u8>>, SyncError> {
         let layout = self.layout();
-        layout.ensure()?;
+        layout.require_root()?;
         let mut manifests = Vec::new();
         for name in layout.list(Subdir::Manifests)? {
             let Some((sequence, writer)) = names::parse_manifest_file_name(&name) else {

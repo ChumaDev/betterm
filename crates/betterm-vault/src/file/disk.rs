@@ -54,28 +54,44 @@ fn temp_beside(path: &Path) -> Result<(PathBuf, &Path), VaultError> {
 
 /// Writes `bytes` to `path` only when nothing is there. The bytes go to a temporary file beside `path`, which is then
 /// hard-linked to `path`. A link never replaces a file, so of two devices that write the same name, one is refused
-/// (ADR 0007, no-replace create).
+/// (ADR 0007, no-replace create). A file system without links (FAT, some network mounts) gets an existence check and a
+/// rename, which is not atomic against a writer that creates `path` in between.
 pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), VaultError> {
     let (temp, parent) = temp_beside(path)?;
     let _ = fs::remove_file(&temp);
-    let result = write_temp_then_link(&temp, path, parent, bytes);
+    // Only the link can report that a file is already at `path`. A failure to write the temporary file is an I/O error.
+    let result = write_temp(&temp, bytes)
+        .map_err(|error| VaultError::Io(error.kind()))
+        .and_then(|()| link_new(&temp, path));
     let _ = fs::remove_file(&temp);
-    result.map_err(|error| match error.kind() {
-        io::ErrorKind::AlreadyExists => VaultError::AlreadyExists,
-        kind => VaultError::Io(kind),
-    })
+    if result.is_ok() {
+        // A directory that cannot be opened is not synced. The link or the rename has already happened.
+        let _ = File::open(parent).and_then(|directory| directory.sync_all());
+    }
+    result
 }
 
-fn write_temp_then_link(temp: &Path, path: &Path, parent: &Path, bytes: &[u8]) -> io::Result<()> {
+fn write_temp(temp: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut file = open_new_private(temp)?;
     file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::hard_link(temp, path)?;
-    if let Ok(directory) = File::open(parent) {
-        let _ = directory.sync_all();
+    file.sync_all()
+}
+
+/// Gives `path` the file at `temp`, if nothing is at `path`.
+fn link_new(temp: &Path, path: &Path) -> Result<(), VaultError> {
+    match fs::hard_link(temp, path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            Err(VaultError::AlreadyExists)
+        }
+        Err(_) => {
+            // No link here: check, then rename. A failure of the rename is the I/O error to report.
+            if fs::symlink_metadata(path).is_ok() {
+                return Err(VaultError::AlreadyExists);
+            }
+            fs::rename(temp, path).map_err(|error| VaultError::Io(error.kind()))
+        }
     }
-    Ok(())
 }
 
 pub(super) fn write_temp_then_rename(

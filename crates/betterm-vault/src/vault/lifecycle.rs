@@ -91,14 +91,14 @@ impl Vault {
         path: &Path,
         recovery_code: SecretString,
         new_password: SecretString,
+        writer: WriterId,
     ) -> Result<Self, VaultError> {
         let file = file::parse(&file::read(path)?)?;
         let recovery_key =
             decode_recovery_key(&recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
         drop(recovery_code);
-        // A restore on the device that wrote the header keeps that writer (ADR 0011, D2), and its successor names the
-        // header it changes as its only parent (ADR 0011, D3).
-        let writer = file.header.writer;
+        // The successor is written by the restoring device, as `writer`. It names the header it changes as its only
+        // parent (ADR 0011, D2 and D3). A copy of the vault file must never keep the writer of the device that made it.
         let parents = vec![file.header.header_id];
         Self::restore_with_key(
             path,

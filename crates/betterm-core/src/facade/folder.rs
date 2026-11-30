@@ -45,10 +45,11 @@ impl Betterm {
         let (id, bytes) = self
             .vault
             .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
-        backend
-            .put_header(id, &bytes, 0)
-            .await
-            .map_err(folder_error)?;
+        match backend.put_header(id, &bytes, 0).await {
+            // A different file under our own name is refused by the listing below, not by this write.
+            Ok(_) | Err(SyncError::Integrity) => {}
+            Err(error) => return Err(folder_error(error)),
+        }
 
         let mut metas = Vec::new();
         let mut refused = Vec::new();
@@ -61,7 +62,10 @@ impl Betterm {
                 .vault
                 .with_open(|vault| vault.verify_folder_header(&stored).map_err(CoreError::from));
             match verified {
-                Ok(meta) => metas.push(meta),
+                // A file is accepted under its own name only. A copy of a header under another name verifies too, and
+                // selection would then see one id twice, so the copy is refused (ADR 0011, D10).
+                Ok(meta) if meta.id == header_id => metas.push(meta),
+                Ok(_) => refused.push(header_id),
                 Err(error) if error.code() == ErrorCode::VaultIntegrity => refused.push(header_id),
                 Err(error) => return Err(error),
             }
@@ -116,14 +120,14 @@ impl Betterm {
         let held: HashSet<RecordId> = local.iter().map(|(id, _)| *id).collect();
 
         let mut pushed = 0;
+        let mut refused = Vec::new();
         for (record_id, bytes) in &local {
-            if backend
-                .put_record(*record_id, bytes)
-                .await
-                .map_err(folder_error)?
-                == PutOutcome::Created
-            {
-                pushed += 1;
+            match backend.put_record(*record_id, bytes).await {
+                Ok(PutOutcome::Created) => pushed += 1,
+                Ok(PutOutcome::Identical) => {}
+                // A different file under this id is not overwritten. It is refused, and the other records still move.
+                Err(SyncError::Integrity) => refused.push(*record_id),
+                Err(error) => return Err(folder_error(error)),
             }
         }
 
@@ -136,7 +140,6 @@ impl Betterm {
             .filter(|record_id| !held.contains(record_id))
             .collect();
         let mut pulled = 0;
-        let mut refused = Vec::new();
         loop {
             let mut still_waiting = Vec::new();
             let mut progressed = false;

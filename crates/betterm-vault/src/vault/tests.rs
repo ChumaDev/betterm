@@ -292,7 +292,13 @@ fn the_recovery_code_restores_access_and_replaces_only_the_password_slot() {
     let first = typo.remove(0);
     typo.insert(0, if first == 'A' { 'B' } else { 'A' });
     assert_eq!(
-        Vault::restore(&path, secret(&typo), secret("new password")).err(),
+        Vault::restore(
+            &path,
+            secret(&typo),
+            secret("new password"),
+            WriterId::from_bytes([0x52; 16])
+        )
+        .err(),
         Some(VaultError::RecoveryInvalid)
     );
 
@@ -302,15 +308,21 @@ fn the_recovery_code_restores_access_and_replaces_only_the_password_slot() {
         Vault::restore(
             &path,
             secret(stranger.expose_secret()),
-            secret("new password")
+            secret("new password"),
+            WriterId::from_bytes([0x52; 16])
         )
         .err(),
         Some(VaultError::RecoveryInvalid)
     );
 
     // The right code restores access and sets the new password.
-    let restored = Vault::restore(&path, secret(code.expose_secret()), secret("new password"))
-        .expect("restore");
+    let restored = Vault::restore(
+        &path,
+        secret(code.expose_secret()),
+        secret("new password"),
+        WriterId::from_bytes([0x52; 16]),
+    )
+    .expect("restore");
     assert_eq!(restored.header.header_revision, before.header_revision + 1);
     assert_eq!(restored.header.recovery_wrap, before.recovery_wrap);
     assert_ne!(restored.header.password_wrap, before.password_wrap);
@@ -1258,7 +1270,7 @@ fn removing_a_known_host_removes_a_replaced_one_too() {
 }
 
 #[test]
-fn a_restore_names_the_previous_header_as_its_parent_and_keeps_writer_and_attempt() {
+fn a_restore_names_the_previous_header_as_its_parent_and_is_written_by_the_restoring_device() {
     // ADR 0011, D2 and D10: a password change is a successor of the header it changes. It names that header as its
     // parent, and it keeps the writer and the attempt id. The header MAC covers the parent list, so a changed parent
     // byte is an integrity error.
@@ -1276,11 +1288,20 @@ fn a_restore_names_the_previous_header_as_its_parent_and_keeps_writer_and_attemp
         "the genesis header is not a rotation attempt"
     );
 
-    let restored = Vault::restore(&path, secret(code.expose_secret()), secret("new password"))
-        .expect("restore");
+    let restored = Vault::restore(
+        &path,
+        secret(code.expose_secret()),
+        secret("new password"),
+        WriterId::from_bytes([0x52; 16]),
+    )
+    .expect("restore");
     assert_eq!(restored.header.parents, vec![before.header_id]);
     assert_ne!(restored.header.header_id, before.header_id);
-    assert_eq!(restored.header.writer, before.writer);
+    assert_eq!(
+        restored.header.writer,
+        WriterId::from_bytes([0x52; 16]),
+        "the restoring device writes the successor, not the device that made the file"
+    );
     assert_eq!(restored.header.attempt_id, before.attempt_id);
     restored.lock();
 
@@ -1649,26 +1670,25 @@ fn a_manifest_of_a_later_epoch_is_pending_and_a_changed_one_is_an_integrity_erro
         .expect("a later epoch is not an error");
     assert_eq!((check.pending, check.missing), (1, 0));
     assert_eq!(
-        check.highest_sequence,
-        Some(4),
-        "the plain sequence still counts"
+        check.highest_sequence, None,
+        "a PENDING sequence is not authenticated, so it does not count"
     );
 
     // The plain sequence is authenticated: a changed one fails the AEAD check.
     let mut resequenced = bytes.clone();
     resequenced[4..12].copy_from_slice(&5u64.to_be_bytes());
-    assert_eq!(
-        vault.check_manifests(&[resequenced]).err(),
-        Some(VaultError::Integrity)
-    );
+    let check = vault
+        .check_manifests(&[resequenced])
+        .expect("the check goes on");
+    assert_eq!((check.refused, check.highest_sequence), (1, None));
     // So does a changed ciphertext byte.
     let mut flipped = bytes;
     let last = flipped.len() - 1;
     flipped[last] ^= 0x01;
-    assert_eq!(
-        vault.check_manifests(&[flipped]).err(),
-        Some(VaultError::Integrity)
-    );
+    let check = vault
+        .check_manifests(&[flipped])
+        .expect("the check goes on");
+    assert_eq!((check.refused, check.highest_sequence), (1, None));
 }
 
 #[test]
@@ -1841,4 +1861,56 @@ fn a_join_onto_an_existing_file_is_refused_and_the_file_is_untouched() {
     );
     assert!(matches!(refused, Err(VaultError::AlreadyExists)));
     assert_eq!(fs::read(&occupied).expect("read"), b"someone else's file");
+}
+
+#[test]
+fn a_damaged_manifest_is_refused_and_the_check_goes_on_with_the_others() {
+    // ADR 0007, Integrity: one damaged file in the folder is refused, and it does not stop the others.
+    let dir = TestDir::new("manifest-damaged");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    let good = vault.seal_manifest(3).expect("seal");
+    let truncated = good[..10].to_vec();
+    let mut flipped = good.clone();
+    let last = flipped.len() - 1;
+    flipped[last] ^= 0x01;
+
+    let check = vault
+        .check_manifests(&[truncated, flipped, good])
+        .expect("the check goes on");
+    assert_eq!(check.refused, 2);
+    assert_eq!(check.highest_sequence, Some(3), "the verified one counts");
+    assert!(!check.write_due, "its heads are listed");
+}
+
+#[test]
+fn a_damaged_record_is_an_integrity_error_even_when_its_parent_is_missing() {
+    // ADR 0007, Verification: a record must verify before its parents are considered. A damaged record that waits for a
+    // parent would hide the damage. The intact record waits.
+    let dir = TestDir::new("accept-damaged");
+    let path_a = dir.vault_path();
+    let (_empty, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open the copy");
+    b.put_host(host_with(1, 22)).expect("the first record");
+    b.put_host(host_with(1, 2222))
+        .expect("an update, a child of the first record");
+    let child = b.record_bytes().expect("bytes").pop().expect("a record").1;
+
+    let mut damaged = child.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x01;
+    let mut a = Vault::open(&path_a, secret(PASSWORD)).expect("open the empty vault");
+    assert!(matches!(
+        a.accept_record_bytes(&damaged),
+        Err(VaultError::Integrity)
+    ));
+    assert_eq!(
+        a.accept_record_bytes(&child).expect("the intact record"),
+        AcceptOutcome::Pending
+    );
 }

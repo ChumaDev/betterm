@@ -8,6 +8,8 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
+use zeroize::Zeroize;
+
 use betterm_crypto::{Sealed, derive_manifest_key, open as aead_open, seal as aead_seal};
 use betterm_sync::RecordId;
 
@@ -26,10 +28,13 @@ pub struct ManifestCheck {
     pub highest_sequence: Option<u64>,
     /// Manifests of a later key epoch. They are PENDING and are not decrypted (ADR 0007).
     pub pending: usize,
+    /// Current-epoch manifests that do not decrypt or have the wrong layout. They are refused, and the check goes on
+    /// (ADR 0007, Integrity errors).
+    pub refused: usize,
     /// Heads that a current-epoch manifest lists and this vault does not hold (ADR 0007, Missing references).
     pub missing: usize,
-    /// True when this device should write a manifest now: the newest manifest does not list one of its heads (ADR 0011,
-    /// D11).
+    /// True when this device should write a manifest now: one of its heads is listed by no current-epoch manifest (ADR
+    /// 0011, D11).
     pub write_due: bool,
 }
 
@@ -73,53 +78,51 @@ impl Vault {
         Ok(writer.finish())
     }
 
-    /// Checks the manifests a backend holds and reports what the sync pass must do about them (ADR 0007, Manifest and
-    /// Missing references; ADR 0011, D8). Nothing is applied here.
+    /// Checks the manifests a backend holds, and reports what the sync pass must do about them (ADR 0007, Manifest and
+    /// Missing references; ADR 0011, D8 and D11). Nothing is applied here.
+    ///
+    /// A manifest that does not decrypt, or that has the wrong layout, is refused, and the check goes on. One damaged file
+    /// in the folder must not stop every device from writing. A later epoch is PENDING, and its plain sequence is not read,
+    /// because nothing in it is authenticated yet.
     ///
     /// # Errors
     ///
-    /// Returns [`VaultError::Integrity`] for a current-epoch manifest that does not decrypt or whose body names another
-    /// sequence, and [`VaultError::Format`] for a current-epoch body with the wrong layout.
+    /// Returns the errors of the vault itself, such as a failed key derivation. A damaged manifest is not an error here.
     pub fn check_manifests(&self, manifests: &[Vec<u8>]) -> Result<ManifestCheck, VaultError> {
-        let highest_sequence = manifests
-            .iter()
-            .filter_map(|bytes| plain_fields(bytes).ok().map(|(_, sequence, _, _)| sequence))
-            .max();
-
-        let mut current = Vec::new();
+        let mut current: Vec<(u64, Entries)> = Vec::new();
         let mut pending = 0;
+        let mut refused = 0;
         for bytes in manifests {
-            match self.open_manifest(bytes)? {
-                Opened::Current { sequence, entries } => current.push((sequence, entries)),
-                Opened::Pending => pending += 1,
-                Opened::Superseded => {}
+            match self.open_manifest(bytes) {
+                Ok(Opened::Current { sequence, entries }) => current.push((sequence, entries)),
+                Ok(Opened::Pending) => pending += 1,
+                Ok(Opened::Superseded) => {}
+                Err(VaultError::Integrity | VaultError::Format) => refused += 1,
+                Err(other) => return Err(other),
             }
         }
 
-        let held: HashSet<RecordId> = self.records.iter().map(|record| record.record_id).collect();
+        // The next sequence follows verified manifests only. Nothing that is not authenticated can move it.
+        let highest_sequence = current.iter().map(|(sequence, _)| *sequence).max();
+
+        // Every head that some current-epoch manifest lists. This union only grows, because this code never removes a
+        // manifest. So a device writes until each of its heads is in the union, and then it stops (ADR 0011, D11).
         let listed: HashSet<RecordId> = current
             .iter()
             .flat_map(|(_, entries)| entries.iter().flat_map(|(_, heads)| heads.iter().copied()))
             .collect();
+        let held: HashSet<RecordId> = self.records.iter().map(|record| record.record_id).collect();
         let missing = listed.iter().filter(|id| !held.contains(id)).count();
-
-        // A device writes when the newest manifest does not list one of its heads. What the manifests list only grows,
-        // so two devices never write in turns, even when a folder withholds a record (ADR 0011, D11).
-        let newest = current.iter().map(|(sequence, _)| *sequence).max();
-        let listed_by_newest: HashSet<RecordId> = current
-            .iter()
-            .filter(|(sequence, _)| Some(*sequence) == newest)
-            .flat_map(|(_, entries)| entries.iter().flat_map(|(_, heads)| heads.iter().copied()))
-            .collect();
         let write_due = self
             .manifest_entries()
             .iter()
             .flat_map(|(_, heads)| heads.iter())
-            .any(|head| !listed_by_newest.contains(head));
+            .any(|head| !listed.contains(head));
 
         Ok(ManifestCheck {
             highest_sequence,
             pending,
+            refused,
             missing,
             write_due,
         })
@@ -128,7 +131,11 @@ impl Vault {
     /// The Manifest Key of this epoch, as a `VaultKey` for the AEAD call. The slot keys use the same copy.
     fn manifest_key(&self) -> Result<VaultKey, VaultError> {
         let key = derive_manifest_key(&self.vault_key)?;
-        Ok(VaultKey::from_bytes(*key.expose_bytes()))
+        // The bytes move into the cipher's key type. The local copy is wiped, so no stack copy of the key survives.
+        let mut bytes = *key.expose_bytes();
+        let vault_key = VaultKey::from_bytes(bytes);
+        bytes.zeroize();
+        Ok(vault_key)
     }
 
     /// Opens one manifest. A later epoch is PENDING and is not decrypted; a lower one is superseded history.

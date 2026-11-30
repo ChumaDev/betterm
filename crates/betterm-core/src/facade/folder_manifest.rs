@@ -3,11 +3,14 @@
 //! the vault's heads are not the ones the newest manifest lists, it writes one manifest at the next sequence. No
 //! rollback mark is kept (ADR 0011, D8).
 
-use betterm_sync::SyncBackend;
+use betterm_sync::{SyncBackend, SyncError};
 
 use super::Betterm;
 use super::folder::folder_error;
 use crate::error::{CoreError, ErrorCode};
+
+/// How many sequences a manifest write tries when a name is taken (see `manifest_pass`).
+const MANIFEST_TRIES: u64 = 3;
 
 /// The outcome of one folder manifest sync.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +19,8 @@ pub struct FolderManifestSync {
     pub written: Option<u64>,
     /// Manifests of a later key epoch. They are PENDING and are not decrypted (ADR 0007).
     pub pending: usize,
+    /// Manifests that the folder holds for this epoch, and that do not verify. They are refused and not applied.
+    pub refused: usize,
     /// Heads that a current-epoch manifest lists and this vault does not hold (ADR 0007, Missing references). They
     /// become an Integrity error after 24 hours, a rule that is Planned (M1).
     pub missing: usize,
@@ -48,22 +53,34 @@ impl Betterm {
             .with_open(|vault| vault.check_manifests(&manifests).map_err(CoreError::from))?;
 
         let written = if check.write_due {
-            let sequence = match check.highest_sequence {
+            let first = match check.highest_sequence {
                 None => 1,
                 Some(highest) => highest
                     .checked_add(1)
                     .ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))?,
             };
-            let bytes = self
-                .vault
-                .with_open(|vault| vault.seal_manifest(sequence).map_err(CoreError::from))?;
-            // The expected sequence is the highest one this sync read, or 0. A folder cannot check it (ADR 0011, D8).
+            // The expected sequence is the highest verified one this sync read, or 0. A folder cannot check it (ADR 0011, D8).
             let expected = check.highest_sequence.unwrap_or(0);
-            backend
-                .put_manifest(sequence, &bytes, expected)
-                .await
-                .map_err(folder_error)?;
-            Some(sequence)
+            // A name that another file took is skipped for the next sequence: a damaged file, or a call that a deadline cut
+            // and that is still running. Nothing is overwritten. After the tries, the pass fails.
+            let mut written = None;
+            for offset in 0..MANIFEST_TRIES {
+                let Some(sequence) = first.checked_add(offset) else {
+                    break;
+                };
+                let bytes = self
+                    .vault
+                    .with_open(|vault| vault.seal_manifest(sequence).map_err(CoreError::from))?;
+                match backend.put_manifest(sequence, &bytes, expected).await {
+                    Ok(_) => {
+                        written = Some(sequence);
+                        break;
+                    }
+                    Err(SyncError::Integrity) => continue,
+                    Err(error) => return Err(folder_error(error)),
+                }
+            }
+            Some(written.ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))?)
         } else {
             None
         };
@@ -71,6 +88,7 @@ impl Betterm {
         Ok(FolderManifestSync {
             written,
             pending: check.pending,
+            refused: check.refused,
             missing: check.missing,
         })
     }

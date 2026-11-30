@@ -13,6 +13,7 @@ use std::sync::Mutex;
 
 use betterm_crypto::KdfParams;
 use betterm_secret::SecretString;
+use betterm_sync::WriterId;
 use betterm_vault::{RecoveryCode, Vault, VaultError};
 use serde::Serialize;
 
@@ -108,10 +109,12 @@ impl VaultSlot {
         &self,
         recovery_code: SecretString,
         new_password: SecretString,
+        writer: WriterId,
     ) -> Result<(), CoreError> {
         let mut open = locked(&self.open);
         let path = self.existing_path()?;
-        *open = Some(Vault::restore(path, recovery_code, new_password).map_err(open_error)?);
+        *open =
+            Some(Vault::restore(path, recovery_code, new_password, writer).map_err(open_error)?);
         Ok(())
     }
 

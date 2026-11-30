@@ -66,7 +66,8 @@ pub struct Betterm {
     events_rx: Mutex<Option<mpsc::Receiver<SessionEventView>>>,
     /// The auto-lock count (docs/DESIGN.md section 5.15). The UI's activity reports restart it.
     idle: Mutex<IdleTimer>,
-    /// Held for one folder operation at a time, so two passes of this vault never overlap (ARCHITECTURE section 10).
+    /// Held while a folder operation starts, so two operations of this vault do not start together. A call that a deadline
+    /// cut may still finish (ARCHITECTURE section 10).
     folder_gate: tokio::sync::Mutex<()>,
 }
 

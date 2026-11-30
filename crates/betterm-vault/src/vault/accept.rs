@@ -5,6 +5,7 @@ use std::collections::HashSet;
 
 use betterm_sync::RecordId;
 
+use super::index::open_record;
 use super::*;
 
 /// What accepting a record did.
@@ -53,6 +54,9 @@ impl Vault {
             };
         }
 
+        // The record must verify before its parents are considered. A damaged record is an integrity error, not a record
+        // that waits for a parent (ADR 0007, Verification).
+        open_record(&self.vault_key, &self.header.vault_id, &envelope)?;
         let known: HashSet<RecordId> = self.records.iter().map(|record| record.record_id).collect();
         if envelope
             .parents

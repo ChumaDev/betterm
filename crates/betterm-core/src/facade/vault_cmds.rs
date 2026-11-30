@@ -103,6 +103,8 @@ impl Betterm {
         recovery_code: SecretString,
         new_password: SecretString,
     ) -> Result<(), CoreError> {
-        self.vault.restore(recovery_code, new_password)
+        // The restoring device writes its successor under a new writer. Keeping one per device is Planned (M1).
+        let writer = betterm_vault::new_writer().map_err(CoreError::from)?;
+        self.vault.restore(recovery_code, new_password, writer)
     }
 }

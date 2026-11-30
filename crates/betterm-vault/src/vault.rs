@@ -152,5 +152,15 @@ impl Vault {
     }
 }
 
+/// A new writer identifier: 16 random bytes for a device that has none yet. The writer names the device that writes a
+/// header, and it must not repeat across devices (ADR 0011, D2 and D3). Keeping one per device is Planned (M1).
+///
+/// # Errors
+///
+/// Returns [`VaultError::Crypto`] when the system's random source fails.
+pub fn new_writer() -> Result<WriterId, VaultError> {
+    Ok(WriterId::from_bytes(random_array::<16>()?))
+}
+
 #[cfg(test)]
 mod tests;

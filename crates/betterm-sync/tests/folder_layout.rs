@@ -29,9 +29,11 @@ impl Scratch {
         Self(path)
     }
 
-    /// A layout whose root does not exist yet.
+    /// A layout whose folder exists. The tests create its four subfolders with `ensure`, as a write does.
     fn layout(&self) -> FolderLayout {
-        FolderLayout::new(self.0.join("vault"))
+        let root = self.0.join("vault");
+        fs::create_dir_all(&root).expect("the folder");
+        FolderLayout::new(root)
     }
 
     fn vault(&self) -> &Path {
@@ -186,13 +188,17 @@ fn a_created_file_is_readable_only_by_its_owner() {
 #[test]
 fn a_missing_folder_is_unavailable_and_never_an_absent_file_or_an_empty_list() {
     let scratch = Scratch::new("missing");
-    let layout = scratch.layout();
-    // ensure is not called, so the folders do not exist.
+    // The folder itself is not there, as on a share that is not mounted. Nothing is created, and nothing reads as empty.
+    let layout = FolderLayout::new(scratch.vault().join("absent"));
     assert_eq!(layout.read_record(record(1)), Err(SyncError::Unavailable));
     assert_eq!(layout.list(Subdir::Records), Err(SyncError::Unavailable));
     assert_eq!(
         layout.create_record(record(1), b"x"),
         Err(SyncError::Unavailable)
+    );
+    assert!(
+        !scratch.vault().join("absent").exists(),
+        "nothing is created"
     );
 }
 

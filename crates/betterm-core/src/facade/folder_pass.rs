@@ -18,8 +18,7 @@ pub struct FolderSyncPass {
 }
 
 impl Betterm {
-    /// Runs the header, record and manifest passes against `backend`, in that order. No other folder operation of this
-    /// vault runs while the pass does.
+    /// Runs the header, record and manifest passes against `backend`, in that order. No other folder operation of this vault starts while the pass runs. A pass that a deadline cuts can leave a call running (ARCHITECTURE section 10).
     ///
     /// # Errors
     ///

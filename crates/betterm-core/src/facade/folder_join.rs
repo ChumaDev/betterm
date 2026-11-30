@@ -4,6 +4,7 @@
 
 use betterm_secret::SecretString;
 use betterm_sync::{SyncBackend, WriterId};
+use betterm_vault::Vault;
 
 use super::Betterm;
 use super::folder::folder_error;
@@ -30,7 +31,10 @@ impl Betterm {
         let mut headers = Vec::new();
         for id in backend.list_headers().await.map_err(folder_error)? {
             if let Some(bytes) = backend.get_header(id).await.map_err(folder_error)? {
-                headers.push(bytes);
+                // A copy under another name is not offered to the join (ADR 0011, D10).
+                if Vault::folder_header_id(&bytes) == Some(id) {
+                    headers.push(bytes);
+                }
             }
         }
         self.vault

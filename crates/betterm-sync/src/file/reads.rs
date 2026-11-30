@@ -52,7 +52,14 @@ impl FolderLayout {
     ///
     /// Returns `Unavailable` when the folder cannot be read. An unreadable folder is never an empty list.
     pub fn list(&self, subdir: Subdir) -> Result<Vec<String>, SyncError> {
-        let entries = fs::read_dir(self.path(subdir)).map_err(|_| SyncError::Unavailable)?;
+        // A subfolder that nothing has written to yet is empty. The folder itself is checked by `require_root`.
+        let entries = match fs::read_dir(self.path(subdir)) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound && self.root().is_dir() => {
+                return Ok(Vec::new());
+            }
+            Err(_) => return Err(SyncError::Unavailable),
+        };
         let mut names = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|_| SyncError::Unavailable)?;
@@ -80,7 +87,8 @@ impl FolderLayout {
                 .map(Some)
                 .map_err(|_| SyncError::Unavailable),
             Ok(_) => Err(SyncError::Unavailable),
-            Err(error) if error.kind() == io::ErrorKind::NotFound && self.path(subdir).is_dir() => {
+            // A file that is not there is absent when the folder is there. A subfolder nothing has written to is missing too.
+            Err(error) if error.kind() == io::ErrorKind::NotFound && self.root().is_dir() => {
                 Ok(None)
             }
             Err(_) => Err(SyncError::Unavailable),

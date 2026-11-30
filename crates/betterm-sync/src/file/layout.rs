@@ -65,14 +65,29 @@ impl FolderLayout {
     /// # Errors
     ///
     /// Returns `Unavailable` when a folder cannot be created.
+    /// Checks that the folder itself exists. Nothing is created here: a folder that is not there is `Unavailable`, not an
+    /// empty folder, and a folder on a share that is not mounted must not be filled in locally.
+    pub fn require_root(&self) -> Result<(), SyncError> {
+        match fs::metadata(&self.root) {
+            Ok(metadata) if metadata.is_dir() => Ok(()),
+            _ => Err(SyncError::Unavailable),
+        }
+    }
+
+    /// Creates the four subfolders that a write needs, under an existing folder. A subfolder that exists is left alone.
     pub fn ensure(&self) -> Result<(), SyncError> {
+        self.require_root()?;
         for subdir in [
             Subdir::Records,
             Subdir::Headers,
             Subdir::Archive,
             Subdir::Manifests,
         ] {
-            fs::create_dir_all(self.path(subdir)).map_err(|_| SyncError::Unavailable)?;
+            match fs::create_dir(self.path(subdir)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(_) => return Err(SyncError::Unavailable),
+            }
         }
         Ok(())
     }

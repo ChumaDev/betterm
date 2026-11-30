@@ -4,7 +4,7 @@ use betterm_sync::{NONCE_LEN, RecordId, VaultId};
 
 use crate::VaultError;
 use crate::codec::{Reader, Writer};
-use crate::model::{ITEM_ID_LEN, ItemId};
+use crate::model::ItemId;
 
 /// The label of the manifest AAD (ADR 0007, Manifest).
 const LABEL: &[u8] = b"manifest";
@@ -67,7 +67,7 @@ pub(super) fn decode_body(bytes: &[u8]) -> Result<(u64, Entries), VaultError> {
     let item_count = usize::try_from(reader.u32()?).map_err(|_| VaultError::Format)?;
     let mut entries: Entries = Vec::new();
     for _ in 0..item_count {
-        let item_id = ItemId(reader.array::<{ ITEM_ID_LEN }>()?);
+        let item_id = ItemId(reader.array::<16>()?);
         let head_count = usize::try_from(reader.u32()?).map_err(|_| VaultError::Format)?;
         let mut heads = Vec::new();
         for _ in 0..head_count {

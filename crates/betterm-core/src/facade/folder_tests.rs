@@ -35,6 +35,7 @@ fn folder(scratch: &Scratch) -> FileBackend {
 
 /// The folder of `scratch` as the device whose writer identifier is `writer` (every byte of it is `writer`).
 fn folder_as(scratch: &Scratch, writer: u8) -> FileBackend {
+    std::fs::create_dir_all(scratch.path().join("folder")).expect("the folder");
     FileBackend::new(
         scratch.path().join("folder"),
         WriterId::from_bytes([writer; 16]),
@@ -491,7 +492,8 @@ async fn a_stored_trigger_ends_the_next_wait_and_a_recovered_folder_idles() {
         "a stored trigger ends the two second wait at once"
     );
 
-    std::fs::remove_file(&root).expect("the folder becomes reachable");
+    std::fs::remove_file(&root).expect("the file goes");
+    std::fs::create_dir(&root).expect("the folder becomes reachable");
     let started = Instant::now();
     let outcome = timer.cycle(&betterm, &backend).await;
     assert!(outcome.is_ok(), "the reachable folder syncs");
@@ -622,4 +624,204 @@ async fn a_junk_header_in_the_folder_is_refused_and_the_join_still_works() {
         .await
         .expect("b pulls the records");
     assert_eq!(b.list_hosts().len(), 1);
+}
+
+#[tokio::test]
+async fn a_copy_of_a_header_under_another_name_is_refused_and_the_pass_goes_on() {
+    // ADR 0011, D10: a file is accepted under its own name. A copy of a valid header under another name used to fail the
+    // header pass on every device, because selection saw one id twice.
+    let scratch = Scratch::new("copy-header");
+    let a = unlocked(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend = folder_as(&scratch, 0x31);
+    a.folder_sync_pass(&backend).await.expect("a publishes");
+    let original = backend.list_headers().await.expect("list")[0];
+    let bytes = backend
+        .get_header(original)
+        .await
+        .expect("read")
+        .expect("present");
+    let copy = HeaderId([0xEE; 16]);
+    backend
+        .put_header(copy, &bytes, 0)
+        .await
+        .expect("the copy is stored");
+
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the pass goes on");
+    assert_eq!(pass.header.refused, vec![copy]);
+    assert_eq!(pass.header.selected, Some(original));
+}
+
+#[tokio::test]
+async fn a_record_file_another_writer_overwrote_is_refused_and_the_other_records_still_move() {
+    let scratch = Scratch::new("conflict-record");
+    let a = unlocked(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    let backend = folder_as(&scratch, 0x31);
+    a.folder_sync_pass(&backend).await.expect("a publishes");
+
+    let records = scratch.path().join("folder").join("records");
+    let victim = std::fs::read_dir(&records)
+        .expect("the records folder")
+        .next()
+        .expect("a record file")
+        .expect("the entry")
+        .path();
+    std::fs::write(&victim, b"overwritten by another writer").expect("overwrite");
+
+    a.add_host(host("third", 2223))
+        .expect("a adds a third host");
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the pass goes on");
+    assert_eq!(
+        pass.records.refused.len(),
+        1,
+        "the overwritten file is refused"
+    );
+    assert_eq!(pass.records.pushed, 1, "the new record still moves");
+}
+
+#[tokio::test]
+async fn a_damaged_manifest_and_one_with_a_huge_sequence_do_not_stop_the_manifest_pass() {
+    let scratch = Scratch::new("damaged-manifests");
+    let a = unlocked(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend = folder_as(&scratch, 0x31);
+    backend
+        .put_manifest(u64::MAX, b"not a manifest", 0)
+        .await
+        .expect("a file that is not a manifest");
+    backend
+        .put_manifest(2, b"short", 0)
+        .await
+        .expect("a second damaged file");
+
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the pass goes on");
+    assert_eq!(pass.manifest.refused, 2);
+    assert_eq!(
+        pass.manifest.written,
+        Some(1),
+        "the next sequence follows verified manifests, and there are none"
+    );
+}
+
+#[tokio::test]
+async fn two_devices_that_each_miss_the_others_head_write_once_each_and_then_stop() {
+    // ADR 0011, D11: each device's heads are missing from the other's view. A rule that compares with one manifest wrote
+    // without end here. The union of listed heads grows, so each device stops once its heads are in it.
+    let scratch_a = Scratch::new("mutual-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("mutual-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+    let backend_b = folder_as(&scratch_a, 0x32);
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    assert_eq!(
+        a.folder_manifest_sync(&backend_a).await.expect("a").written,
+        Some(2)
+    );
+    b.add_host(host("third", 2223)).expect("b adds a host");
+    assert_eq!(
+        b.folder_manifest_sync(&backend_b).await.expect("b").written,
+        Some(3)
+    );
+
+    assert_eq!(
+        a.folder_manifest_sync(&backend_a)
+            .await
+            .expect("a again")
+            .written,
+        None
+    );
+    assert_eq!(
+        b.folder_manifest_sync(&backend_b)
+            .await
+            .expect("b again")
+            .written,
+        None
+    );
+    assert_eq!(backend_a.get_manifests().await.expect("list").len(), 3);
+}
+
+#[tokio::test]
+async fn a_join_ignores_a_copy_of_a_header_under_another_name() {
+    let scratch_a = Scratch::new("join-copy-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a).await.expect("a publishes");
+    let original = backend_a.list_headers().await.expect("list")[0];
+    let bytes = backend_a
+        .get_header(original)
+        .await
+        .expect("read")
+        .expect("present");
+    backend_a
+        .put_header(HeaderId([0xDD; 16]), &bytes, 0)
+        .await
+        .expect("the copy is stored");
+
+    let scratch_b = Scratch::new("join-copy-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.join_folder_vault(
+        &folder_as(&scratch_a, 0x32),
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+        WriterId::from_bytes([0x32; 16]),
+    )
+    .await
+    .expect("the join ignores the copy and goes on");
+    b.folder_sync_pass(&folder_as(&scratch_a, 0x32))
+        .await
+        .expect("b pulls the records");
+    assert_eq!(b.list_hosts().len(), 1);
+}
+
+#[tokio::test]
+async fn a_manifest_name_taken_by_another_file_is_skipped_for_the_next_sequence() {
+    // A call a deadline cut may still be running, or a damaged file may hold the name. Nothing is overwritten: the write takes
+    // the next sequence.
+    let scratch = Scratch::new("manifest-taken");
+    let a = unlocked(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend = folder_as(&scratch, 0x31);
+    backend
+        .put_manifest(1, b"a file that holds the name", 0)
+        .await
+        .expect("the name is taken");
+
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the pass goes on");
+    assert_eq!(pass.manifest.written, Some(2));
+    assert_eq!(
+        backend.get_manifests().await.expect("list").len(),
+        2,
+        "the file that took the name is still there"
+    );
 }
