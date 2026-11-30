@@ -7,6 +7,7 @@ use betterm_sync::{FileBackend, HeaderId, SyncBackend, WriterId};
 use super::Betterm;
 use super::folder_timer::FolderSyncTimer;
 use super::sync_retry::PROPOSED_RETRY;
+use crate::RecoveryCode;
 use crate::error::ErrorCode;
 use crate::host::{HostAuth, HostInput};
 use crate::ssh_import::tests::Scratch;
@@ -405,4 +406,100 @@ async fn a_trigger_ends_a_retry_wait_and_a_recovered_folder_waits_the_idle_inter
     let outcome = timer.cycle(&betterm, &backend).await;
     assert!(outcome.is_ok(), "the reachable folder syncs");
     assert_eq!(started.elapsed(), IDLE, "after success the timer idles");
+}
+
+/// A vault in `scratch` with its recovery code, created and open.
+fn unlocked_with_code(scratch: &Scratch) -> (Betterm, RecoveryCode) {
+    let betterm = Betterm::with_test_vault(scratch.path().join("vault.betterm"), test_kdf());
+    let code = betterm
+        .create_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("the vault is created");
+    (betterm, code)
+}
+
+const JOINED_PASSWORD: &str = "the joined device password";
+
+#[tokio::test]
+async fn a_clean_device_joins_with_the_recovery_code_and_pulls_every_record() {
+    let scratch_a = Scratch::new("join-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_sync_pass(&folder_as(&scratch_a, 0x31))
+        .await
+        .expect("a publishes");
+
+    let scratch_b = Scratch::new("join-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    let pass = b
+        .join_folder_vault(
+            &folder_as(&scratch_a, 0x32),
+            SecretString::new(code.expose_secret().to_owned()),
+            SecretString::new(JOINED_PASSWORD.to_owned()),
+            WriterId::from_bytes([0x32; 16]),
+        )
+        .await
+        .expect("b joins");
+    assert_eq!(pass.records.pulled, 2);
+    assert_eq!(b.list_hosts().len(), 2);
+
+    let reopened = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    reopened
+        .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))
+        .expect("the new password opens the joined file");
+    assert_eq!(reopened.list_hosts().len(), 2);
+}
+
+#[tokio::test]
+async fn a_recovery_code_of_another_vault_joins_nothing_and_writes_no_file() {
+    let scratch_a = Scratch::new("join-wrong-a");
+    let (a, _code) = unlocked_with_code(&scratch_a);
+    a.folder_sync_pass(&folder_as(&scratch_a, 0x31))
+        .await
+        .expect("a publishes");
+
+    let scratch_c = Scratch::new("join-wrong-c");
+    let (_c, other_code) = unlocked_with_code(&scratch_c);
+
+    let scratch_b = Scratch::new("join-wrong-b");
+    let path_b = scratch_b.path().join("vault.betterm");
+    let b = Betterm::with_test_vault(path_b.clone(), test_kdf());
+    let error = b
+        .join_folder_vault(
+            &folder_as(&scratch_a, 0x32),
+            SecretString::new(other_code.expose_secret().to_owned()),
+            SecretString::new(JOINED_PASSWORD.to_owned()),
+            WriterId::from_bytes([0x32; 16]),
+        )
+        .await
+        .err()
+        .map(|e| e.code());
+    assert_eq!(error, Some(ErrorCode::RecoveryInvalid));
+    assert!(!path_b.exists(), "a refused join leaves no file");
+}
+
+#[tokio::test]
+async fn a_junk_header_in_the_folder_is_refused_and_the_join_still_works() {
+    let scratch_a = Scratch::new("join-junk-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a).await.expect("a publishes");
+    backend_a
+        .put_header(HeaderId([9; 16]), b"not a header", 0)
+        .await
+        .expect("the folder stores the junk bytes");
+
+    let scratch_b = Scratch::new("join-junk-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.join_folder_vault(
+        &folder_as(&scratch_a, 0x32),
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+        WriterId::from_bytes([0x32; 16]),
+    )
+    .await
+    .expect("b joins past the junk");
+    assert_eq!(b.list_hosts().len(), 1);
 }

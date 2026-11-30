@@ -19,6 +19,7 @@ use crate::vault::VaultSlot;
 
 mod connect;
 mod folder;
+mod folder_join;
 mod folder_manifest;
 mod folder_pass;
 mod folder_timer;

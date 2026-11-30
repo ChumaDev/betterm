@@ -1690,3 +1690,92 @@ fn a_head_a_manifest_lists_and_the_vault_does_not_hold_is_missing() {
     assert_eq!(check.missing, 1, "one listed head is not held");
     assert_eq!(check.pending, 0);
 }
+
+#[test]
+fn joining_from_a_folder_header_uses_the_recovery_code_and_the_joiners_writer() {
+    // ADR 0011, D2 and D3: the joiner writes its successor under its own writer. Keeping the original writer would give two
+    // leaves of one writer as soon as the original changed its password too.
+    let dir = TestDir::new("join");
+    let path_a = dir.vault_path();
+    let (mut a, code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    a.put_host(host_with(1, 22)).expect("put");
+    let (a_header_id, a_folder) = a.folder_header().expect("folder header");
+
+    let path_b = dir.other_path("joined.bmv");
+    let joiner = WriterId::from_bytes([0x42; 16]);
+    let b = Vault::join_folder(
+        &path_b,
+        &[a_folder],
+        secret(code.expose_secret()),
+        secret("the joined device password"),
+        joiner,
+    )
+    .expect("the join");
+    assert_eq!(b.header.writer, joiner);
+    assert_eq!(b.header.parents, vec![a_header_id]);
+    assert!(
+        b.hosts().expect("hosts").is_empty(),
+        "the records come from a folder pass, not from the join"
+    );
+    drop(b);
+
+    let reopened = Vault::open(&path_b, secret("the joined device password"))
+        .expect("the new password opens the joined file");
+    assert_eq!(reopened.header.writer, joiner);
+}
+
+#[test]
+fn a_join_with_another_vaults_code_writes_no_file() {
+    let dir = TestDir::new("join-wrong-code");
+    let path_a = dir.vault_path();
+    let (a, _code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let (_a_id, a_folder) = a.folder_header().expect("folder header");
+    let other = dir.other_path("other.bmv");
+    let (_other, other_code) =
+        Vault::create_with_kdf(&other, secret(PASSWORD), floor()).expect("create the other");
+
+    let path_b = dir.other_path("joined.bmv");
+    let refused = Vault::join_folder(
+        &path_b,
+        &[a_folder],
+        secret(other_code.expose_secret()),
+        secret("x"),
+        WriterId::from_bytes([1; 16]),
+    );
+    assert!(matches!(refused, Err(VaultError::RecoveryInvalid)));
+    assert!(!path_b.exists(), "a failed join leaves no file behind");
+}
+
+#[test]
+fn a_header_whose_mac_fails_and_a_junk_file_are_refused_and_the_valid_one_joins() {
+    let dir = TestDir::new("join-refused-header");
+    let path_a = dir.vault_path();
+    let (a, code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let (_a_id, a_folder) = a.folder_header().expect("folder header");
+    let path_b = dir.other_path("joined.bmv");
+
+    // The writer is at 44..60 and the MAC covers it, so the recovery wrap still opens and the MAC refuses.
+    let mut tampered = a_folder.clone();
+    tampered[44] ^= 0x01;
+    let refused = Vault::join_folder(
+        &path_b,
+        std::slice::from_ref(&tampered),
+        secret(code.expose_secret()),
+        secret("x"),
+        WriterId::from_bytes([1; 16]),
+    );
+    assert!(matches!(refused, Err(VaultError::RecoveryInvalid)));
+    assert!(!path_b.exists());
+
+    let joined = Vault::join_folder(
+        &path_b,
+        &[b"not a header".to_vec(), tampered, a_folder],
+        secret(code.expose_secret()),
+        secret("x"),
+        WriterId::from_bytes([1; 16]),
+    );
+    assert!(
+        joined.is_ok(),
+        "the valid header joins, past the junk and the tampered one"
+    );
+}

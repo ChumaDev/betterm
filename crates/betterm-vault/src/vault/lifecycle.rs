@@ -1,5 +1,7 @@
 //! Vault creation and restore: the new vault file, its Vault Key and its wraps (ADR 0005, ADR 0006).
 
+use betterm_crypto::RecoveryKey;
+
 use super::*;
 
 impl Vault {
@@ -94,6 +96,21 @@ impl Vault {
         let recovery_key =
             decode_recovery_key(&recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
         drop(recovery_code);
+        // A restore on the device that wrote the header keeps that writer (ADR 0011, D2).
+        let writer = file.header.writer;
+        Self::restore_with_key(path, file, recovery_key, new_password, writer)
+    }
+
+    /// Opens a parsed file with its recovery key and sets a new password. The new header is a successor of the header
+    /// it changes, and `writer` is the device that writes it: this device's own writer when it joins a folder (ADR 0011,
+    /// D2 and D3).
+    pub(super) fn restore_with_key(
+        path: &Path,
+        file: VaultFile,
+        recovery_key: RecoveryKey,
+        new_password: SecretString,
+        writer: WriterId,
+    ) -> Result<Self, VaultError> {
         let vault_key = unwrap_slot(
             recovery_key.expose_bytes(),
             SLOT_LABEL_RECOVERY,
@@ -106,7 +123,8 @@ impl Vault {
 
         let mut header = vault.header.clone();
         // A password change is a successor of the header it changes (ADR 0011, D3): it names that header as its
-        // parent, and it keeps its writer and its attempt id (ADR 0011, D2).
+        // parent. It keeps the attempt id (ADR 0011, D2) and is written by `writer`.
+        header.writer = writer;
         let predecessor = header.header_id;
         header.header_id = HeaderId(random_array::<16>()?);
         header.parents = vec![predecessor];

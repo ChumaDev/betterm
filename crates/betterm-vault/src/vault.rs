@@ -90,6 +90,7 @@ impl fmt::Debug for Vault {
 
 mod accept;
 mod folder_header;
+mod join;
 mod manifest;
 
 pub use accept::AcceptOutcome;
