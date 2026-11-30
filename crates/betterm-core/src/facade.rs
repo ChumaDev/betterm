@@ -18,6 +18,7 @@ use crate::sftp::SftpSessions;
 use crate::vault::VaultSlot;
 
 mod connect;
+mod folder;
 mod hosts;
 mod import;
 mod known;
@@ -27,6 +28,8 @@ mod vault_cmds;
 
 #[cfg(test)]
 mod auto_lock_tests;
+#[cfg(test)]
+mod folder_tests;
 #[cfg(test)]
 mod tests;
 
