@@ -5,6 +5,8 @@ use betterm_secret::SecretString;
 use betterm_sync::{FileBackend, HeaderId, SyncBackend, WriterId};
 
 use super::Betterm;
+use super::folder_timer::FolderSyncTimer;
+use super::sync_retry::PROPOSED_RETRY;
 use crate::error::ErrorCode;
 use crate::host::{HostAuth, HostInput};
 use crate::ssh_import::tests::Scratch;
@@ -318,4 +320,89 @@ async fn two_devices_with_a_withheld_record_do_not_write_manifests_in_turns() {
     let a_sync = a.folder_manifest_sync(&backend_a).await.expect("a checks");
     assert_eq!(a_sync.written, None);
     assert_eq!(backend_a.get_manifests().await.expect("list").len(), 2);
+}
+
+/// The idle interval of the timer tests. It is an implementer decision (ADR 0011, D12).
+const IDLE: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// A folder that cannot be reached: a file stands where the folder should be, so every pass is unreachable.
+fn blocked_folder(scratch: &Scratch) -> (FileBackend, std::path::PathBuf) {
+    let root = scratch.path().join("folder");
+    std::fs::write(&root, b"not a folder").expect("a file in place of the folder");
+    (
+        FileBackend::new(root.clone(), WriterId::from_bytes([0x31; 16])),
+        root,
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unreachable_folder_is_retried_after_a_jittered_wait() {
+    let scratch = Scratch::new("timer-retry");
+    let betterm = unlocked(&scratch);
+    let (backend, _root) = blocked_folder(&scratch);
+    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+
+    let started = tokio::time::Instant::now();
+    let outcome = timer.cycle(&betterm, &backend).await;
+    let waited = started.elapsed();
+    assert_eq!(
+        outcome.err().map(|e| e.code()),
+        Some(ErrorCode::Unreachable)
+    );
+    assert!(
+        waited >= std::time::Duration::from_secs(15)
+            && waited <= std::time::Duration::from_secs(30),
+        "the first retry waits between 15 and 30 seconds, not {waited:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn after_the_retry_bound_the_timer_idles_and_then_starts_the_retries_again() {
+    let scratch = Scratch::new("timer-bound");
+    let betterm = unlocked(&scratch);
+    let (backend, _root) = blocked_folder(&scratch);
+    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+
+    for _ in 0..PROPOSED_RETRY.max_retries {
+        let _ = timer.cycle(&betterm, &backend).await;
+    }
+    let started = tokio::time::Instant::now();
+    let _ = timer.cycle(&betterm, &backend).await;
+    assert_eq!(
+        started.elapsed(),
+        IDLE,
+        "the bound is used up: wait the idle interval"
+    );
+
+    let started = tokio::time::Instant::now();
+    let _ = timer.cycle(&betterm, &backend).await;
+    let waited = started.elapsed();
+    assert!(
+        waited >= std::time::Duration::from_secs(15)
+            && waited <= std::time::Duration::from_secs(30),
+        "after the idle interval the count starts again, and the wait is {waited:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_trigger_ends_a_retry_wait_and_a_recovered_folder_waits_the_idle_interval() {
+    let scratch = Scratch::new("timer-trigger");
+    let betterm = unlocked(&scratch);
+    let (backend, root) = blocked_folder(&scratch);
+    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+    let _ = timer.cycle(&betterm, &backend).await;
+
+    timer.trigger();
+    let started = tokio::time::Instant::now();
+    let _ = timer.cycle(&betterm, &backend).await;
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "a stored trigger ends the retry wait at once"
+    );
+
+    std::fs::remove_file(&root).expect("the folder becomes reachable");
+    let started = tokio::time::Instant::now();
+    let outcome = timer.cycle(&betterm, &backend).await;
+    assert!(outcome.is_ok(), "the reachable folder syncs");
+    assert_eq!(started.elapsed(), IDLE, "after success the timer idles");
 }

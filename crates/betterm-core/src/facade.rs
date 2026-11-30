@@ -21,6 +21,12 @@ mod connect;
 mod folder;
 mod folder_manifest;
 mod folder_pass;
+mod folder_timer;
+mod sync_retry;
+
+pub use folder_pass::FolderSyncPass;
+pub use folder_timer::FolderSyncTimer;
+pub use sync_retry::{PROPOSED_RETRY, RetryPolicy};
 mod hosts;
 mod import;
 mod known;
