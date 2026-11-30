@@ -5,13 +5,16 @@
 use core::fmt;
 
 use crate::RecordId;
+use crate::header_select::HeaderId;
 
 /// Length in bytes of a record id and of a writer id.
 const ID_LEN: usize = 16;
 
 /// Identifies a device as the writer of its headers and manifests. It is 16 random bytes, created once per device and
 /// kept in local state. Names carry it as 32 lowercase hex digits. It is not the device name.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub struct WriterId([u8; ID_LEN]);
 
 impl WriterId {
@@ -46,16 +49,19 @@ pub fn parse_record_file_name(name: &str) -> Option<RecordId> {
     parse_hex(name).map(RecordId)
 }
 
-/// The file name of a header: `header-<revision>-<writer>`. The revision is decimal, the writer is hex.
+/// The file name of a header: `header-<header id>`, the id as 32 lowercase hex digits (ADR 0011, D10). A name built
+/// from the revision would make the revision the identity of a header, so it does not carry one.
 #[must_use]
-pub fn header_file_name(revision: u64, writer: WriterId) -> String {
-    numbered("header", revision, writer)
+pub fn header_file_name(header_id: HeaderId) -> String {
+    format!("header-{}", hex(&header_id.0))
 }
 
-/// The header revision and writer of a file name, or `None` for any other name.
+/// The header id of a file name, or `None` for any other name.
 #[must_use]
-pub fn parse_header_file_name(name: &str) -> Option<(u64, WriterId)> {
-    parse_numbered("header", name)
+pub fn parse_header_file_name(name: &str) -> Option<HeaderId> {
+    name.strip_prefix("header-")
+        .and_then(parse_hex)
+        .map(HeaderId)
 }
 
 /// The file name of a manifest: `manifest-<sequence>-<writer>`. The sequence is decimal, the writer is hex.

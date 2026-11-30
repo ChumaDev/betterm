@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::create::{self, Created};
 use super::names::{self, WriterId};
-use crate::{RecordId, SyncError};
+use crate::{HeaderId, RecordId, SyncError};
 
 /// One of the folders of a folder vault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,22 +86,13 @@ impl FolderLayout {
         self.create(Subdir::Records, &names::record_file_name(id), bytes)
     }
 
-    /// Creates the header file for `revision` and `writer` with `bytes`, unless it exists.
+    /// Creates the header file for `header_id` with `bytes`, unless it exists.
     ///
     /// # Errors
     ///
     /// Returns `Unavailable` when the folder is missing or the write fails.
-    pub fn create_header(
-        &self,
-        revision: u64,
-        writer: WriterId,
-        bytes: &[u8],
-    ) -> Result<Created, SyncError> {
-        self.create(
-            Subdir::Headers,
-            &names::header_file_name(revision, writer),
-            bytes,
-        )
+    pub fn create_header(&self, header_id: HeaderId, bytes: &[u8]) -> Result<Created, SyncError> {
+        self.create(Subdir::Headers, &names::header_file_name(header_id), bytes)
     }
 
     /// Creates the manifest file for `sequence` and `writer` with `bytes`, unless it exists.

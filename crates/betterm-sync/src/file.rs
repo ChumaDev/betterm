@@ -10,8 +10,8 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Capabilities, Cursor, Manifest, PutOutcome, RecordId, RecordPage, SyncBackend, SyncError,
-    VaultHeader,
+    Capabilities, Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncBackend,
+    SyncError, VaultHeader,
 };
 
 /// Syncs through a local or shared folder, meant for Syncthing, iCloud Drive, Dropbox, and git folders.
@@ -95,12 +95,9 @@ impl SyncBackend for FileBackend {
         }
     }
 
-    async fn get_header(
-        &self,
-        header_revision: Option<u64>,
-    ) -> Result<Option<VaultHeader>, SyncError> {
-        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
-        let _ = header_revision;
+    async fn get_header(&self, header_id: HeaderId) -> Result<Option<VaultHeader>, SyncError> {
+        // Planned (M1): the header format of ADR 0011, D10, is not written yet.
+        let _ = header_id;
         Err(SyncError::Unavailable)
     }
 

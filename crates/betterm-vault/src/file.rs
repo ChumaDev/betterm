@@ -5,9 +5,14 @@
 //! ```text
 //! magic            8 bytes   "BMVAULT1", checked exactly
 //! vault_id        16 bytes
-//! format_version   u32       1
+//! format_version   u32       2
+//! header_id       16
+//! writer          16
 //! header_revision  u64
 //! key_epoch        u32       0
+//! attempt_id      16
+//! parent_count     u32       at most 64
+//! parents         16 each
 //! body_len         u32
 //! body             body_len bytes, see below
 //! header_mac      32 bytes   HMAC-SHA256 over the header message (see `HeaderState::message`)
@@ -24,8 +29,9 @@
 //! and its 16-byte tag: 72 bytes in all. The magic is checked exactly, and every other header byte is
 //! covered by the header MAC or by the record AEAD (see `vault.rs`).
 //!
-//! The header MAC covers the header message: `vault_id`, `format_version`, `header_revision`,
-//! `key_epoch` and the body, in that order, with each length prefix that ADR 0007 names. It does not
+//! The header MAC covers the header message: `vault_id`, `format_version`, `header_id`, `writer`,
+//! `header_revision`, `key_epoch`, `attempt_id`, the parent list and the body, in that order (ADR 0011, D10).
+//! It does not
 //! cover the magic, the record count, or the records, which are checked one by one.
 
 use std::fs::{self, File, OpenOptions};
@@ -34,23 +40,27 @@ use std::path::Path;
 
 use betterm_crypto::constants::KEY_LEN;
 use betterm_crypto::{KdfParams, NONCE_LEN, validate_kdf_params};
-use betterm_sync::{RecordEnvelope, RecordId, VaultId};
+use betterm_sync::{HeaderId, RecordEnvelope, RecordId, VaultId, WriterId};
 
 use crate::VaultError;
 use crate::codec::{Reader, Writer};
 
 mod disk;
+mod header;
 mod parse;
 #[cfg(test)]
 mod vectors;
+
+pub(crate) use header::{ATTEMPT_ID_LEN, HeaderState, MAX_PARENTS};
 
 pub(crate) use disk::{exists, read, write_atomic};
 pub(crate) use parse::parse;
 
 /// Eight-byte magic at the start of every vault file.
 pub(crate) const MAGIC: &[u8; 8] = b"BMVAULT1";
-/// Header format version. A change bumps it, and every wrap binds it (ADR 0006).
-pub(crate) const FORMAT_VERSION: u32 = 1;
+/// Header format version. A change bumps it, and every wrap binds it (ADR 0006). Version 2 adds the header id, the
+/// writer, the attempt id and the parent list (ADR 0011, D10).
+pub(crate) const FORMAT_VERSION: u32 = 2;
 /// Key epoch of this pass. Rotation is not implemented, so every header and record uses epoch 0.
 pub(crate) const KEY_EPOCH: u32 = 0;
 /// Envelope layout of this pass (ADR 0007, Record format).
@@ -65,45 +75,6 @@ const TAG_LEN: usize = 16;
 pub(crate) const WRAP_LEN: usize = NONCE_LEN + KEY_LEN + TAG_LEN;
 /// Length of the header MAC.
 pub(crate) const MAC_LEN: usize = 32;
-
-/// The parsed header of a vault file. Every field is public data: the salt, the KDF parameters, the
-/// wraps and the MAC are not secret.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct HeaderState {
-    pub vault_id: VaultId,
-    pub header_revision: u64,
-    pub kdf: KdfParams,
-    pub salt: [u8; SALT_LEN],
-    pub password_wrap: Vec<u8>,
-    pub recovery_wrap: Vec<u8>,
-    pub mac: [u8; MAC_LEN],
-}
-
-impl HeaderState {
-    /// The bytes the header MAC covers: `vault_id || format_version || header_revision || key_epoch || body`.
-    pub(crate) fn message(&self) -> Result<Vec<u8>, VaultError> {
-        let mut writer = Writer::new();
-        writer.raw(&self.vault_id.0);
-        writer.u32(FORMAT_VERSION);
-        writer.u64(self.header_revision);
-        writer.u32(KEY_EPOCH);
-        writer.raw(&self.body()?);
-        Ok(writer.finish())
-    }
-
-    /// The body: kdf_id, the three Argon2id costs, the salt and both wraps, each length-prefixed.
-    fn body(&self) -> Result<Vec<u8>, VaultError> {
-        let mut writer = Writer::new();
-        writer.u8(KDF_ARGON2ID);
-        writer.u32(self.kdf.memory_kib);
-        writer.u32(self.kdf.iterations);
-        writer.u32(self.kdf.parallelism);
-        writer.bytes(&self.salt)?;
-        writer.bytes(&self.password_wrap)?;
-        writer.bytes(&self.recovery_wrap)?;
-        Ok(writer.finish())
-    }
-}
 
 /// A parsed vault file: the header, and the records in file order.
 pub(crate) struct VaultFile {
@@ -147,8 +118,12 @@ pub(crate) fn encode(
     writer.raw(MAGIC);
     writer.raw(&header.vault_id.0);
     writer.u32(FORMAT_VERSION);
+    writer.raw(&header.header_id.0);
+    writer.raw(header.writer.as_bytes());
     writer.u64(header.header_revision);
     writer.u32(KEY_EPOCH);
+    writer.raw(&header.attempt_id);
+    header.write_parents(&mut writer)?;
     writer.bytes(&header.body()?)?;
     writer.raw(&header.mac);
     writer.count(records.len())?;

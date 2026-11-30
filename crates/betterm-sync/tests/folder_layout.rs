@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use betterm_sync::{
-    Created, FolderLayout, RecordId, Subdir, SyncError, WriterId, header_file_name,
+    Created, FolderLayout, HeaderId, RecordId, Subdir, SyncError, WriterId, header_file_name,
     manifest_file_name, parse_header_file_name, parse_manifest_file_name, parse_record_file_name,
     record_file_name,
 };
@@ -83,6 +83,10 @@ fn writer() -> WriterId {
     WriterId::from_bytes(bytes)
 }
 
+fn writer_bytes() -> [u8; 16] {
+    *writer().as_bytes()
+}
+
 #[test]
 fn ensure_creates_the_four_folders_and_keeps_what_is_already_there() {
     let scratch = Scratch::new("ensure");
@@ -130,21 +134,23 @@ fn a_free_record_is_created_and_a_taken_one_is_left_alone() {
 }
 
 #[test]
-fn headers_and_manifests_are_created_and_read_by_revision_and_writer() {
+fn headers_and_manifests_are_created_and_read_by_id_and_writer() {
     let scratch = Scratch::new("headers");
     let layout = scratch.layout();
     layout.ensure().expect("create the folders");
     let writer = writer();
 
+    let id5 = HeaderId([5; 16]);
+    let id6 = HeaderId([6; 16]);
     assert_eq!(
-        layout.create_header(5, writer, b"h5").expect("header"),
+        layout.create_header(id5, b"h5").expect("header"),
         Created::New
     );
     assert_eq!(
-        layout.read_header(5, writer).expect("read header"),
+        layout.read_header(id5).expect("read header"),
         Some(b"h5".to_vec())
     );
-    assert_eq!(layout.read_header(6, writer).expect("missing header"), None);
+    assert_eq!(layout.read_header(id6).expect("missing header"), None);
     assert_eq!(
         layout.create_manifest(9, writer, b"m9").expect("manifest"),
         Created::New
@@ -155,7 +161,7 @@ fn headers_and_manifests_are_created_and_read_by_revision_and_writer() {
     );
     assert_eq!(
         layout.list(Subdir::Headers).expect("list headers"),
-        vec![header_file_name(5, writer)]
+        vec![header_file_name(id5)]
     );
     assert_eq!(
         layout.list(Subdir::Manifests).expect("list manifests"),
@@ -258,8 +264,11 @@ fn header_and_manifest_names_round_trip_for_seeded_random_values() {
     for _ in 0..2_000 {
         let number = rng.next_u64();
         let writer = WriterId::from_bytes(rng.bytes16());
-        let header = header_file_name(number, writer);
-        assert_eq!(parse_header_file_name(&header), Some((number, writer)));
+        let header_id = HeaderId(rng.bytes16());
+        assert_eq!(
+            parse_header_file_name(&header_file_name(header_id)),
+            Some(header_id)
+        );
         let manifest = manifest_file_name(number, writer);
         assert_eq!(parse_manifest_file_name(&manifest), Some((number, writer)));
     }
@@ -277,47 +286,38 @@ fn names_that_are_not_canonical_do_not_parse() {
     );
 
     assert_eq!(
+        parse_header_file_name(&format!("header-{WRITER_HEX}")),
+        Some(HeaderId(writer_bytes())),
+        "a canonical header name"
+    );
+    assert_eq!(
+        parse_header_file_name(&format!("header-{}", WRITER_HEX.to_ascii_uppercase())),
+        None,
+        "uppercase hex"
+    );
+    assert_eq!(
+        parse_header_file_name(&format!("header-{}", &WRITER_HEX[..31])),
+        None,
+        "31 digits"
+    );
+    assert_eq!(
+        parse_header_file_name(&format!("header-{WRITER_HEX}0")),
+        None,
+        "33 digits"
+    );
+    assert_eq!(
         parse_header_file_name(&format!("header-1-{WRITER_HEX}")),
-        Some((1, writer()))
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("header-01-{WRITER_HEX}")),
         None,
-        "a leading zero"
+        "the old revision-and-writer shape"
     );
     assert_eq!(
-        parse_header_file_name(&format!("header--{WRITER_HEX}")),
-        None,
-        "no number"
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("header-1-{upper}")),
-        None,
-        "uppercase writer"
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("header-1-{WRITER_HEX}x")),
-        None,
-        "trailing text"
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("header-+1-{WRITER_HEX}")),
-        None,
-        "a sign"
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("header-18446744073709551616-{WRITER_HEX}")),
-        None,
-        "overflow"
-    );
-    assert_eq!(
-        parse_header_file_name(&format!("manifest-1-{WRITER_HEX}")),
+        parse_header_file_name(&format!("manifest-{WRITER_HEX}")),
         None,
         "the wrong prefix"
     );
-    assert_eq!(parse_header_file_name("../header-1-x"), None, "a path");
+    assert_eq!(parse_header_file_name("../header-x"), None, "a path");
     assert_eq!(
-        parse_header_file_name(".tmp-1-2-3"),
+        parse_header_file_name(".tmp-header-x"),
         None,
         "a temporary name"
     );

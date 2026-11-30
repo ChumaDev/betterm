@@ -7,7 +7,7 @@ use std::io;
 use super::create::TEMP_PREFIX;
 use super::layout::{FolderLayout, Subdir};
 use super::names::{self, WriterId};
-use crate::{RecordId, SyncError};
+use crate::{HeaderId, RecordId, SyncError};
 
 impl FolderLayout {
     /// The bytes of the record `id`, or `None` when that record does not exist.
@@ -20,17 +20,13 @@ impl FolderLayout {
         self.read(Subdir::Records, &names::record_file_name(id))
     }
 
-    /// The bytes of the header for `revision` and `writer`, or `None` when that file does not exist.
+    /// The bytes of the header `header_id`, or `None` when that file does not exist.
     ///
     /// # Errors
     ///
     /// Returns `Unavailable` as `read_record` does.
-    pub fn read_header(
-        &self,
-        revision: u64,
-        writer: WriterId,
-    ) -> Result<Option<Vec<u8>>, SyncError> {
-        self.read(Subdir::Headers, &names::header_file_name(revision, writer))
+    pub fn read_header(&self, header_id: HeaderId) -> Result<Option<Vec<u8>>, SyncError> {
+        self.read(Subdir::Headers, &names::header_file_name(header_id))
     }
 
     /// The bytes of the manifest for `sequence` and `writer`, or `None` when that file does not exist.

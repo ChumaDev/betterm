@@ -38,7 +38,7 @@ PASSWORD_WRAP = bytes(range(0x50, 0x50 + 72))  # WRAP_LEN = 24 + 32 + 16
 RECOVERY_WRAP = bytes(range(0x90, 0x90 + 72))
 HEADER_REVISION = 7
 KEY_EPOCH = 0
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 ENVELOPE_VERSION = 1
 RECORD_REVISION = 5
 KDF_MEMORY_KIB = 65_536
@@ -46,6 +46,11 @@ KDF_ITERATIONS = 3
 KDF_PARALLELISM = 1
 MAC_INPUT = b"betterm header mac vector"
 KDF_ARGON2ID_ID = 1
+# D10 header fields, fixed patterns for the vectors (ADR 0011, D2 and D10).
+HEADER_ID = bytes(range(0x11, 0x21))
+WRITER_ID = bytes(range(0x31, 0x41))
+ATTEMPT_ID = bytes(range(0x61, 0x71))
+PARENT_IDS = [bytes(range(0x81, 0x91)), bytes(range(0xA1, 0xB1))]
 
 
 def u16(value: int) -> bytes:
@@ -75,7 +80,10 @@ def hmac_sha256(key: bytes, message: bytes) -> bytes:
 
 
 def header_layout_message() -> bytes:
-    """vault_id || format_version || header_revision || key_epoch || body, body as the file layout describes it."""
+    """vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body.
+
+    The parents are a u32 count and then each 16-byte header id. The body is as the file layout describes it.
+    """
     body = (
         bytes([KDF_ARGON2ID_ID])
         + u32(KDF_MEMORY_KIB)
@@ -85,7 +93,18 @@ def header_layout_message() -> bytes:
         + length_prefixed(PASSWORD_WRAP)
         + length_prefixed(RECOVERY_WRAP)
     )
-    return VAULT_ID + u32(FORMAT_VERSION) + u64(HEADER_REVISION) + u32(KEY_EPOCH) + body
+    return (
+        VAULT_ID
+        + u32(FORMAT_VERSION)
+        + HEADER_ID
+        + WRITER_ID
+        + u64(HEADER_REVISION)
+        + u32(KEY_EPOCH)
+        + ATTEMPT_ID
+        + u32(len(PARENT_IDS))
+        + b"".join(PARENT_IDS)
+        + body
+    )
 
 
 def slot_aad(label: bytes) -> bytes:
@@ -185,7 +204,7 @@ def main() -> None:
 //! The reference is the Python `cryptography` package, which is independent of this crate.
 
 use betterm_crypto::{KdfParams, VaultKey, header_mac};
-use betterm_sync::{RecordId, VaultId};
+use betterm_sync::{HeaderId, RecordId, VaultId, WriterId};
 
 use super::*;
 
@@ -197,6 +216,11 @@ use super::*;
     vault.append(rust_bytes("SALT", SALT, "Header salt (fixed pattern).").replace("pub(crate) const", "const"))
     vault.append(rust_bytes("PASSWORD_WRAP", PASSWORD_WRAP, "Password wrap bytes (fixed pattern).", "slice").replace("pub(crate) const", "const"))
     vault.append(rust_bytes("RECOVERY_WRAP", RECOVERY_WRAP, "Recovery wrap bytes (fixed pattern).", "slice").replace("pub(crate) const", "const"))
+    vault.append(rust_bytes("HEADER_ID", HEADER_ID, "header_id (fixed pattern).").replace("pub(crate) const", "const"))
+    vault.append(rust_bytes("WRITER_ID", WRITER_ID, "writer identifier (fixed pattern).").replace("pub(crate) const", "const"))
+    vault.append(rust_bytes("ATTEMPT_ID", ATTEMPT_ID, "attempt_id (fixed pattern).").replace("pub(crate) const", "const"))
+    vault.append(rust_bytes("PARENT_ID_0", PARENT_IDS[0], "First parent header id (fixed pattern).").replace("pub(crate) const", "const"))
+    vault.append(rust_bytes("PARENT_ID_1", PARENT_IDS[1], "Second parent header id (fixed pattern).").replace("pub(crate) const", "const"))
     vault.append(rust_bytes("HEADER_MESSAGE", header_layout_message(), "The header MAC message built from the file layout.", "slice").replace("pub(crate) const", "const"))
     vault.append(
         rust_bytes(
@@ -213,6 +237,10 @@ use super::*;
 fn header_message_matches_the_reference_layout() {
     let state = HeaderState {
         vault_id: VaultId(VAULT_ID),
+        header_id: HeaderId(HEADER_ID),
+        writer: WriterId::from_bytes(WRITER_ID),
+        attempt_id: ATTEMPT_ID,
+        parents: vec![HeaderId(PARENT_ID_0), HeaderId(PARENT_ID_1)],
         header_revision: 7,
         kdf: KdfParams {
             memory_kib: 65_536,

@@ -39,6 +39,11 @@ impl Vault {
 
         let mut header = HeaderState {
             vault_id,
+            header_id: HeaderId(random_array::<16>()?),
+            writer: WriterId::from_bytes(random_array::<16>()?),
+            // The genesis header is not a rotation attempt, so it carries the zero id (ADR 0011, D2).
+            attempt_id: [0; ATTEMPT_ID_LEN],
+            parents: Vec::new(),
             header_revision: 1,
             kdf,
             salt,
@@ -100,6 +105,11 @@ impl Vault {
         let mut vault = Self::load(path, file, vault_key)?;
 
         let mut header = vault.header.clone();
+        // A password change is a successor of the header it changes (ADR 0011, D3): it names that header as its
+        // parent, and it keeps its writer and its attempt id (ADR 0011, D2).
+        let predecessor = header.header_id;
+        header.header_id = HeaderId(random_array::<16>()?);
+        header.parents = vec![predecessor];
         header.header_revision = header
             .header_revision
             .checked_add(1)

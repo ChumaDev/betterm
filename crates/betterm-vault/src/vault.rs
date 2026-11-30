@@ -24,13 +24,13 @@ use betterm_crypto::{
     open as aead_open, seal as aead_seal, validate_kdf_params, verify_header_mac,
 };
 use betterm_secret::SecretString;
-use betterm_sync::{RecordEnvelope, RecordId, VaultId};
+use betterm_sync::{HeaderId, RecordEnvelope, RecordId, VaultId, WriterId};
 use zeroize::Zeroize;
 
 use crate::codec::{decode_payload, encode_payload};
 use crate::file::{
-    self, ENVELOPE_VERSION, HeaderState, KEY_EPOCH, SALT_LEN, VaultFile, WRAP_LEN, record_aad,
-    slot_aad,
+    self, ATTEMPT_ID_LEN, ENVELOPE_VERSION, HeaderState, KEY_EPOCH, SALT_LEN, VaultFile, WRAP_LEN,
+    record_aad, slot_aad,
 };
 use crate::random::{new_vault_key, random_array};
 use crate::{

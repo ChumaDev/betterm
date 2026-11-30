@@ -400,10 +400,11 @@ fn every_byte_flip_is_rejected_once_the_key_is_known() {
 
 #[test]
 fn sampled_offsets_through_a_real_unlock_fail_with_the_expected_error() {
-    // Offsets of the file layout in file.rs: magic 0..8, vault_id 8..24, format_version 24..28,
-    // header_revision 28..36, key_epoch 36..40, body_len 40..44, body 44..229 (kdf_id 44, m 45..49,
-    // t 49..53, p 53..57, salt 57..77, password wrap 77..153 with its nonce at 81..105, recovery wrap
-    // 153..229 with its bytes at 157..229), header_mac 229..261, record_count 261..265, first record 265.
+    // Offsets of the version 2 file layout in file.rs and file/header.rs: magic 0..8, vault_id 8..24,
+    // format_version 24..28, header_id 28..44, writer 44..60, header_revision 60..68, key_epoch 68..72,
+    // attempt_id 72..88, parent_count 88..92 (zero at genesis), body_len 92..96, body 96..281 (kdf_id 96,
+    // m 97..101, t 101..105, p 105..109, salt 109..129 with its length, password wrap 129..205 with its nonce
+    // at 133..157, recovery wrap 205..281), header_mac 281..313, record_count 313..317, first record 317.
     let dir = TestDir::new("tamper-sampled");
     let path = dir.vault_path();
     let (mut vault, _code) =
@@ -412,17 +413,21 @@ fn sampled_offsets_through_a_real_unlock_fail_with_the_expected_error() {
     vault.lock();
     let original = fs::read(&path).expect("read");
 
-    let cases: [(usize, VaultError); 10] = [
+    let cases: [(usize, VaultError); 14] = [
         (0, VaultError::Format),
         (8, VaultError::WrongPassword),
         (28, VaultError::Integrity),
-        (48, VaultError::WrongPassword),
-        (61, VaultError::WrongPassword),
-        (90, VaultError::WrongPassword),
-        (130, VaultError::WrongPassword),
-        (200, VaultError::Integrity),
-        (229, VaultError::Integrity),
-        (340, VaultError::Integrity),
+        (44, VaultError::Integrity),
+        (60, VaultError::Integrity),
+        (72, VaultError::Integrity),
+        (88, VaultError::Format),
+        (100, VaultError::WrongPassword),
+        (113, VaultError::WrongPassword),
+        (142, VaultError::WrongPassword),
+        (182, VaultError::WrongPassword),
+        (252, VaultError::Integrity),
+        (281, VaultError::Integrity),
+        (392, VaultError::Integrity),
     ];
     let tampered_path = dir.other_path("tampered.bmv");
     for (offset, expected) in cases {
@@ -713,11 +718,11 @@ fn malformed_files_are_format_errors() {
     let mut bad_magic = original.clone();
     bad_magic[0] = b'X';
     let mut bad_version = original.clone();
-    bad_version[27] = 2;
+    bad_version[27] = 1;
     let mut bad_epoch = original.clone();
-    bad_epoch[39] = 1;
+    bad_epoch[71] = 1;
     let mut bad_kdf_id = original.clone();
-    bad_kdf_id[44] = 2;
+    bad_kdf_id[96] = 2;
     let mut trailing = original.clone();
     trailing.push(0);
     let cases: Vec<(&str, Vec<u8>)> = vec![
@@ -750,7 +755,7 @@ fn malformed_files_are_format_errors() {
 }
 
 /// The KDF fields sit in the body right after the header: kdf_id at 44, memory_kib 45..49, iterations 49..53
-/// and parallelism 53..57 (see the offsets comment above `sampled_offsets_through_a_real_unlock_fail_with_the_expected_error`).
+/// and parallelism 105..109 (see the offsets comment above `sampled_offsets_through_a_real_unlock_fail_with_the_expected_error`).
 /// Each out-of-range value must be a format error from `file::parse` and from `Vault::open`, and the check
 /// runs before any Argon2 work (rule 14). Removing the `validate_kdf_params` call in `file/parse.rs` makes
 /// this test fail.
@@ -772,25 +777,25 @@ fn out_of_range_kdf_fields_are_format_errors_before_argon2() {
     let cases: Vec<(&str, Vec<u8>)> = vec![
         (
             "memory below the floor",
-            with_u32(45, ARGON2ID_FLOOR_MEMORY_KIB - 1),
+            with_u32(97, ARGON2ID_FLOOR_MEMORY_KIB - 1),
         ),
         (
             "memory above the ceiling",
-            with_u32(45, ARGON2ID_CEILING_MEMORY_KIB + 1),
+            with_u32(97, ARGON2ID_CEILING_MEMORY_KIB + 1),
         ),
-        ("memory zero", with_u32(45, 0)),
+        ("memory zero", with_u32(97, 0)),
         (
             "iterations below the floor",
-            with_u32(49, ARGON2ID_FLOOR_ITERATIONS - 1),
+            with_u32(101, ARGON2ID_FLOOR_ITERATIONS - 1),
         ),
         (
             "iterations above the ceiling",
-            with_u32(49, ARGON2ID_CEILING_ITERATIONS + 1),
+            with_u32(101, ARGON2ID_CEILING_ITERATIONS + 1),
         ),
-        ("parallelism zero", with_u32(53, 0)),
+        ("parallelism zero", with_u32(105, 0)),
         (
             "parallelism above the ceiling",
-            with_u32(53, ARGON2ID_CEILING_PARALLELISM + 1),
+            with_u32(105, ARGON2ID_CEILING_PARALLELISM + 1),
         ),
     ];
     let broken_path = dir.other_path("kdf-range.bmv");
@@ -1243,4 +1248,55 @@ fn removing_a_known_host_removes_a_replaced_one_too() {
         vault.remove_known_host(id).err(),
         Some(VaultError::NotFound)
     );
+}
+
+#[test]
+fn a_restore_names_the_previous_header_as_its_parent_and_keeps_writer_and_attempt() {
+    // ADR 0011, D2 and D10: a password change is a successor of the header it changes. It names that header as its
+    // parent, and it keeps the writer and the attempt id. The header MAC covers the parent list, so a changed parent
+    // byte is an integrity error.
+    let dir = TestDir::new("d10-parent");
+    let path = dir.vault_path();
+    let (vault, code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let before = vault.header.clone();
+    vault.lock();
+    assert!(
+        before.parents.is_empty(),
+        "the genesis header has no parent"
+    );
+    assert_eq!(
+        before.attempt_id, [0; 16],
+        "the genesis header is not a rotation attempt"
+    );
+
+    let restored = Vault::restore(&path, secret(code.expose_secret()), secret("new password"))
+        .expect("restore");
+    assert_eq!(restored.header.parents, vec![before.header_id]);
+    assert_ne!(restored.header.header_id, before.header_id);
+    assert_eq!(restored.header.writer, before.writer);
+    assert_eq!(restored.header.attempt_id, before.attempt_id);
+    restored.lock();
+
+    // The parent list starts at 88: parent_count 88..92, then the first parent id.
+    let original = fs::read(&path).expect("read");
+    let mut tampered = original.clone();
+    tampered[92] ^= 0x01;
+    let tampered_path = dir.other_path("parent.bmv");
+    fs::write(&tampered_path, &tampered).expect("write");
+    assert_eq!(
+        Vault::open(&tampered_path, secret("new password")).err(),
+        Some(VaultError::Integrity)
+    );
+}
+
+#[test]
+fn a_parent_count_above_the_bound_is_a_format_error_before_the_parents_are_read() {
+    let dir = TestDir::new("d10-bound");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.lock();
+    let mut bytes = fs::read(&path).expect("read");
+    let too_many = u32::try_from(crate::file::MAX_PARENTS + 1).expect("small");
+    bytes[88..92].copy_from_slice(&too_many.to_be_bytes());
+    assert_eq!(file::parse(&bytes).err(), Some(VaultError::Format));
 }

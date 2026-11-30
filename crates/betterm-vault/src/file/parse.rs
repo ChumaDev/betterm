@@ -17,9 +17,20 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<VaultFile, VaultError> {
     if reader.u32()? != FORMAT_VERSION {
         return Err(VaultError::Format);
     }
+    let header_id = HeaderId(reader.array::<16>()?);
+    let writer = WriterId::from_bytes(reader.array::<16>()?);
     let header_revision = reader.u64()?;
     if reader.u32()? != KEY_EPOCH {
         return Err(VaultError::Format);
+    }
+    let attempt_id = reader.array::<ATTEMPT_ID_LEN>()?;
+    let parent_count = usize::try_from(reader.u32()?).map_err(|_| VaultError::Format)?;
+    if parent_count > MAX_PARENTS {
+        return Err(VaultError::Format);
+    }
+    let mut parents = Vec::with_capacity(parent_count);
+    for _ in 0..parent_count {
+        parents.push(HeaderId(reader.array::<16>()?));
     }
     let body = reader.bytes()?;
     let mac = reader.array::<MAC_LEN>()?;
@@ -34,6 +45,10 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<VaultFile, VaultError> {
     Ok(VaultFile {
         header: HeaderState {
             vault_id,
+            header_id,
+            writer,
+            attempt_id,
+            parents,
             header_revision,
             kdf: parts.kdf,
             salt: parts.salt,

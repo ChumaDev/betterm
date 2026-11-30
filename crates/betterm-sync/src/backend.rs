@@ -1,4 +1,4 @@
-use crate::{Cursor, Manifest, PutOutcome, RecordId, RecordPage, SyncError, VaultHeader};
+use crate::{Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncError, VaultHeader};
 
 /// What a backend can guarantee (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,19 +39,16 @@ pub trait SyncBackend {
     /// Stores `bytes` under `record_id` by the accept rule. The bytes are the vault's encoding of the record.
     async fn put_record(&self, record_id: RecordId, bytes: &[u8]) -> Result<PutOutcome, SyncError>;
 
-    /// Returns the header with `header_revision`, or the current header when `header_revision` is `None`.
-    /// Returns `None` when no such header is stored.
-    async fn get_header(
-        &self,
-        header_revision: Option<u64>,
-    ) -> Result<Option<VaultHeader>, SyncError>;
+    /// Returns the header with `header_id`, or `None` when no such header is stored. Selection between headers is
+    /// `select_header` over the headers a device can see (ADR 0011, D3); the backend does not choose.
+    async fn get_header(&self, header_id: HeaderId) -> Result<Option<VaultHeader>, SyncError>;
 
     /// Stores `header`. `expected_header_revision` is the revision the caller last read, or `0`
     /// when no header exists yet (ARCHITECTURE section 8, PUT /v1/vault/header).
     ///
     /// A backend with `conditional_writes` returns `PreconditionFailed` when the stored revision differs.
-    /// A folder backend writes a file whose name carries the revision and a writer suffix. Two writers
-    /// then leave two headers, which the user sees as a header fork.
+    /// A folder backend writes a file named by the header id (ADR 0011, D10). Two writers that build from one
+    /// parent leave two leaves, which `select_header` resolves (ADR 0011, D3).
     async fn put_header(
         &self,
         header: &VaultHeader,

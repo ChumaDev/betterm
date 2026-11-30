@@ -13,12 +13,13 @@
 //!
 //! Two leaves of one writer break rule C, so they are an error here, not a tie to guess at.
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::file::names::WriterId;
 
 /// The identity of one header write: 16 random bytes, generated per write (ADR 0011, D10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct HeaderId(pub [u8; 16]);
 
 /// What selection needs to know about one visible header.
