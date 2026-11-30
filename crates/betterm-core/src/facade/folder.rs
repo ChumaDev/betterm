@@ -33,6 +33,15 @@ impl Betterm {
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderHeaderSync, CoreError> {
+        let _gate = self.folder_gate.lock().await;
+        self.header_pass(backend).await
+    }
+
+    /// The body of [`Betterm::folder_header_sync`]. The caller holds the folder gate.
+    pub(super) async fn header_pass(
+        &self,
+        backend: &impl SyncBackend,
+    ) -> Result<FolderHeaderSync, CoreError> {
         let (id, bytes) = self
             .vault
             .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
@@ -89,6 +98,15 @@ impl Betterm {
     /// Returns `vault-locked` or `vault-absent` when the vault is not open, `vault-integrity` when the folder holds a
     /// record that conflicts with one this vault holds, and `unreachable` when the folder cannot be read or written.
     pub async fn folder_record_sync(
+        &self,
+        backend: &impl SyncBackend,
+    ) -> Result<FolderRecordSync, CoreError> {
+        let _gate = self.folder_gate.lock().await;
+        self.record_pass(backend).await
+    }
+
+    /// The body of [`Betterm::folder_record_sync`]. The caller holds the folder gate.
+    pub(super) async fn record_pass(
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderRecordSync, CoreError> {

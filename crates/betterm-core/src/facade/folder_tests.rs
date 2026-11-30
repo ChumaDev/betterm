@@ -2,11 +2,16 @@
 //! repeat is a no-op, a header that does not verify is refused, and a locked vault does not sync.
 
 use betterm_secret::SecretString;
-use betterm_sync::{FileBackend, HeaderId, SyncBackend, WriterId};
+use std::time::{Duration, Instant};
+
+use betterm_sync::{
+    Capabilities, Cursor, FileBackend, HeaderId, PutOutcome, RecordId, RecordPage, SyncBackend,
+    SyncError, WriterId,
+};
 
 use super::Betterm;
 use super::folder_timer::FolderSyncTimer;
-use super::sync_retry::PROPOSED_RETRY;
+use super::sync_retry::RetryPolicy;
 use crate::RecoveryCode;
 use crate::error::ErrorCode;
 use crate::host::{HostAuth, HostInput};
@@ -323,10 +328,16 @@ async fn two_devices_with_a_withheld_record_do_not_write_manifests_in_turns() {
     assert_eq!(backend_a.get_manifests().await.expect("list").len(), 2);
 }
 
-/// The idle interval of the timer tests. It is an implementer decision (ADR 0011, D12).
-const IDLE: std::time::Duration = std::time::Duration::from_secs(300);
+/// Short timer settings for the tests, on the real clock. The folder runs on the blocking pool, and a paused clock
+/// would advance past a deadline before a blocking call returns.
+const FAST: RetryPolicy = RetryPolicy {
+    first: Duration::from_millis(200),
+    cap: Duration::from_millis(800),
+    max_retries: 3,
+};
+const IDLE: Duration = Duration::from_millis(400);
 
-/// A folder that cannot be reached: a file stands where the folder should be, so every pass is unreachable.
+/// A folder that cannot be reached: a file stands where the folder should be, so every pass fails.
 fn blocked_folder(scratch: &Scratch) -> (FileBackend, std::path::PathBuf) {
     let root = scratch.path().join("folder");
     std::fs::write(&root, b"not a folder").expect("a file in place of the folder");
@@ -336,14 +347,63 @@ fn blocked_folder(scratch: &Scratch) -> (FileBackend, std::path::PathBuf) {
     )
 }
 
-#[tokio::test(start_paused = true)]
+/// A backend whose every call never returns, as a folder on a stalled share looks to the timer.
+struct Stalled;
+
+impl SyncBackend for Stalled {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            conditional_writes: false,
+        }
+    }
+    async fn list_records(&self, _cursor: Option<Cursor>) -> Result<RecordPage, SyncError> {
+        std::future::pending().await
+    }
+    async fn get_record(&self, _record_id: RecordId) -> Result<Option<Vec<u8>>, SyncError> {
+        std::future::pending().await
+    }
+    async fn put_record(
+        &self,
+        _record_id: RecordId,
+        _bytes: &[u8],
+    ) -> Result<PutOutcome, SyncError> {
+        std::future::pending().await
+    }
+    async fn list_headers(&self) -> Result<Vec<HeaderId>, SyncError> {
+        std::future::pending().await
+    }
+    async fn get_header(&self, _header_id: HeaderId) -> Result<Option<Vec<u8>>, SyncError> {
+        std::future::pending().await
+    }
+    async fn put_header(
+        &self,
+        _header_id: HeaderId,
+        _bytes: &[u8],
+        _expected_header_revision: u64,
+    ) -> Result<PutOutcome, SyncError> {
+        std::future::pending().await
+    }
+    async fn get_manifests(&self) -> Result<Vec<Vec<u8>>, SyncError> {
+        std::future::pending().await
+    }
+    async fn put_manifest(
+        &self,
+        _sequence: u64,
+        _bytes: &[u8],
+        _expected_sequence: u64,
+    ) -> Result<PutOutcome, SyncError> {
+        std::future::pending().await
+    }
+}
+
+#[tokio::test]
 async fn an_unreachable_folder_is_retried_after_a_jittered_wait() {
     let scratch = Scratch::new("timer-retry");
     let betterm = unlocked(&scratch);
     let (backend, _root) = blocked_folder(&scratch);
-    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
 
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
     let outcome = timer.cycle(&betterm, &backend).await;
     let waited = started.elapsed();
     assert_eq!(
@@ -351,61 +411,115 @@ async fn an_unreachable_folder_is_retried_after_a_jittered_wait() {
         Some(ErrorCode::Unreachable)
     );
     assert!(
-        waited >= std::time::Duration::from_secs(15)
-            && waited <= std::time::Duration::from_secs(30),
-        "the first retry waits between 15 and 30 seconds, not {waited:?}"
+        waited >= Duration::from_millis(100) && waited < Duration::from_millis(600),
+        "the first retry waits 100 to 200 ms, not {waited:?}"
     );
 }
 
-#[tokio::test(start_paused = true)]
+#[tokio::test]
 async fn after_the_retry_bound_the_timer_idles_and_then_starts_the_retries_again() {
     let scratch = Scratch::new("timer-bound");
     let betterm = unlocked(&scratch);
     let (backend, _root) = blocked_folder(&scratch);
-    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
 
-    for _ in 0..PROPOSED_RETRY.max_retries {
+    for _ in 0..FAST.max_retries {
         let _ = timer.cycle(&betterm, &backend).await;
     }
-    let started = tokio::time::Instant::now();
-    let _ = timer.cycle(&betterm, &backend).await;
-    assert_eq!(
-        started.elapsed(),
-        IDLE,
-        "the bound is used up: wait the idle interval"
-    );
-
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
     let _ = timer.cycle(&betterm, &backend).await;
     let waited = started.elapsed();
     assert!(
-        waited >= std::time::Duration::from_secs(15)
-            && waited <= std::time::Duration::from_secs(30),
-        "after the idle interval the count starts again, and the wait is {waited:?}"
+        waited >= IDLE && waited < IDLE + Duration::from_millis(300),
+        "the bound is used up, so the timer waits the idle interval: {waited:?}"
+    );
+
+    let started = Instant::now();
+    let _ = timer.cycle(&betterm, &backend).await;
+    assert!(
+        started.elapsed() < Duration::from_millis(350),
+        "after the idle interval the count starts again, and the first retry is short"
     );
 }
 
-#[tokio::test(start_paused = true)]
-async fn a_trigger_ends_a_retry_wait_and_a_recovered_folder_waits_the_idle_interval() {
-    let scratch = Scratch::new("timer-trigger");
+#[tokio::test]
+async fn a_trigger_from_another_task_ends_a_retry_wait() {
+    // The wait would be five seconds. The trigger comes from another task while `cycle` holds the timer, which is the
+    // case a `&mut self` signature cannot serve without a shared handle.
+    let long = RetryPolicy {
+        first: Duration::from_secs(5),
+        cap: Duration::from_secs(5),
+        max_retries: 3,
+    };
+    let scratch = Scratch::new("timer-trigger-live");
+    let betterm = unlocked(&scratch);
+    let (backend, _root) = blocked_folder(&scratch);
+    let mut timer = FolderSyncTimer::new(long, IDLE, 7);
+    let trigger = timer.trigger_handle();
+
+    let started = Instant::now();
+    let (outcome, ()) = tokio::join!(timer.cycle(&betterm, &backend), async {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        trigger.trigger();
+    });
+    assert!(outcome.is_err());
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "the trigger ends the five second wait, not {:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn a_stored_trigger_ends_the_next_wait_and_a_recovered_folder_idles() {
+    let long = RetryPolicy {
+        first: Duration::from_secs(2),
+        cap: Duration::from_secs(2),
+        max_retries: 3,
+    };
+    let scratch = Scratch::new("timer-trigger-stored");
     let betterm = unlocked(&scratch);
     let (backend, root) = blocked_folder(&scratch);
-    let mut timer = FolderSyncTimer::new(PROPOSED_RETRY, IDLE, 7);
+    let mut timer = FolderSyncTimer::new(long, IDLE, 7);
     let _ = timer.cycle(&betterm, &backend).await;
 
-    timer.trigger();
-    let started = tokio::time::Instant::now();
+    timer.trigger_handle().trigger();
+    let started = Instant::now();
     let _ = timer.cycle(&betterm, &backend).await;
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
-        "a stored trigger ends the retry wait at once"
+        started.elapsed() < Duration::from_secs(1),
+        "a stored trigger ends the two second wait at once"
     );
 
     std::fs::remove_file(&root).expect("the folder becomes reachable");
-    let started = tokio::time::Instant::now();
+    let started = Instant::now();
     let outcome = timer.cycle(&betterm, &backend).await;
     assert!(outcome.is_ok(), "the reachable folder syncs");
-    assert_eq!(started.elapsed(), IDLE, "after success the timer idles");
+    let waited = started.elapsed();
+    assert!(
+        waited >= IDLE && waited < IDLE + Duration::from_millis(300),
+        "after success the timer idles: {waited:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_pass_that_never_returns_is_unreachable_at_the_deadline() {
+    let scratch = Scratch::new("timer-deadline");
+    let betterm = unlocked(&scratch);
+    let mut timer =
+        FolderSyncTimer::new(FAST, IDLE, 7).with_pass_deadline(Duration::from_millis(150));
+
+    let started = Instant::now();
+    let outcome = timer.cycle(&betterm, &Stalled).await;
+    let waited = started.elapsed();
+    assert_eq!(
+        outcome.err().map(|e| e.code()),
+        Some(ErrorCode::Unreachable)
+    );
+    assert!(
+        waited >= Duration::from_millis(150) && waited < Duration::from_secs(2),
+        "the pass is cut at the deadline, not {waited:?}"
+    );
 }
 
 /// A vault in `scratch` with its recovery code, created and open.
@@ -432,15 +546,18 @@ async fn a_clean_device_joins_with_the_recovery_code_and_pulls_every_record() {
 
     let scratch_b = Scratch::new("join-b");
     let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.join_folder_vault(
+        &folder_as(&scratch_a, 0x32),
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+        WriterId::from_bytes([0x32; 16]),
+    )
+    .await
+    .expect("b joins");
     let pass = b
-        .join_folder_vault(
-            &folder_as(&scratch_a, 0x32),
-            SecretString::new(code.expose_secret().to_owned()),
-            SecretString::new(JOINED_PASSWORD.to_owned()),
-            WriterId::from_bytes([0x32; 16]),
-        )
+        .folder_sync_pass(&folder_as(&scratch_a, 0x32))
         .await
-        .expect("b joins");
+        .expect("b pulls the records");
     assert_eq!(pass.records.pulled, 2);
     assert_eq!(b.list_hosts().len(), 2);
 
@@ -501,5 +618,8 @@ async fn a_junk_header_in_the_folder_is_refused_and_the_join_still_works() {
     )
     .await
     .expect("b joins past the junk");
+    b.folder_sync_pass(&folder_as(&scratch_a, 0x32))
+        .await
+        .expect("b pulls the records");
     assert_eq!(b.list_hosts().len(), 1);
 }

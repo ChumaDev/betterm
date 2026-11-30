@@ -1,6 +1,6 @@
-//! One folder sync pass: the header pass, the record pass and the manifest pass, in that order (ADR 0007, Sync cycle;
-//! ADR 0011, D3, D4, D8 and D10). The manifest pass comes last, because the manifest lists the records the record pass
-//! has stored. The timer that runs passes is Planned (M1).
+//! One folder sync pass: the header, record and manifest passes, in that order, under one folder gate (ADR 0007, Sync
+//! cycle; ADR 0011, D3, D4, D8 and D10). The manifest pass comes last, because the manifest lists the records the record
+//! pass has stored. The timer that runs passes is in `folder_timer`.
 
 use betterm_sync::SyncBackend;
 
@@ -18,7 +18,8 @@ pub struct FolderSyncPass {
 }
 
 impl Betterm {
-    /// Runs the header, record and manifest passes against `backend`, in that order.
+    /// Runs the header, record and manifest passes against `backend`, in that order. No other folder operation of this
+    /// vault runs while the pass does.
     ///
     /// # Errors
     ///
@@ -29,9 +30,10 @@ impl Betterm {
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderSyncPass, CoreError> {
-        let header = self.folder_header_sync(backend).await?;
-        let records = self.folder_record_sync(backend).await?;
-        let manifest = self.folder_manifest_sync(backend).await?;
+        let _gate = self.folder_gate.lock().await;
+        let header = self.header_pass(backend).await?;
+        let records = self.record_pass(backend).await?;
+        let manifest = self.manifest_pass(backend).await?;
         Ok(FolderSyncPass {
             header,
             records,

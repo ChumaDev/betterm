@@ -33,6 +33,15 @@ impl Betterm {
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderManifestSync, CoreError> {
+        let _gate = self.folder_gate.lock().await;
+        self.manifest_pass(backend).await
+    }
+
+    /// The body of [`Betterm::folder_manifest_sync`]. The caller holds the folder gate.
+    pub(super) async fn manifest_pass(
+        &self,
+        backend: &impl SyncBackend,
+    ) -> Result<FolderManifestSync, CoreError> {
         let manifests = backend.get_manifests().await.map_err(folder_error)?;
         let check = self
             .vault

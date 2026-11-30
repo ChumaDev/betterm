@@ -1,5 +1,7 @@
 //! Reading a vault file and writing it atomically: a temporary file, then a rename (ADR 0006, write rules).
 
+use std::path::PathBuf;
+
 use super::*;
 
 /// Reads a whole file. A missing file is `NotFound`; any other failure keeps only its kind.
@@ -23,6 +25,20 @@ pub(crate) fn exists(path: &Path) -> Result<bool, VaultError> {
 /// `path`, and the directory is synced where the platform allows it. A failure leaves the old file in
 /// place and removes the temporary file.
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), VaultError> {
+    let (temp, parent) = temp_beside(path)?;
+
+    // A stale temporary file from an interrupted write is replaced.
+    let _ = fs::remove_file(&temp);
+    let result = write_temp_then_rename(&temp, path, parent, bytes);
+    if let Err(error) = result {
+        let _ = fs::remove_file(&temp);
+        return Err(VaultError::Io(error.kind()));
+    }
+    Ok(())
+}
+
+/// The temporary name beside `path`, and the folder that holds both.
+fn temp_beside(path: &Path) -> Result<(PathBuf, &Path), VaultError> {
     let file_name = path
         .file_name()
         .ok_or(VaultError::Io(io::ErrorKind::InvalidInput))?;
@@ -33,14 +49,31 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), VaultError> 
     let mut temp_name = std::ffi::OsString::from(".");
     temp_name.push(file_name);
     temp_name.push(".tmp");
-    let temp = parent.join(temp_name);
+    Ok((parent.join(temp_name), parent))
+}
 
-    // A stale temporary file from an interrupted write is replaced.
+/// Writes `bytes` to `path` only when nothing is there. The bytes go to a temporary file beside `path`, which is then
+/// hard-linked to `path`. A link never replaces a file, so of two devices that write the same name, one is refused
+/// (ADR 0007, no-replace create).
+pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), VaultError> {
+    let (temp, parent) = temp_beside(path)?;
     let _ = fs::remove_file(&temp);
-    let result = write_temp_then_rename(&temp, path, parent, bytes);
-    if let Err(error) = result {
-        let _ = fs::remove_file(&temp);
-        return Err(VaultError::Io(error.kind()));
+    let result = write_temp_then_link(&temp, path, parent, bytes);
+    let _ = fs::remove_file(&temp);
+    result.map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => VaultError::AlreadyExists,
+        kind => VaultError::Io(kind),
+    })
+}
+
+fn write_temp_then_link(temp: &Path, path: &Path, parent: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut file = open_new_private(temp)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    fs::hard_link(temp, path)?;
+    if let Ok(directory) = File::open(parent) {
+        let _ = directory.sync_all();
     }
     Ok(())
 }

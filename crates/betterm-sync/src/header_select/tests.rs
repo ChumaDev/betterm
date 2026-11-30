@@ -270,3 +270,17 @@ fn every_small_header_set_obeys_the_rules() {
         "some set has two leaves of one writer"
     );
 }
+
+#[test]
+fn leaf_ids_are_the_usable_leaves_in_order() {
+    let headers = [
+        header(1, 1, &[], 0),
+        header(2, 1, &[1], 0),
+        header(3, 2, &[1], 0),
+    ];
+    let mut expected = vec![id(2), id(3)];
+    expected.sort();
+    assert_eq!(leaf_ids(&headers), Ok(expected));
+    // A header whose ancestor is missing is not usable, so it is not a leaf either.
+    assert_eq!(leaf_ids(&[header(5, 1, &[9], 0)]), Ok(Vec::new()));
+}

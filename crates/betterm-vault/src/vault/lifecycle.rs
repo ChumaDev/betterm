@@ -96,20 +96,32 @@ impl Vault {
         let recovery_key =
             decode_recovery_key(&recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
         drop(recovery_code);
-        // A restore on the device that wrote the header keeps that writer (ADR 0011, D2).
+        // A restore on the device that wrote the header keeps that writer (ADR 0011, D2), and its successor names the
+        // header it changes as its only parent (ADR 0011, D3).
         let writer = file.header.writer;
-        Self::restore_with_key(path, file, recovery_key, new_password, writer)
+        let parents = vec![file.header.header_id];
+        Self::restore_with_key(
+            path,
+            file,
+            recovery_key,
+            new_password,
+            writer,
+            parents,
+            false,
+        )
     }
 
-    /// Opens a parsed file with its recovery key and sets a new password. The new header is a successor of the header
-    /// it changes, and `writer` is the device that writes it: this device's own writer when it joins a folder (ADR 0011,
-    /// D2 and D3).
+    /// Opens a parsed file with its recovery key and sets a new password. The new header is a successor: `parents` are
+    /// the headers it names (ADR 0011, D3), `writer` is the device that writes it, and `create_new` writes the file only
+    /// if nothing is at `path` (a joining device, ADR 0011, D2 and D3).
     pub(super) fn restore_with_key(
         path: &Path,
         file: VaultFile,
         recovery_key: RecoveryKey,
         new_password: SecretString,
         writer: WriterId,
+        parents: Vec<HeaderId>,
+        create_new: bool,
     ) -> Result<Self, VaultError> {
         let vault_key = unwrap_slot(
             recovery_key.expose_bytes(),
@@ -122,12 +134,11 @@ impl Vault {
         let mut vault = Self::load(path, file, vault_key)?;
 
         let mut header = vault.header.clone();
-        // A password change is a successor of the header it changes (ADR 0011, D3): it names that header as its
-        // parent. It keeps the attempt id (ADR 0011, D2) and is written by `writer`.
+        // A password change is a successor of the header it changes (ADR 0011, D3). It keeps the attempt id (ADR 0011,
+        // D2) and is written by `writer`.
         header.writer = writer;
-        let predecessor = header.header_id;
         header.header_id = HeaderId(random_array::<16>()?);
-        header.parents = vec![predecessor];
+        header.parents = parents;
         header.header_revision = header
             .header_revision
             .checked_add(1)
@@ -143,7 +154,12 @@ impl Vault {
         seal_header(&vault.vault_key, &mut header, vault.records.len())?;
         {
             let records: Vec<&RecordEnvelope> = vault.records.iter().collect();
-            file::write_atomic(path, &file::encode(&header, &records)?)?;
+            let bytes = file::encode(&header, &records)?;
+            if create_new {
+                file::write_new(path, &bytes)?;
+            } else {
+                file::write_atomic(path, &bytes)?;
+            }
         }
         vault.header = header;
         Ok(vault)

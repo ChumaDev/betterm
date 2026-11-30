@@ -30,7 +30,9 @@ mod vault;
 pub use betterm_secret::SecretString;
 pub use betterm_vault::RecoveryCode;
 pub use error::{CoreError, ErrorCode};
-pub use facade::{Betterm, FolderSyncPass, FolderSyncTimer, PROPOSED_RETRY, RetryPolicy};
+pub use facade::{
+    Betterm, FolderSyncPass, FolderSyncTimer, PROPOSED_RETRY, RetryPolicy, SyncTrigger,
+};
 pub use host::{AuthKind, HostAuth, HostInput, HostView};
 pub use i18n::describe_sync_error;
 pub use known_hosts::KnownHostView;

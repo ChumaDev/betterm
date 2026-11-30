@@ -1779,3 +1779,66 @@ fn a_header_whose_mac_fails_and_a_junk_file_are_refused_and_the_valid_one_joins(
         "the valid header joins, past the junk and the tampered one"
     );
 }
+
+#[test]
+fn a_join_names_every_leaf_it_verified_so_the_folder_has_one_leaf_after_it() {
+    // ADR 0011, D3 rule 1: a header names every leaf its writer had seen. Two devices joined from one header, so the
+    // folder holds two children of it. A third device that verified both must name both.
+    let dir = TestDir::new("join-leaves");
+    let path_a = dir.vault_path();
+    let (a, code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let (_a_id, a_folder) = a.folder_header().expect("folder header");
+
+    let path_b = dir.other_path("b.bmv");
+    let b = Vault::join_folder(
+        &path_b,
+        std::slice::from_ref(&a_folder),
+        secret(code.expose_secret()),
+        secret("b password"),
+        WriterId::from_bytes([0xB0; 16]),
+    )
+    .expect("b joins");
+    let (b_id, b_folder) = b.folder_header().expect("b's folder header");
+    let path_c = dir.other_path("c.bmv");
+    let c = Vault::join_folder(
+        &path_c,
+        std::slice::from_ref(&a_folder),
+        secret(code.expose_secret()),
+        secret("c password"),
+        WriterId::from_bytes([0xC0; 16]),
+    )
+    .expect("c joins");
+    let (c_id, c_folder) = c.folder_header().expect("c's folder header");
+
+    let path_d = dir.other_path("d.bmv");
+    let d = Vault::join_folder(
+        &path_d,
+        &[a_folder, b_folder, c_folder],
+        secret(code.expose_secret()),
+        secret("d password"),
+        WriterId::from_bytes([0xD0; 16]),
+    )
+    .expect("d joins");
+    let mut leaves = vec![b_id, c_id];
+    leaves.sort();
+    assert_eq!(d.header.parents, leaves, "d names both leaves it verified");
+}
+
+#[test]
+fn a_join_onto_an_existing_file_is_refused_and_the_file_is_untouched() {
+    let dir = TestDir::new("join-occupied");
+    let path_a = dir.vault_path();
+    let (a, code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let (_id, a_folder) = a.folder_header().expect("folder header");
+    let occupied = dir.other_path("occupied.bmv");
+    fs::write(&occupied, b"someone else's file").expect("write");
+    let refused = Vault::join_folder(
+        &occupied,
+        &[a_folder],
+        secret(code.expose_secret()),
+        secret("x"),
+        WriterId::from_bytes([1; 16]),
+    );
+    assert!(matches!(refused, Err(VaultError::AlreadyExists)));
+    assert_eq!(fs::read(&occupied).expect("read"), b"someone else's file");
+}

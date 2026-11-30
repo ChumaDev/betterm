@@ -6,24 +6,19 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::PathBuf;
-use std::pin::pin;
-use std::task::{Context, Poll, Waker};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use betterm_sync::{
     FileBackend, HeaderId, PutOutcome, RecordId, SyncBackend, SyncError, WriterId, record_file_name,
 };
 
-/// Runs a future to completion. The folder operations finish without waiting, so one poll is enough, and the loop
-/// keeps the helper correct if one ever waits.
+/// Runs a future to completion on a current-thread runtime. The folder operations run on the blocking pool, so they
+/// need a runtime, as the core's do.
 fn block_on<F: Future>(future: F) -> F::Output {
-    let mut context = Context::from_waker(Waker::noop());
-    let mut future = pin!(future);
-    loop {
-        if let Poll::Ready(output) = future.as_mut().poll(&mut context) {
-            return output;
-        }
-    }
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime for the test")
+        .block_on(future)
 }
 
 /// A folder that is removed when the test ends.

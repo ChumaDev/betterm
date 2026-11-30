@@ -90,6 +90,26 @@ pub fn select_header(headers: &[HeaderMeta]) -> Result<Selection, SelectError> {
     Ok(selected.map_or(Selection::None, Selection::Selected))
 }
 
+/// The leaves of the usable headers, sorted. A new header names these as its parents, so it closes every fork it saw
+/// (ADR 0011, D3 rule 1 and rule C).
+///
+/// # Errors
+///
+/// Returns [`SelectError::DuplicateId`] when two entries share an id.
+pub fn leaf_ids(headers: &[HeaderMeta]) -> Result<Vec<HeaderId>, SelectError> {
+    let index = index_by_id(headers)?;
+    let usable = usable_headers(headers, &index);
+    let leaves = leaves(headers, &index, &usable);
+    let mut ids: Vec<HeaderId> = leaves
+        .iter()
+        .enumerate()
+        .filter(|&(_, &leaf)| leaf)
+        .map(|(i, _)| headers[i].id)
+        .collect();
+    ids.sort();
+    Ok(ids)
+}
+
 /// Maps each header id to its position, and refuses a repeated id.
 fn index_by_id(
     headers: &[HeaderMeta],

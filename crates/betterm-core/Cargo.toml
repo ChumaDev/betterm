@@ -39,4 +39,4 @@ fluent-syntax.workspace = true
 # Checks the JSON shapes of the IPC types against the contract.
 serde_json.workspace = true
 # The tests use #[tokio::test] and the timeouts of the integration test.
-tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }

@@ -53,7 +53,7 @@ mod vectors;
 
 pub(crate) use header::{ATTEMPT_ID_LEN, HeaderState, MAX_PARENTS};
 
-pub(crate) use disk::{exists, read, write_atomic};
+pub(crate) use disk::{exists, read, write_atomic, write_new};
 pub(crate) use parse::{parse, parse_header};
 
 /// Eight-byte magic at the start of every vault file.

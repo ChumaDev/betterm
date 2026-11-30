@@ -26,7 +26,7 @@ mod folder_timer;
 mod sync_retry;
 
 pub use folder_pass::FolderSyncPass;
-pub use folder_timer::FolderSyncTimer;
+pub use folder_timer::{FolderSyncTimer, SyncTrigger};
 pub use sync_retry::{PROPOSED_RETRY, RetryPolicy};
 mod hosts;
 mod import;
@@ -66,6 +66,8 @@ pub struct Betterm {
     events_rx: Mutex<Option<mpsc::Receiver<SessionEventView>>>,
     /// The auto-lock count (docs/DESIGN.md section 5.15). The UI's activity reports restart it.
     idle: Mutex<IdleTimer>,
+    /// Held for one folder operation at a time, so two passes of this vault never overlap (ARCHITECTURE section 10).
+    folder_gate: tokio::sync::Mutex<()>,
 }
 
 impl fmt::Debug for Betterm {
@@ -112,6 +114,7 @@ impl Betterm {
             events_tx,
             events_rx: Mutex::new(Some(events_rx)),
             idle: Mutex::new(IdleTimer::new(Some(DEFAULT_AUTO_LOCK), Instant::now())),
+            folder_gate: tokio::sync::Mutex::new(()),
         }
     }
 

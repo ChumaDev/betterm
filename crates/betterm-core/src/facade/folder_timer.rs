@@ -1,6 +1,7 @@
-//! The folder sync timer: one pass, then a wait for the next one (ADR 0007, item 21; ADR 0011, D12). The timer owns no
-//! task. The caller awaits `cycle` in a loop of its own, so the caller decides where the loop runs and when it stops.
+//! The folder sync timer: one pass, then a wait for the next one (ADR 0007, item 21; ADR 0011, D12). The timer owns no task.
+//! The caller awaits `cycle` in a loop of its own, and any other task asks for a pass through a [`SyncTrigger`].
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use betterm_sync::SyncBackend;
@@ -9,7 +10,11 @@ use tokio::sync::Notify;
 use super::Betterm;
 use super::folder_pass::FolderSyncPass;
 use super::sync_retry::{Next, RetryPolicy, decide};
-use crate::error::CoreError;
+use crate::error::{CoreError, ErrorCode};
+
+/// The longest a pass may run before the timer counts it as unreachable (ADR 0011, D12). A folder that stops answering
+/// cannot hold the timer for longer than this. The value is an implementer decision.
+pub const PASS_DEADLINE: Duration = Duration::from_secs(120);
 
 /// Runs folder passes one after another, and waits between them.
 pub struct FolderSyncTimer {
@@ -17,7 +22,20 @@ pub struct FolderSyncTimer {
     idle: Duration,
     seed: u64,
     retries: u32,
-    wake: Notify,
+    pass_deadline: Duration,
+    wake: Arc<Notify>,
+}
+
+/// Asks a timer for a pass from any task, while the timer waits. Clones share the timer's wait.
+#[derive(Clone)]
+pub struct SyncTrigger(Arc<Notify>);
+
+impl SyncTrigger {
+    /// Asks for a pass as soon as the timer is waiting. A trigger that arrives during a pass, or before the next wait,
+    /// is stored once, so triggers coalesce into one pass.
+    pub fn trigger(&self) {
+        self.0.notify_one();
+    }
 }
 
 impl FolderSyncTimer {
@@ -30,29 +48,45 @@ impl FolderSyncTimer {
             idle,
             seed,
             retries: 0,
-            wake: Notify::new(),
+            pass_deadline: PASS_DEADLINE,
+            wake: Arc::new(Notify::new()),
         }
     }
 
-    /// Asks for a pass as soon as the timer is waiting. Triggers that arrive while a pass runs, or while the timer
-    /// waits, coalesce into one pass, as ARCHITECTURE section 10 requires.
-    pub fn trigger(&self) {
-        self.wake.notify_one();
+    /// Sets the longest a pass may run before it counts as unreachable.
+    #[must_use]
+    pub fn with_pass_deadline(mut self, deadline: Duration) -> Self {
+        self.pass_deadline = deadline;
+        self
+    }
+
+    /// A handle that asks this timer for a pass. It can be held by any task while [`FolderSyncTimer::cycle`] waits.
+    #[must_use]
+    pub fn trigger_handle(&self) -> SyncTrigger {
+        SyncTrigger(Arc::clone(&self.wake))
     }
 
     /// Runs one pass, then waits for the next step: a retry wait after an unreachable folder, or the idle interval. A
-    /// trigger ends the wait early. The outcome of the pass is returned after the wait.
+    /// trigger ends the wait early. A pass that runs past the deadline counts as unreachable. The outcome of the pass
+    /// is returned after the wait.
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`Betterm::folder_sync_pass`]. The timer decides the next step from them, and it does not
-    /// stop on them.
+    /// Returns the errors of [`Betterm::folder_sync_pass`], and `unreachable` for a pass past the deadline. The timer
+    /// decides the next step from them, and it does not stop on them.
     pub async fn cycle(
         &mut self,
         betterm: &Betterm,
         backend: &impl SyncBackend,
     ) -> Result<FolderSyncPass, CoreError> {
-        let outcome = betterm.folder_sync_pass(backend).await;
+        // The deadline bounds the awaiting task. A call that blocks inside the kernel keeps its thread until it returns,
+        // and the next pass runs anyway (ARCHITECTURE section 10).
+        let outcome =
+            match tokio::time::timeout(self.pass_deadline, betterm.folder_sync_pass(backend)).await
+            {
+                Ok(outcome) => outcome,
+                Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
+            };
         let failure = outcome.as_ref().err().map(CoreError::code);
         let (next, retries) = decide(self.policy, failure, self.retries, self.seed);
         self.retries = retries;
