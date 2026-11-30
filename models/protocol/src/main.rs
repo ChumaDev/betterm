@@ -14,8 +14,8 @@
 //!   epoch-1 copy of the item's single head, then commits a header at epoch 1, or
 //!   aborts. At most MAX_ROTATION_WRITES attempts;
 //! * header commits on the same epoch (password changes), at most once per base
-//!   revision per device. Two such commits on one base give two header files with
-//!   the same header_revision, which is the header fork of ADR 0006.
+//!   header per device. Two such commits on one base give two header files that name the
+//!   same parent, which is the header fork of ADR 0006.
 //!
 //! Rules of ADR 0007 open details 32 to 34, as the model implements them:
 //!
@@ -30,15 +30,13 @@
 //!   (open detail 36) makes the step required, so a state in which it is pending is not
 //!   quiescent (see the quiescence rule below).
 //! * R2 (open detail 33). The highest key epoch among the headers a device has seen is
-//!   a floor, and a header below the floor is never selected. The selection itself is
-//!   the header rules below, which replace the comparison of revisions across epochs.
+//!   a floor, and a header below the floor is never selected. The selection rule below
+//!   reads no revision number (ADR 0011, D3, ruling 1B).
 //! * Header rules of ADR 0007 open detail 35 (decided), as the model implements them:
-//!   * D-ORDER. A header is ordered by (key epoch, header_revision, writer identifier).
-//!   * D-SELECT. Among the headers a device has verified, it selects the highest epoch;
-//!     within that epoch the highest header_revision; within equal revisions the highest
-//!     writer identifier.
-//!   * D-MARK. The high-water mark of header_revision is kept per key epoch. A candidate's
-//!     revision is compared only with the mark of its own epoch. A mark never decreases.
+//!   * Selection (ADR 0011, D3 and the fork rule B). A header is a leaf when no visible header
+//!     names it as its parent. The leaf at the highest key epoch with the highest writer
+//!     identifier is selected; the other leaves at that epoch are losing headers, archived for
+//!     the user. No header_revision is read, and no high-water mark is kept (CLAUDE.md rule 12).
 //!   * D-SUPERSEDED. A visible header below the highest epoch the device has seen is put
 //!     in the device's archive set. It is never selected. The notice to the user is not
 //!     modelled.
@@ -81,15 +79,10 @@
 //!   later epoch is pending.
 //! * Masks are u16, so that records and headers can each number up to 16.
 //!
-//! The selected header and the heads are functions of the visible files, and the
-//! high-water marks are set from the selected header. Property 4 holds for that reason.
-//! Properties 2 and 3 are checked so that a later change that stores these values apart
-//! from the files is caught. With one mark for all epochs, a device could select no
-//! header (open detail 33, as the run before D-MARK showed). With one mark per epoch (D-MARK)
-//! a mark is set only from a selected header, which stays visible, so the floor epoch
-//! always has a candidate. Property 3 still counts a device that selects no header as
-//! failing, and property 2 still fails when one device selects a header and the other
-//! does not.
+//! The selected header and the heads are functions of the visible files. A header fork
+//! selects no header, and both devices see the same fork once both have listed the folder.
+//! Property 3 checks that a selected header is never below the highest epoch the device has
+//! seen, and property 2 checks that both devices agree, including on a fork.
 //!
 //! Run with `cargo run --release`. The exit status is 0 when every property holds
 //! and 1 when at least one property has a counterexample.
@@ -120,11 +113,10 @@ const BASE_RECORDS: usize = 2 * MAX_EDITS as usize + 2 * MAX_RESOLUTIONS as usiz
 /// record at most once, because a device checks its own records before it writes one), or a
 /// rotation copy.
 const MAX_RECORDS: usize = 2 * BASE_RECORDS + MAX_ROTATION_WRITES as usize;
-/// The genesis header, plus one commit per base revision and device.
+/// The genesis header, plus one commit per base header and device.
 const MAX_HEADERS: usize = 1 + 2 * MAX_HEADER_REVISION as usize;
-/// Key epochs of the model: 0 (the genesis header) and 1 (the one rotation). Each device
-/// keeps one header_revision high-water mark per epoch (D-MARK).
-const EPOCHS: usize = 2;
+/// The parent of the genesis header. No header has this slot as its parent.
+const NO_PARENT: u8 = u8::MAX;
 
 const _: () = assert!(MAX_RECORDS <= Mask::BITS as usize);
 const _: () = assert!(MAX_HEADERS <= Mask::BITS as usize);
@@ -136,11 +128,11 @@ const PROPERTY_TEXT: [(&str, &str); 4] = [
     ),
     (
         "convergence",
-        "at quiescence, both devices compute the same heads and select the same header",
+        "at quiescence, both devices compute the same heads and the same selected header",
     ),
     (
         "no_header_rollback",
-        "a high-water mark never decreases, and no device selects a header below its mark",
+        "no device selects a header below the highest key epoch it has seen",
     ),
     (
         "no_current_use_of_future_epoch",
@@ -179,11 +171,13 @@ enum HeaderKind {
     PasswordChange,
 }
 
-/// A header file. Its identity is (rev, writer).
+/// A header file. Its identity is its slot and its writer. Its parent is the header it was built
+/// from, so a successor names its predecessor and no revision number is needed (ADR 0011, D3).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct Header {
     writer: u8,
-    rev: u8,
+    /// The header this one was built from, or NO_PARENT for the genesis header.
+    parent: u8,
     epoch: u8,
     /// The attempt id (R3). A rotation header carries the id of its attempt. A password
     /// change carries the id of the header it changes.
@@ -199,14 +193,9 @@ struct Device {
     seen_headers: Mask,
     /// Bit j set: this device has archived header j as superseded (D-SUPERSEDED).
     archived: Mask,
-    /// The header_revision high-water mark of each key epoch (ADR 0007, High-water marks and
-    /// rollback, as refined by D-MARK).
-    hwm: [u8; EPOCHS],
-    /// Set by a transition that lowers a mark. Read by no_header_rollback.
-    hwm_regressed: bool,
     edits: u8,
     resolutions: u8,
-    /// Bit r set: this device has already committed a header on base revision r.
+    /// Bit j set: this device has already committed a header on base header j.
     committed_from: Mask,
 }
 
@@ -287,23 +276,16 @@ enum Action {
     RotateCommit {
         dev: usize,
         header: usize,
-        rev: u8,
         attempt: u8,
     },
     /// Rotation step 4 and 5: the re-listing fails and the attempt aborts.
     RotateAbort { dev: usize },
     /// A header commit on the same epoch (password change).
-    PasswordChange { dev: usize, header: usize, rev: u8 },
+    PasswordChange { dev: usize, header: usize },
 }
 
 fn bit(mask: Mask, i: usize) -> bool {
     (mask >> i) & 1 == 1
-}
-
-/// D-ORDER: a header is ordered by (key_epoch, header_revision, writer identifier), compared
-/// in that order. The writer identifiers of the model are the device indices, with DevA < DevB.
-fn order_key(h: &Header) -> (u8, u8, u8) {
-    (h.epoch, h.rev, h.writer)
 }
 
 /// The mask of the first `n` bits.
@@ -381,11 +363,10 @@ impl fmt::Display for Action {
             Action::RotateCommit {
                 dev,
                 header,
-                rev,
                 attempt,
             } => write!(
                 f,
-                "{} re-lists the folder, the check passes, and commits header h{header} (rev {rev}, epoch 1, attempt {attempt})",
+                "{} re-lists the folder, the check passes, and commits header h{header} (epoch 1, attempt {attempt})",
                 DEVICE_NAMES[dev]
             ),
             Action::RotateAbort { dev } => write!(
@@ -393,9 +374,9 @@ impl fmt::Display for Action {
                 "{} re-lists the folder, the check fails, and the rotation attempt aborts",
                 DEVICE_NAMES[dev]
             ),
-            Action::PasswordChange { dev, header, rev } => write!(
+            Action::PasswordChange { dev, header } => write!(
                 f,
-                "{} commits a password change: header h{header} (rev {rev}, same epoch)",
+                "{} commits a password change: header h{header}, same epoch",
                 DEVICE_NAMES[dev]
             ),
         }
@@ -406,7 +387,7 @@ impl State {
     fn initial() -> State {
         let genesis = Header {
             writer: DEV_A as u8,
-            rev: 0,
+            parent: NO_PARENT,
             epoch: 0,
             attempt: 0,
             kind: HeaderKind::Genesis,
@@ -415,8 +396,6 @@ impl State {
             seen_records: 0,
             seen_headers: 1,
             archived: 0,
-            hwm: [0; EPOCHS],
-            hwm_regressed: false,
             edits: 0,
             resolutions: 0,
             committed_from: 0,
@@ -450,30 +429,25 @@ impl State {
         &self.headers[..self.header_total()]
     }
 
-    /// The selected header of a device (ADR 0007, open detail 35: D-SELECT and D-MARK).
-    ///
-    /// A visible header is a candidate unless this device has archived it as superseded
-    /// (D-SUPERSEDED), or its revision is below the high-water mark of its own epoch (D-MARK).
-    /// The winner is the candidate with the highest (key_epoch, header_revision, writer
-    /// identifier) (D-ORDER, D-SELECT). Superseded headers are archived, so the winner is
-    /// always at the highest epoch the device has seen (R2).
+    /// The selected header of a device (ADR 0011, D3 and the fork rule B). A visible header is a
+    /// leaf when no visible header names it as its parent. The selected header is the leaf at the
+    /// highest key epoch with the highest writer identifier. The other leaves at that epoch are
+    /// losing headers: they are archived for the user, and they are not selected. Only the visible
+    /// files decide, so two devices that see the same files select the same header. No revision
+    /// number is read.
     fn selected(&self, dev: usize) -> Option<usize> {
         let device = self.devices[dev];
-        let mut best: Option<usize> = None;
-        for (j, h) in self.headers().iter().enumerate() {
-            if !bit(device.seen_headers, j)
-                || bit(device.archived, j)
-                || h.rev < device.hwm[usize::from(h.epoch)]
-            {
-                continue;
-            }
-            best = match best {
-                None => Some(j),
-                Some(b) if order_key(h) > order_key(&self.headers[b]) => Some(j),
-                Some(b) => Some(b),
-            };
-        }
-        best
+        let n = self.header_total();
+        let seen = |j: usize| bit(device.seen_headers, j);
+        let is_parent = |j: usize| (0..n).any(|k| seen(k) && self.headers[k].parent == j as u8);
+        let leaf = |j: usize| seen(j) && !is_parent(j);
+        let top = (0..n)
+            .filter(|&j| leaf(j))
+            .map(|j| self.headers[j].epoch)
+            .max()?;
+        (0..n)
+            .filter(|&j| leaf(j) && self.headers[j].epoch == top)
+            .max_by_key(|&j| self.headers[j].writer)
     }
 
     /// The highest key epoch among the headers this device has seen (D-SUPERSEDED, D-COMMIT).
@@ -583,7 +557,7 @@ impl State {
     }
 
     /// D-SUPERSEDED: archives every visible header below the highest epoch the device has
-    /// seen, then moves the marks (see refresh_hwm).
+    /// seen.
     fn refresh_view(&mut self, dev: usize) {
         let highest = self.highest_epoch_seen(dev);
         let superseded: Mask = self
@@ -593,22 +567,6 @@ impl State {
             .filter(|&(j, h)| bit(self.devices[dev].seen_headers, j) && h.epoch < highest)
             .fold(0, |acc, (j, _)| acc | (1u16 << j));
         self.devices[dev].archived |= superseded;
-        self.refresh_hwm(dev);
-    }
-
-    /// The high-water mark of the selected header's epoch moves to its revision (ADR 0007,
-    /// High-water marks and rollback; D-MARK). A mark never decreases. A selection that would
-    /// lower a mark sets the regression flag, which no_header_rollback reads.
-    fn refresh_hwm(&mut self, dev: usize) {
-        if let Some(j) = self.selected(dev) {
-            let header = self.headers[j];
-            let device = &mut self.devices[dev];
-            let epoch = usize::from(header.epoch);
-            if header.rev < device.hwm[epoch] {
-                device.hwm_regressed = true;
-            }
-            device.hwm[epoch] = device.hwm[epoch].max(header.rev);
-        }
     }
 
     /// A copy in which the device has listed the folder: every file is visible to it.
@@ -623,18 +581,17 @@ impl State {
     /// The re-listing check of a rotation commit (ADR 0006 step 4, ADR 0007 open detail
     /// 19). After listing, the device must select an epoch-0 header, the only epoch-0
     /// head must still be the head the epoch-1 copy was written from, the device
-    /// must not have committed on that base revision before, and the commit at epoch 1
-    /// must be allowed (D-COMMIT). Returns the base revision.
-    fn rotation_commit_base(&self, dev: usize, parent: usize) -> Option<u8> {
+    /// must not have committed on that base header before, and the commit at epoch 1
+    /// must be allowed (D-COMMIT). Returns the index of the base header.
+    fn rotation_commit_base(&self, dev: usize, parent: usize) -> Option<usize> {
         let after = self.listed(dev);
         let base = after.selected(dev)?;
         let header = after.headers[base];
         let passes = header.epoch == 0
             && after.heads(dev) == (1u16 << parent)
-            && header.rev < MAX_HEADER_REVISION
-            && (after.devices[dev].committed_from >> header.rev) & 1 == 0
+            && (after.devices[dev].committed_from >> base) & 1 == 0
             && after.commit_allowed(dev, 1);
-        if passes { Some(header.rev) } else { None }
+        if passes { Some(base) } else { None }
     }
 
     /// Appends a record and makes it visible to its writer.
@@ -701,14 +658,12 @@ impl State {
         self.heads(DEV_A) == self.heads(DEV_B) && self.selected(DEV_A) == self.selected(DEV_B)
     }
 
-    /// Property 3: no mark decreases, and every selected header is at or above the mark.
+    /// Property 3: no device selects a header below the highest key epoch it has seen. A header
+    /// fork selects nothing, which this property allows.
     fn no_header_rollback(&self) -> bool {
-        self.devices.iter().enumerate().all(|(dev, d)| {
-            !d.hwm_regressed
-                && match self.selected(dev) {
-                    Some(j) => self.headers[j].rev >= d.hwm[usize::from(self.headers[j].epoch)],
-                    None => false,
-                }
+        (0..2).all(|dev| match self.selected(dev) {
+            Some(j) => self.headers[j].epoch == self.highest_epoch_seen(dev),
+            None => true,
         })
     }
 
@@ -835,10 +790,9 @@ impl Model for Protocol {
             {
                 let parent = usize::from(parent);
                 match s.rotation_commit_base(dev, parent) {
-                    Some(base_rev) => out.push(Action::RotateCommit {
+                    Some(_) => out.push(Action::RotateCommit {
                         dev,
                         header: s.header_total(),
-                        rev: base_rev + 1,
                         attempt,
                     }),
                     None => out.push(Action::RotateAbort { dev }),
@@ -847,15 +801,13 @@ impl Model for Protocol {
 
             if let Some(base) = s.selected(dev) {
                 let header = s.headers[base];
-                if header.rev < MAX_HEADER_REVISION
-                    && (device.committed_from >> header.rev) & 1 == 0
+                if (device.committed_from >> base) & 1 == 0
                     && s.header_total() < MAX_HEADERS
                     && s.commit_allowed(dev, header.epoch)
                 {
                     out.push(Action::PasswordChange {
                         dev,
                         header: s.header_total(),
-                        rev: header.rev + 1,
                     });
                 }
             }
@@ -955,7 +907,6 @@ impl Model for Protocol {
             Action::RotateCommit {
                 dev,
                 header,
-                rev,
                 attempt,
             } => {
                 let Rotation::InFlight {
@@ -969,15 +920,12 @@ impl Model for Protocol {
                 if usize::from(writer) != dev || in_flight != attempt {
                     return None;
                 }
-                let base_rev = s.rotation_commit_base(dev, usize::from(parent))?;
-                if base_rev + 1 != rev {
-                    return None;
-                }
+                let base = s.rotation_commit_base(dev, usize::from(parent))?;
                 s = s.listed(dev);
                 s.push_header(
                     Header {
                         writer: dev as u8,
-                        rev,
+                        parent: base as u8,
                         epoch: 1,
                         attempt,
                         kind: HeaderKind::Rotation,
@@ -985,7 +933,7 @@ impl Model for Protocol {
                     header,
                 )?;
                 s.devices[dev].seen_headers |= 1u16 << header;
-                s.devices[dev].committed_from |= 1u16 << base_rev;
+                s.devices[dev].committed_from |= 1u16 << base;
                 s.refresh_view(dev);
                 s.rotation = Rotation::Committed;
             }
@@ -1006,16 +954,18 @@ impl Model for Protocol {
                 s = s.listed(dev);
                 s.rotation = Rotation::Aborted;
             }
-            Action::PasswordChange { dev, header, rev } => {
+            Action::PasswordChange { dev, header } => {
                 let base = s.selected(dev)?;
                 let base_header = s.headers[base];
-                if rev != base_header.rev + 1 || !s.commit_allowed(dev, base_header.epoch) {
+                if (s.devices[dev].committed_from >> base) & 1 == 1
+                    || !s.commit_allowed(dev, base_header.epoch)
+                {
                     return None;
                 }
                 s.push_header(
                     Header {
                         writer: dev as u8,
-                        rev,
+                        parent: base as u8,
                         epoch: base_header.epoch,
                         attempt: base_header.attempt,
                         kind: HeaderKind::PasswordChange,
@@ -1023,7 +973,7 @@ impl Model for Protocol {
                     header,
                 )?;
                 s.devices[dev].seen_headers |= 1u16 << header;
-                s.devices[dev].committed_from |= 1u16 << base_header.rev;
+                s.devices[dev].committed_from |= 1u16 << base;
                 s.refresh_view(dev);
             }
         }
@@ -1065,9 +1015,9 @@ fn print_state(s: &State, indent: &str) {
     }
     for (j, h) in s.headers().iter().enumerate() {
         println!(
-            "{indent}h{j}: writer {}, rev {}, epoch {}, attempt {}, {:?}, seen by DevA: {}, DevB: {}",
+            "{indent}h{j}: writer {}, parent {}, epoch {}, attempt {}, {:?}, seen by DevA: {}, DevB: {}",
             DEVICE_NAMES[usize::from(h.writer)],
-            h.rev,
+            h.parent,
             h.epoch,
             h.attempt,
             h.kind,
@@ -1080,11 +1030,10 @@ fn print_state(s: &State, indent: &str) {
             .selected(dev)
             .map_or_else(|| "none".to_string(), |j| format!("h{j}"));
         println!(
-            "{indent}{}: selects {selected}, epoch {:?}, attempt {:?}, marks per epoch {:?}, archived {}, heads {}",
+            "{indent}{}: selects {selected}, epoch {:?}, attempt {:?}, archived {}, heads {}",
             DEVICE_NAMES[dev],
             s.epoch(dev),
             s.group(dev).map(|(_, a)| a),
-            s.devices[dev].hwm,
             id_list(s.devices[dev].archived, "h"),
             id_list(s.heads(dev), "r"),
         );
