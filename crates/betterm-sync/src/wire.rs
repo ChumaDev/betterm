@@ -66,16 +66,3 @@ pub enum PutOutcome {
     /// A record with the same `record_id` and identical bytes was already stored. Nothing changed.
     Identical,
 }
-
-/// The manifest of one vault version (ARCHITECTURE section 7.5). It hides item deletion status.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Manifest {
-    /// Plain copy of the sequence in the sealed body. The backend checks it for conditional writes.
-    pub sequence: u64,
-    /// Key generation that sealed the manifest. Compared with the header's current epoch
-    /// (ADR 0007, Key epochs and rotation).
-    pub key_epoch: u32,
-    pub nonce: [u8; NONCE_LEN],
-    /// Ciphertext followed by the 16-byte Poly1305 tag.
-    pub ciphertext: Vec<u8>,
-}

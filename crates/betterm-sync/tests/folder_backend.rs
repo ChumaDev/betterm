@@ -11,7 +11,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use betterm_sync::{
-    FileBackend, HeaderId, PutOutcome, RecordId, SyncBackend, SyncError, record_file_name,
+    FileBackend, HeaderId, PutOutcome, RecordId, SyncBackend, SyncError, WriterId, record_file_name,
 };
 
 /// Runs a future to completion. The folder operations finish without waiting, so one poll is enough, and the loop
@@ -43,7 +43,7 @@ impl Scratch {
     }
 
     fn backend(&self) -> FileBackend {
-        FileBackend::new(self.0.join("vault"))
+        FileBackend::new(self.0.join("vault"), WriterId::from_bytes([0x31; 16]))
     }
 }
 
@@ -187,4 +187,38 @@ fn a_header_is_stored_once_read_back_and_listed_by_its_id() {
     );
     assert_eq!(block_on(backend.get_header(HeaderId([8; 16]))), Ok(None));
     assert_eq!(block_on(backend.list_headers()), Ok(vec![id]));
+}
+
+#[test]
+fn a_manifest_is_stored_once_and_a_different_one_under_the_same_sequence_is_refused() {
+    let scratch = Scratch::new("manifest");
+    let backend = scratch.backend();
+    assert_eq!(
+        block_on(backend.put_manifest(1, b"one", 0)),
+        Ok(PutOutcome::Created)
+    );
+    assert_eq!(
+        block_on(backend.put_manifest(1, b"one", 0)),
+        Ok(PutOutcome::Identical)
+    );
+    assert_eq!(
+        block_on(backend.put_manifest(1, b"two", 0)),
+        Err(SyncError::Integrity)
+    );
+    assert_eq!(block_on(backend.get_manifests()), Ok(vec![b"one".to_vec()]));
+}
+
+#[test]
+fn every_device_manifest_is_listed_and_a_name_that_is_not_a_manifest_is_ignored() {
+    let scratch = Scratch::new("manifests-two");
+    let root = scratch.0.join("vault");
+    let first = FileBackend::new(&root, WriterId::from_bytes([1; 16]));
+    let second = FileBackend::new(&root, WriterId::from_bytes([2; 16]));
+    block_on(first.put_manifest(1, b"a", 0)).expect("the first device writes");
+    block_on(second.put_manifest(1, b"b", 0)).expect("the second device writes the same sequence");
+    std::fs::write(root.join("manifests").join("notes.txt"), b"x").expect("a foreign file");
+
+    let mut listed = block_on(first.get_manifests()).expect("list");
+    listed.sort();
+    assert_eq!(listed, vec![b"a".to_vec(), b"b".to_vec()]);
 }

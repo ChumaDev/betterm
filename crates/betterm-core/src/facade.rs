@@ -19,6 +19,8 @@ use crate::vault::VaultSlot;
 
 mod connect;
 mod folder;
+mod folder_manifest;
+mod folder_pass;
 mod hosts;
 mod import;
 mod known;

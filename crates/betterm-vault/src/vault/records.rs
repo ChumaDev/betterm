@@ -6,12 +6,7 @@ impl Vault {
     pub(super) fn put_item(&mut self, item: Item) -> Result<u64, VaultError> {
         let item_id = item.id();
         let item_type = item.item_type();
-        let (parents, revision) = match self
-            .entries
-            .iter()
-            .copied()
-            .find(|entry| entry.item_id == item_id)
-        {
+        let (parents, revision) = match self.entries.iter().find(|entry| entry.item_id == item_id) {
             Some(existing) if existing.forked => return Err(VaultError::Fork),
             Some(existing) if existing.item_type == item_type => (
                 vec![existing.head],
@@ -34,6 +29,7 @@ impl Vault {
             item_id,
             item_type,
             head: record_id,
+            heads: vec![record_id],
             head_index: self.records.len(),
             revision,
             live: true,
@@ -107,8 +103,8 @@ impl Vault {
     pub(super) fn live_entries(&self, item_type: ItemType) -> Vec<Entry> {
         self.entries
             .iter()
-            .copied()
             .filter(|entry| entry.live && entry.item_type == item_type)
+            .cloned()
             .collect()
     }
 

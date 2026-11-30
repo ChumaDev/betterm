@@ -1,4 +1,4 @@
-use crate::{Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncError};
+use crate::{Cursor, HeaderId, PutOutcome, RecordId, RecordPage, SyncError};
 
 /// What a backend can guarantee (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,14 +57,17 @@ pub trait SyncBackend {
         expected_header_revision: u64,
     ) -> Result<PutOutcome, SyncError>;
 
-    /// Returns the current manifest, or `None` if no manifest exists.
-    async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError>;
+    /// Returns the bytes of every manifest the backend holds, in no defined order. A folder holds one file per sequence
+    /// and writer, so each one comes back. The server returns its current manifest (ARCHITECTURE section 8).
+    async fn get_manifests(&self) -> Result<Vec<Vec<u8>>, SyncError>;
 
-    /// Stores `manifest`. `expected_sequence` is the sequence the caller last read, or `0` when no
-    /// manifest exists (ARCHITECTURE section 8, PUT /v1/vault/manifest).
+    /// Stores the manifest `bytes` under `sequence`. `expected_sequence` is the sequence the caller last read, or `0`
+    /// when none is known. A backend with conditional writes checks it. A folder cannot, so it stores the file under
+    /// its own writer and never replaces one (ADR 0007; ADR 0011, D8).
     async fn put_manifest(
         &self,
-        manifest: &Manifest,
+        sequence: u64,
+        bytes: &[u8],
         expected_sequence: u64,
-    ) -> Result<(), SyncError>;
+    ) -> Result<PutOutcome, SyncError>;
 }

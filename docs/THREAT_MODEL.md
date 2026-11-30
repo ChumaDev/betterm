@@ -378,7 +378,7 @@ Each invariant is testable. The status shown is that of the control it tests.
 - Losing the recovery code and the master password means losing the data. This is intrinsic to the zero-knowledge design (ADR 0002).
 - A removed SSH key's PEM stays in the encrypted record history of the vault file until a compaction ADR exists. Removal appends a tombstone and keeps the earlier records (Implemented (M1, local vault); ARCHITECTURE question 10).
 - Auto-lock on idle is Implemented (M1, local vault): the vault locks after 15 minutes without input, and the shell's activity reports restart the count (the reports are throttled to one per 10 seconds). The sleep and screen-lock triggers are Planned (M1; section 10, item 12).
-- The local vault file has no manifest and no high-water mark, so a file that drops records, or an older copy of the file, opens without a RollbackDetected error (ADR 0007; Implemented (M1, local vault) for the file).
+- The local vault file has no manifest and no high-water mark. A file with a record cut away fails the header MAC, because the MAC covers the record count (Implemented (M1, local vault); ADR 0011, D2). An older complete copy of the file still opens, since no mark exists to refuse it (ADR 0011, D8).
 
 ## 10. Open decisions
 

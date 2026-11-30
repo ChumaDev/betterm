@@ -1595,3 +1595,98 @@ fn a_record_added_to_the_file_fails_the_header_mac() {
         Err(VaultError::Integrity)
     ));
 }
+
+#[test]
+fn a_manifest_round_trips_and_a_vault_writes_one_until_it_lists_its_heads() {
+    // ADR 0007, Manifest: the manifest lists the heads of every item, and a vault writes one when no manifest at the
+    // newest sequence lists its heads (ADR 0011, D8: the sequence is a write precondition only).
+    let dir = TestDir::new("manifest-round-trip");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    assert!(
+        !vault.check_manifests(&[]).expect("check").write_due,
+        "an empty vault writes no manifest"
+    );
+    vault.put_host(host_with(1, 22)).expect("put");
+    vault.put_host(host_with(2, 22)).expect("put");
+    let check = vault.check_manifests(&[]).expect("check");
+    assert!(check.write_due, "items and no manifest: write one");
+    assert_eq!(check.highest_sequence, None);
+
+    let first = vault.seal_manifest(1).expect("seal");
+    let check = vault
+        .check_manifests(std::slice::from_ref(&first))
+        .expect("check");
+    assert_eq!(check.highest_sequence, Some(1));
+    assert_eq!((check.pending, check.missing), (0, 0));
+    assert!(
+        !check.write_due,
+        "the newest manifest lists exactly these heads"
+    );
+
+    vault.put_host(host_with(3, 22)).expect("put");
+    assert!(
+        vault.check_manifests(&[first]).expect("check").write_due,
+        "a new head makes the manifest stale"
+    );
+}
+
+#[test]
+fn a_manifest_of_a_later_epoch_is_pending_and_a_changed_one_is_an_integrity_error() {
+    let dir = TestDir::new("manifest-tamper");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    let bytes = vault.seal_manifest(4).expect("seal");
+
+    // The plain key_epoch is 4 bytes at the front. Epoch 1 is later than this pass's epoch 0: PENDING, not decrypted.
+    let mut later = bytes.clone();
+    later[..4].copy_from_slice(&1u32.to_be_bytes());
+    let check = vault
+        .check_manifests(&[later])
+        .expect("a later epoch is not an error");
+    assert_eq!((check.pending, check.missing), (1, 0));
+    assert_eq!(
+        check.highest_sequence,
+        Some(4),
+        "the plain sequence still counts"
+    );
+
+    // The plain sequence is authenticated: a changed one fails the AEAD check.
+    let mut resequenced = bytes.clone();
+    resequenced[4..12].copy_from_slice(&5u64.to_be_bytes());
+    assert_eq!(
+        vault.check_manifests(&[resequenced]).err(),
+        Some(VaultError::Integrity)
+    );
+    // So does a changed ciphertext byte.
+    let mut flipped = bytes;
+    let last = flipped.len() - 1;
+    flipped[last] ^= 0x01;
+    assert_eq!(
+        vault.check_manifests(&[flipped]).err(),
+        Some(VaultError::Integrity)
+    );
+}
+
+#[test]
+fn a_head_a_manifest_lists_and_the_vault_does_not_hold_is_missing() {
+    // ADR 0007, Missing references: the second device has not received the record the manifest lists.
+    let dir = TestDir::new("manifest-missing");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    a.put_host(host_with(1, 22)).expect("put");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let b = Vault::open(&path_b, secret(PASSWORD)).expect("open the copy");
+
+    a.put_host(host_with(2, 22))
+        .expect("a writes a record b lacks");
+    let manifest = a.seal_manifest(2).expect("seal");
+    let check = b.check_manifests(&[manifest]).expect("check");
+    assert_eq!(check.missing, 1, "one listed head is not held");
+    assert_eq!(check.pending, 0);
+}

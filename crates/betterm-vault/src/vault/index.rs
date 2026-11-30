@@ -81,11 +81,14 @@ pub(super) fn index_records(
             .collect();
         let &first_head = heads.first().ok_or(VaultError::Integrity)?;
         let head_payload = &payloads[first_head];
+        let mut head_ids: Vec<RecordId> = heads.iter().map(|&i| payloads[i].record_id).collect();
+        head_ids.sort_by_key(|id| id.0);
         entries.push(Entry {
             item_id,
             item_type,
             head: head_payload.record_id,
             head_index: first_head,
+            heads: head_ids,
             revision: heads
                 .iter()
                 .map(|&index| payloads[index].revision)

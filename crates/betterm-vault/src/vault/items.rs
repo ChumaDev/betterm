@@ -122,6 +122,7 @@ impl Vault {
             item_id: id,
             item_type,
             head: record_id,
+            heads: vec![record_id],
             forked: false,
             head_index: self.records.len(),
             revision,

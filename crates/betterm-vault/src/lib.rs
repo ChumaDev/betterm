@@ -32,4 +32,4 @@ pub use model::{
 };
 pub use record::{Body, Item, Payload};
 pub use store::VaultStore;
-pub use vault::{AcceptOutcome, RecoveryCode, Vault};
+pub use vault::{AcceptOutcome, ManifestCheck, RecoveryCode, Vault};

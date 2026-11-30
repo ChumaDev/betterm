@@ -58,6 +58,7 @@ impl Vault {
                 item_id,
                 item_type: resolved.item_type,
                 head: resolved.record_id,
+                heads: vec![resolved.record_id],
                 head_index: self.records.len(),
                 revision,
                 live: matches!(resolved.body, Body::Item(_)),

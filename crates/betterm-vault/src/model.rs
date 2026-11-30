@@ -21,7 +21,7 @@ use betterm_secret::{SecretBytes, SecretString};
 use crate::VaultError;
 
 /// Length in bytes of an item id.
-const ITEM_ID_LEN: usize = 16;
+pub(crate) const ITEM_ID_LEN: usize = 16;
 
 /// Identifies an item across its revisions. 16 random bytes, created with the item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

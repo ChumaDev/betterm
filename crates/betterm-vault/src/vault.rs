@@ -51,7 +51,7 @@ impl RecoveryCode {
 }
 
 /// What the index keeps about one item. None of it is secret.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Entry {
     item_id: ItemId,
     item_type: ItemType,
@@ -59,6 +59,8 @@ struct Entry {
     head: RecordId,
     /// The position of that head in `Vault::records`.
     head_index: usize,
+    /// Every head of the item, sorted by `record_id`. A manifest lists these (ADR 0007, Manifest).
+    heads: Vec<RecordId>,
     /// True when the item has more than one head with different bodies. Reads and writes of a forked item fail
     /// with `VaultError::Fork` until the user resolves it (ADR 0007). Identical-body forks are settled on open.
     forked: bool,
@@ -88,8 +90,10 @@ impl fmt::Debug for Vault {
 
 mod accept;
 mod folder_header;
+mod manifest;
 
 pub use accept::AcceptOutcome;
+pub use manifest::ManifestCheck;
 mod index;
 mod items;
 mod lifecycle;

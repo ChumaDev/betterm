@@ -158,7 +158,7 @@ impl Betterm {
 
 /// A folder integrity failure is `vault-integrity`. Every other folder failure is `unreachable`: the folder could not
 /// be read or written, and no other sync failure can come from the folder backend.
-fn folder_error(error: SyncError) -> CoreError {
+pub(super) fn folder_error(error: SyncError) -> CoreError {
     match error {
         SyncError::Integrity => CoreError::of(ErrorCode::VaultIntegrity),
         _ => CoreError::of(ErrorCode::Unreachable),

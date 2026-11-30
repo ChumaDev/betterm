@@ -2,7 +2,7 @@
 //! repeat is a no-op, a header that does not verify is refused, and a locked vault does not sync.
 
 use betterm_secret::SecretString;
-use betterm_sync::{FileBackend, HeaderId, SyncBackend};
+use betterm_sync::{FileBackend, HeaderId, SyncBackend, WriterId};
 
 use super::Betterm;
 use crate::error::ErrorCode;
@@ -22,7 +22,15 @@ fn unlocked(scratch: &Scratch) -> Betterm {
 }
 
 fn folder(scratch: &Scratch) -> FileBackend {
-    FileBackend::new(scratch.path().join("folder"))
+    folder_as(scratch, 0x31)
+}
+
+/// The folder of `scratch` as the device whose writer identifier is `writer` (every byte of it is `writer`).
+fn folder_as(scratch: &Scratch, writer: u8) -> FileBackend {
+    FileBackend::new(
+        scratch.path().join("folder"),
+        WriterId::from_bytes([writer; 16]),
+    )
 }
 
 #[tokio::test]
@@ -184,4 +192,130 @@ async fn a_record_that_does_not_verify_is_refused_and_not_applied() {
     assert_eq!(sync.refused, vec![junk]);
     assert_eq!(sync.pulled, 0);
     assert_eq!(betterm.list_hosts().len(), 1);
+}
+
+#[tokio::test]
+async fn a_pass_writes_one_manifest_and_a_repeat_pass_writes_none() {
+    let scratch = Scratch::new("manifest-pass");
+    let a = unlocked(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend = folder_as(&scratch, 0x31);
+
+    let first = a.folder_sync_pass(&backend).await.expect("first pass");
+    assert_eq!(first.records.pushed, 1);
+    assert_eq!(first.manifest.written, Some(1));
+    let second = a.folder_sync_pass(&backend).await.expect("second pass");
+    assert_eq!(
+        second.manifest.written, None,
+        "the newest manifest already lists these heads"
+    );
+    assert_eq!(backend.get_manifests().await.expect("list").len(), 1);
+}
+
+#[tokio::test]
+async fn a_second_device_pulls_the_records_and_finds_nothing_missing() {
+    // The second device is a copy of the vault from before the second host. Its pass pulls that host's record, and the
+    // newest manifest lists exactly the heads it then holds, so it writes no manifest of its own.
+    let scratch_a = Scratch::new("manifest-two-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("manifest-two-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    let a_second = a
+        .folder_sync_pass(&backend_a)
+        .await
+        .expect("a's second pass");
+    assert_eq!(a_second.manifest.written, Some(2));
+
+    let backend_b = folder_as(&scratch_a, 0x32);
+    let b_pass = b.folder_sync_pass(&backend_b).await.expect("b's pass");
+    assert_eq!(b_pass.records.pulled, 1);
+    assert_eq!(b_pass.manifest.missing, 0);
+    assert_eq!(b_pass.manifest.written, None);
+    assert_eq!(b.list_hosts().len(), 2);
+}
+
+#[tokio::test]
+async fn a_head_a_manifest_lists_and_the_folder_lacks_is_missing_on_another_device() {
+    // The manifest reaches the folder, but the record it lists does not: a folder that withholds a record.
+    let scratch_a = Scratch::new("manifest-missing-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("manifest-missing-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_manifest_sync(&backend_a)
+        .await
+        .expect("the manifest only");
+
+    let backend_b = folder_as(&scratch_a, 0x32);
+    let sync = b.folder_manifest_sync(&backend_b).await.expect("b checks");
+    assert_eq!(sync.missing, 1);
+    assert_eq!(sync.pending, 0);
+}
+
+#[tokio::test]
+async fn two_devices_with_a_withheld_record_do_not_write_manifests_in_turns() {
+    // The folder withholds one record. The newest manifest lists every head both devices hold, so neither writes again
+    // (ADR 0011, D11). A rule that wrote whenever the heads differed would write forever here.
+    let scratch_a = Scratch::new("manifest-turns-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("manifest-turns-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_manifest_sync(&backend_a)
+        .await
+        .expect("the manifest reaches the folder, the record does not");
+
+    let backend_b = folder_as(&scratch_a, 0x32);
+    let b_sync = b.folder_manifest_sync(&backend_b).await.expect("b checks");
+    assert_eq!(b_sync.written, None, "the newest manifest lists b's heads");
+    assert_eq!(b_sync.missing, 1);
+    let a_sync = a.folder_manifest_sync(&backend_a).await.expect("a checks");
+    assert_eq!(a_sync.written, None);
+    assert_eq!(backend_a.get_manifests().await.expect("list").len(), 2);
 }

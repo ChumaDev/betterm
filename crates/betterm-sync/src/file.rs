@@ -10,19 +10,20 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 
 use crate::{
-    Capabilities, Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncBackend,
-    SyncError,
+    Capabilities, Cursor, HeaderId, PutOutcome, RecordId, RecordPage, SyncBackend, SyncError,
 };
 
 /// Syncs through a local or shared folder, meant for Syncthing, iCloud Drive, Dropbox, and git folders.
 ///
 /// The record operations are implemented (M1). They apply the accept rule of ADR 0007 to the bytes of a record, through
 /// [`FolderLayout`]: a record or a header is created without replacing a file, an identical repeat is `Identical`, and a
-/// different repeat is `Integrity`. The manifest operations are Planned (M1), and they return `SyncError::Unavailable` until
-/// then (ADR 0011, D8).
+/// different repeat is `Integrity`. The manifest operations (M1) keep every manifest file, and this device writes its
+/// manifests under its own writer (ADR 0007, Folder layout; ADR 0011, D8).
 #[derive(Clone)]
 pub struct FileBackend {
     root: PathBuf,
+    /// The writer identifier of this device. It names the manifest files this backend writes.
+    writer: names::WriterId,
 }
 
 impl fmt::Debug for FileBackend {
@@ -33,10 +34,13 @@ impl fmt::Debug for FileBackend {
 }
 
 impl FileBackend {
-    /// Creates a backend that stores records under `root`.
+    /// Creates a backend that stores records under `root`, and writes its manifests as `writer`.
     #[must_use]
-    pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+    pub fn new(root: impl Into<PathBuf>, writer: names::WriterId) -> Self {
+        Self {
+            root: root.into(),
+            writer,
+        }
     }
 
     /// The folder that holds the records.
@@ -134,18 +138,40 @@ impl SyncBackend for FileBackend {
         }
     }
 
-    async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError> {
-        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
-        Err(SyncError::Unavailable)
+    async fn get_manifests(&self) -> Result<Vec<Vec<u8>>, SyncError> {
+        let layout = self.layout();
+        layout.ensure()?;
+        let mut manifests = Vec::new();
+        for name in layout.list(Subdir::Manifests)? {
+            let Some((sequence, writer)) = names::parse_manifest_file_name(&name) else {
+                continue;
+            };
+            // A file that vanished after the listing was taken is skipped: the listing is a snapshot of the folder.
+            if let Some(bytes) = layout.read_manifest(sequence, writer)? {
+                manifests.push(bytes);
+            }
+        }
+        Ok(manifests)
     }
 
     async fn put_manifest(
         &self,
-        manifest: &Manifest,
+        sequence: u64,
+        bytes: &[u8],
         expected_sequence: u64,
-    ) -> Result<(), SyncError> {
-        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
-        let _ = (manifest, expected_sequence);
-        Err(SyncError::Unavailable)
+    ) -> Result<PutOutcome, SyncError> {
+        // A folder cannot check the expected sequence (ADR 0011, D8). The name holds this device's writer, so two devices
+        // never write the same file, and a repeat of this device's own file must match it.
+        let _ = expected_sequence;
+        let layout = self.layout();
+        layout.ensure()?;
+        match layout.create_manifest(sequence, self.writer, bytes)? {
+            Created::New => Ok(PutOutcome::Created),
+            Created::Existing => match layout.read_manifest(sequence, self.writer)? {
+                Some(stored) if stored == bytes => Ok(PutOutcome::Identical),
+                Some(_) => Err(SyncError::Integrity),
+                None => Err(SyncError::Unavailable),
+            },
+        }
     }
 }
