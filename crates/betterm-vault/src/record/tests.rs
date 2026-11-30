@@ -4,8 +4,6 @@ use betterm_sync::NONCE_LEN;
 
 use super::*;
 
-use super::*;
-
 fn envelope() -> RecordEnvelope {
     RecordEnvelope {
         record_id: RecordId([1; 16]),
