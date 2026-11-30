@@ -1300,3 +1300,21 @@ fn a_parent_count_above_the_bound_is_a_format_error_before_the_parents_are_read(
     bytes[88..92].copy_from_slice(&too_many.to_be_bytes());
     assert_eq!(file::parse(&bytes).err(), Some(VaultError::Format));
 }
+
+#[test]
+fn a_header_with_more_parents_than_the_bound_is_not_written() {
+    // The writer enforces the bound the parser enforces, so no file is written that open would refuse (ADR 0011, D10).
+    let dir = TestDir::new("d10-write-bound");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let mut header = vault.header.clone();
+    header.parents = (0..=file::MAX_PARENTS)
+        .map(|i| betterm_sync::HeaderId([u8::try_from(i).expect("small"); 16]))
+        .collect();
+    assert_eq!(file::encode(&header, &[]).err(), Some(VaultError::Format));
+
+    header.parents.truncate(file::MAX_PARENTS);
+    let bytes = file::encode(&header, &[]).expect("the bound itself is accepted");
+    let parsed = file::parse(&bytes).expect("the bound itself parses");
+    assert_eq!(parsed.header.parents.len(), file::MAX_PARENTS);
+}

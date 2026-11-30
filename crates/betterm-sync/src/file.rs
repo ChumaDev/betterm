@@ -18,7 +18,7 @@ use crate::{
 ///
 /// The record operations are implemented (M1). They apply the accept rule of ADR 0007 to the bytes of a record, through
 /// [`FolderLayout`]: a record is created without replacing a file, an identical repeat is `Identical`, and a different
-/// repeat is `Integrity`. The header and manifest operations are Planned (M1). They wait for the rule 12 ruling (ADR 0011,
+/// repeat is `Integrity`. The header and manifest operations are Planned (M1). They wait for the folder header write (ADR 0011, D9 and D10;
 /// D3), and they return `SyncError::Unavailable` until then.
 #[derive(Clone)]
 pub struct FileBackend {
@@ -106,13 +106,13 @@ impl SyncBackend for FileBackend {
         header: &VaultHeader,
         expected_header_revision: u64,
     ) -> Result<(), SyncError> {
-        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
+        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
         let _ = (header, expected_header_revision);
         Err(SyncError::Unavailable)
     }
 
     async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError> {
-        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
+        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
         Err(SyncError::Unavailable)
     }
 
@@ -121,7 +121,7 @@ impl SyncBackend for FileBackend {
         manifest: &Manifest,
         expected_sequence: u64,
     ) -> Result<(), SyncError> {
-        // Planned (M1), waits for the rule 12 ruling (ADR 0011, D3).
+        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
         let _ = (manifest, expected_sequence);
         Err(SyncError::Unavailable)
     }

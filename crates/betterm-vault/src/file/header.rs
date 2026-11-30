@@ -60,6 +60,10 @@ impl HeaderState {
 
     /// The parent list: a u32 count, then each 16-byte header id.
     pub(crate) fn write_parents(&self, writer: &mut Writer) -> Result<(), VaultError> {
+        // The parser refuses more than MAX_PARENTS, so the writer must not produce such a file (ADR 0011, D10).
+        if self.parents.len() > MAX_PARENTS {
+            return Err(VaultError::Format);
+        }
         writer.count(self.parents.len())?;
         for parent in &self.parents {
             writer.raw(&parent.0);
