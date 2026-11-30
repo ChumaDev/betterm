@@ -1,4 +1,4 @@
-use crate::{Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncError, VaultHeader};
+use crate::{Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncError};
 
 /// What a backend can guarantee (ADR 0007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -39,21 +39,23 @@ pub trait SyncBackend {
     /// Stores `bytes` under `record_id` by the accept rule. The bytes are the vault's encoding of the record.
     async fn put_record(&self, record_id: RecordId, bytes: &[u8]) -> Result<PutOutcome, SyncError>;
 
-    /// Returns the header with `header_id`, or `None` when no such header is stored. Selection between headers is
-    /// `select_header` over the headers a device can see (ADR 0011, D3); the backend does not choose.
-    async fn get_header(&self, header_id: HeaderId) -> Result<Option<VaultHeader>, SyncError>;
+    /// Lists the ids of the stored headers. The vault reads them, decodes them, and selects among them with
+    /// `select_header` (ADR 0011, D3). The backend does not choose.
+    async fn list_headers(&self) -> Result<Vec<HeaderId>, SyncError>;
 
-    /// Stores `header`. `expected_header_revision` is the revision the caller last read, or `0`
-    /// when no header exists yet (ARCHITECTURE section 8, PUT /v1/vault/header).
-    ///
-    /// A backend with `conditional_writes` returns `PreconditionFailed` when the stored revision differs.
-    /// A folder backend writes a file named by the header id (ADR 0011, D10). Two writers that build from one
-    /// parent leave two leaves, which `select_header` resolves (ADR 0011, D3).
+    /// Returns the bytes of the header `header_id`, or `None` when no such header is stored (ADR 0011, D4).
+    async fn get_header(&self, header_id: HeaderId) -> Result<Option<Vec<u8>>, SyncError>;
+
+    /// Stores `bytes` under `header_id` by the accept rule: absent, store it (`Created`); identical bytes, `Identical`;
+    /// different bytes, `Integrity`, and nothing is overwritten. `expected_header_revision` is the revision the caller
+    /// last read, or `0` when no header exists yet (ADR 0007, PUT /v1/vault/header). Only a backend with
+    /// `conditional_writes` checks it, and the folder backend has none (ADR 0011, D9).
     async fn put_header(
         &self,
-        header: &VaultHeader,
+        header_id: HeaderId,
+        bytes: &[u8],
         expected_header_revision: u64,
-    ) -> Result<(), SyncError>;
+    ) -> Result<PutOutcome, SyncError>;
 
     /// Returns the current manifest, or `None` if no manifest exists.
     async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError>;

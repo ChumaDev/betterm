@@ -1318,3 +1318,67 @@ fn a_header_with_more_parents_than_the_bound_is_not_written() {
     let parsed = file::parse(&bytes).expect("the bound itself parses");
     assert_eq!(parsed.header.parents.len(), file::MAX_PARENTS);
 }
+
+#[test]
+fn a_folder_header_round_trips_and_verifies_under_the_vault_key() {
+    // ADR 0011, D4 and D10: the folder file is the header bytes, and a device verifies them with the vault's key.
+    let dir = TestDir::new("folder-header");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let (id, bytes) = vault.folder_header().expect("folder header");
+    assert_eq!(id, vault.header.header_id);
+    let meta = vault.verify_folder_header(&bytes).expect("verifies");
+    assert_eq!(meta.id, id);
+    assert_eq!(meta.writer, vault.header.writer);
+    assert!(meta.parents.is_empty(), "the genesis header has no parent");
+    assert_eq!(meta.key_epoch, 0);
+}
+
+#[test]
+fn a_changed_folder_header_fails_verification_with_integrity() {
+    let dir = TestDir::new("folder-header-tamper");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let (_id, mut bytes) = vault.folder_header().expect("folder header");
+    // The writer is at 44..60 in the header layout. The MAC covers it, so a changed writer is an integrity error.
+    bytes[44] ^= 0x01;
+    assert_eq!(
+        vault.verify_folder_header(&bytes).err(),
+        Some(VaultError::Integrity)
+    );
+}
+
+#[test]
+fn two_headers_of_one_parent_select_the_higher_writer() {
+    // ADR 0011, D3: two headers built from one parent at one epoch are a fork. Selection picks the higher writer,
+    // and both verify under the vault's key, so the choice depends only on the headers.
+    let dir = TestDir::new("folder-header-fork");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let genesis = vault.header.clone();
+    let genesis_meta = vault
+        .verify_folder_header(&file::encode_header(&genesis).expect("encode"))
+        .expect("genesis verifies");
+
+    let fork = |id: u8, writer_byte: u8| {
+        let mut header = genesis.clone();
+        header.header_id = betterm_sync::HeaderId([id; 16]);
+        header.writer = betterm_sync::WriterId::from_bytes([writer_byte; 16]);
+        header.parents = vec![genesis.header_id];
+        header.mac =
+            header_mac(&vault.vault_key, &header.message().expect("message")).expect("mac");
+        let bytes = file::encode_header(&header).expect("encode");
+        vault
+            .verify_folder_header(&bytes)
+            .expect("the fork verifies")
+    };
+    let low = fork(0x21, 0x01);
+    let high = fork(0x22, 0xff);
+
+    let selection = betterm_sync::select_header(&[genesis_meta, low, high.clone()]);
+    assert_eq!(
+        selection,
+        Ok(betterm_sync::Selection::Selected(high.id)),
+        "the higher writer wins between the two leaves"
+    );
+}

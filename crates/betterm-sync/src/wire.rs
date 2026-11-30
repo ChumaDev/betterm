@@ -1,8 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use crate::file::names::WriterId;
-use crate::header_select::HeaderId;
-
 /// Length in bytes of the XChaCha20-Poly1305 nonce. Equal to `betterm_crypto::NONCE_LEN`.
 /// This crate cannot depend on betterm-crypto, so the value is repeated here.
 pub const NONCE_LEN: usize = 24;
@@ -68,34 +65,6 @@ pub enum PutOutcome {
     Created,
     /// A record with the same `record_id` and identical bytes was already stored. Nothing changed.
     Identical,
-}
-
-/// The vault header (ARCHITECTURE section 7.4). The plain fields are read by the backend.
-/// `body` holds the password wrap, the recovery wrap, and any folder KDF parameters. M1 defines its encoding.
-/// Each wrap's AAD binds `vault_id`, `header_format_version`, and its slot label (ADR 0006, Wraps and
-/// their AAD). The header MAC covers `vault_id`, `header_format_version`, `header_revision`, the KDF
-/// salt and parameters where the header holds them, and both wraps. It does not cover the server's
-/// RecoveryAuthKey verifier (ADR 0007, Header). Planned (M1).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VaultHeader {
-    pub vault_id: VaultId,
-    /// The identity of this header write. It names the file, and the parents name it (ADR 0011, D10).
-    pub header_id: HeaderId,
-    /// The device that wrote the header (ADR 0011, D3).
-    pub writer: WriterId,
-    /// The rotation attempt the header belongs to, or zero for the genesis header (ADR 0011, D2).
-    pub attempt_id: [u8; ID_LEN],
-    /// The headers this one names as parents: every leaf its writer had seen when it committed (ADR 0011, D3).
-    pub parents: Vec<HeaderId>,
-    /// Increments only when the header format changes (ADR 0007, Header). Bound into each wrap's AAD.
-    pub header_format_version: u32,
-    /// Increments on every header write, including a password change (ADR 0007, Header). It is the
-    /// `expected_header_revision` of the next `put_header`, and the local high-water mark.
-    pub header_revision: u64,
-    /// Key generation the header is committed under. Records and manifests carry their own epoch
-    /// (ADR 0007, Key epochs and rotation).
-    pub key_epoch: u32,
-    pub body: Vec<u8>,
 }
 
 /// The manifest of one vault version (ARCHITECTURE section 7.5). It hides item deletion status.

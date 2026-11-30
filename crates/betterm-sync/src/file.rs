@@ -11,15 +11,15 @@ use std::path::{Path, PathBuf};
 
 use crate::{
     Capabilities, Cursor, HeaderId, Manifest, PutOutcome, RecordId, RecordPage, SyncBackend,
-    SyncError, VaultHeader,
+    SyncError,
 };
 
 /// Syncs through a local or shared folder, meant for Syncthing, iCloud Drive, Dropbox, and git folders.
 ///
 /// The record operations are implemented (M1). They apply the accept rule of ADR 0007 to the bytes of a record, through
-/// [`FolderLayout`]: a record is created without replacing a file, an identical repeat is `Identical`, and a different
-/// repeat is `Integrity`. The header and manifest operations are Planned (M1). They wait for the folder header write (ADR 0011, D9 and D10;
-/// D3), and they return `SyncError::Unavailable` until then.
+/// [`FolderLayout`]: a record or a header is created without replacing a file, an identical repeat is `Identical`, and a
+/// different repeat is `Integrity`. The manifest operations are Planned (M1), and they return `SyncError::Unavailable` until
+/// then (ADR 0011, D8).
 #[derive(Clone)]
 pub struct FileBackend {
     root: PathBuf,
@@ -95,20 +95,43 @@ impl SyncBackend for FileBackend {
         }
     }
 
-    async fn get_header(&self, header_id: HeaderId) -> Result<Option<VaultHeader>, SyncError> {
-        // Planned (M1): the header format of ADR 0011, D10, is not written yet.
-        let _ = header_id;
-        Err(SyncError::Unavailable)
+    async fn list_headers(&self) -> Result<Vec<HeaderId>, SyncError> {
+        let layout = self.layout();
+        layout.ensure()?;
+        Ok(layout
+            .list(Subdir::Headers)?
+            .iter()
+            .map(String::as_str)
+            .filter_map(names::parse_header_file_name)
+            .collect())
+    }
+
+    async fn get_header(&self, header_id: HeaderId) -> Result<Option<Vec<u8>>, SyncError> {
+        let layout = self.layout();
+        layout.ensure()?;
+        layout.read_header(header_id)
     }
 
     async fn put_header(
         &self,
-        header: &VaultHeader,
+        header_id: HeaderId,
+        bytes: &[u8],
         expected_header_revision: u64,
-    ) -> Result<(), SyncError> {
-        // Planned (M1): the folder header and manifest writes are not written yet (ADR 0011, D8, D9, D10).
-        let _ = (header, expected_header_revision);
-        Err(SyncError::Unavailable)
+    ) -> Result<PutOutcome, SyncError> {
+        // A folder has no conditional writes, so the expected revision is not checked here (ADR 0011, D9). The accept
+        // rule is the record rule: a header file is never replaced.
+        let _ = expected_header_revision;
+        let layout = self.layout();
+        layout.ensure()?;
+        match layout.create_header(header_id, bytes)? {
+            Created::New => Ok(PutOutcome::Created),
+            Created::Existing => match layout.read_header(header_id)? {
+                Some(stored) if stored == bytes => Ok(PutOutcome::Identical),
+                Some(_) => Err(SyncError::Integrity),
+                // The file was there a moment ago and is gone now. The write is unknown, so the caller retries.
+                None => Err(SyncError::Unavailable),
+            },
+        }
     }
 
     async fn get_manifest(&self) -> Result<Option<Manifest>, SyncError> {

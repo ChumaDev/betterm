@@ -10,6 +10,30 @@ use super::*;
 /// that does not have the layout above, a KDF cost outside the ADR 0009 bounds, or trailing bytes.
 pub(crate) fn parse(bytes: &[u8]) -> Result<VaultFile, VaultError> {
     let mut reader = Reader::new(bytes);
+    let header = read_header(&mut reader)?;
+    let record_count = reader.u32()?;
+    let mut records = Vec::new();
+    for _ in 0..record_count {
+        records.push(parse_record(&mut reader)?);
+    }
+    reader.finish()?;
+    Ok(VaultFile { header, records })
+}
+
+/// Parses the header of a folder header file, which is the header of a vault file with no records (ADR 0011, D4).
+///
+/// # Errors
+///
+/// Returns [`VaultError::Format`] for the same header errors as [`parse`], or for trailing bytes.
+pub(crate) fn parse_header(bytes: &[u8]) -> Result<HeaderState, VaultError> {
+    let mut reader = Reader::new(bytes);
+    let header = read_header(&mut reader)?;
+    reader.finish()?;
+    Ok(header)
+}
+
+/// Reads the header of a file: the magic, the fields the MAC covers, the body and the MAC (ADR 0011, D10).
+fn read_header(reader: &mut Reader) -> Result<HeaderState, VaultError> {
     if reader.take(MAGIC.len())? != &MAGIC[..] {
         return Err(VaultError::Format);
     }
@@ -34,29 +58,20 @@ pub(crate) fn parse(bytes: &[u8]) -> Result<VaultFile, VaultError> {
     }
     let body = reader.bytes()?;
     let mac = reader.array::<MAC_LEN>()?;
-    let record_count = reader.u32()?;
-    let mut records = Vec::new();
-    for _ in 0..record_count {
-        records.push(parse_record(&mut reader)?);
-    }
-    reader.finish()?;
 
     let parts = parse_body(body)?;
-    Ok(VaultFile {
-        header: HeaderState {
-            vault_id,
-            header_id,
-            writer,
-            attempt_id,
-            parents,
-            header_revision,
-            kdf: parts.kdf,
-            salt: parts.salt,
-            password_wrap: parts.password_wrap,
-            recovery_wrap: parts.recovery_wrap,
-            mac,
-        },
-        records,
+    Ok(HeaderState {
+        vault_id,
+        header_id,
+        writer,
+        attempt_id,
+        parents,
+        header_revision,
+        kdf: parts.kdf,
+        salt: parts.salt,
+        password_wrap: parts.password_wrap,
+        recovery_wrap: parts.recovery_wrap,
+        mac,
     })
 }
 

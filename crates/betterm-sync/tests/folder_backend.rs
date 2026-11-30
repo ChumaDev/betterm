@@ -10,7 +10,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use betterm_sync::{FileBackend, PutOutcome, RecordId, SyncBackend, SyncError, record_file_name};
+use betterm_sync::{
+    FileBackend, HeaderId, PutOutcome, RecordId, SyncBackend, SyncError, record_file_name,
+};
 
 /// Runs a future to completion. The folder operations finish without waiting, so one poll is enough, and the loop
 /// keeps the helper correct if one ever waits.
@@ -158,4 +160,31 @@ fn a_random_sequence_of_puts_follows_the_accept_rule_and_never_changes_a_stored_
     assert_eq!(listed, expected);
     // The file name is the record id as 32 hex digits, so a name is never a path.
     assert_eq!(record_file_name(record(0)).len(), 32);
+}
+
+#[test]
+fn a_header_is_stored_once_read_back_and_listed_by_its_id() {
+    // ADR 0011, D4: the backend stores the vault's bytes. The accept rule is the record rule: a header file is never
+    // replaced, an identical repeat succeeds, and a different repeat is an integrity error.
+    let scratch = Scratch::new("header");
+    let backend = scratch.backend();
+    let id = HeaderId([7; 16]);
+    assert_eq!(
+        block_on(backend.put_header(id, b"header bytes", 0)),
+        Ok(PutOutcome::Created)
+    );
+    assert_eq!(
+        block_on(backend.put_header(id, b"header bytes", 0)),
+        Ok(PutOutcome::Identical)
+    );
+    assert_eq!(
+        block_on(backend.put_header(id, b"other bytes", 0)),
+        Err(SyncError::Integrity)
+    );
+    assert_eq!(
+        block_on(backend.get_header(id)),
+        Ok(Some(b"header bytes".to_vec()))
+    );
+    assert_eq!(block_on(backend.get_header(HeaderId([8; 16]))), Ok(None));
+    assert_eq!(block_on(backend.list_headers()), Ok(vec![id]));
 }

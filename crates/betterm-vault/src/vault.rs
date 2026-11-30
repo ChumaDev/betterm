@@ -86,6 +86,7 @@ impl fmt::Debug for Vault {
     }
 }
 
+mod folder_header;
 mod index;
 mod items;
 mod lifecycle;

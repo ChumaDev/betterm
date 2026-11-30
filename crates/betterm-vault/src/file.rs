@@ -54,7 +54,7 @@ mod vectors;
 pub(crate) use header::{ATTEMPT_ID_LEN, HeaderState, MAX_PARENTS};
 
 pub(crate) use disk::{exists, read, write_atomic};
-pub(crate) use parse::parse;
+pub(crate) use parse::{parse, parse_header};
 
 /// Eight-byte magic at the start of every vault file.
 pub(crate) const MAGIC: &[u8; 8] = b"BMVAULT1";
@@ -115,6 +115,24 @@ pub(crate) fn encode(
     records: &[&RecordEnvelope],
 ) -> Result<Vec<u8>, VaultError> {
     let mut writer = Writer::new();
+    write_header(&mut writer, header)?;
+    writer.count(records.len())?;
+    for record in records {
+        encode_record(&mut writer, record)?;
+    }
+    Ok(writer.finish())
+}
+
+/// Encodes a header on its own, as a folder header file holds it: the header of a vault file with no records
+/// (ADR 0011, D4).
+pub(crate) fn encode_header(header: &HeaderState) -> Result<Vec<u8>, VaultError> {
+    let mut writer = Writer::new();
+    write_header(&mut writer, header)?;
+    Ok(writer.finish())
+}
+
+/// The header part of a file, in the order the header MAC covers (ADR 0011, D10).
+fn write_header(writer: &mut Writer, header: &HeaderState) -> Result<(), VaultError> {
     writer.raw(MAGIC);
     writer.raw(&header.vault_id.0);
     writer.u32(FORMAT_VERSION);
@@ -123,14 +141,10 @@ pub(crate) fn encode(
     writer.u64(header.header_revision);
     writer.u32(KEY_EPOCH);
     writer.raw(&header.attempt_id);
-    header.write_parents(&mut writer)?;
+    header.write_parents(writer)?;
     writer.bytes(&header.body()?)?;
     writer.raw(&header.mac);
-    writer.count(records.len())?;
-    for record in records {
-        encode_record(&mut writer, record)?;
-    }
-    Ok(writer.finish())
+    Ok(())
 }
 
 fn encode_record(writer: &mut Writer, record: &RecordEnvelope) -> Result<(), VaultError> {

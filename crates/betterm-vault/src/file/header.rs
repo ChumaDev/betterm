@@ -2,7 +2,7 @@
 //!
 //! Every field here is public data: the salt, the KDF parameters, the wraps, the identifiers and the MAC are not secret.
 
-use betterm_sync::{HeaderId, VaultId, WriterId};
+use betterm_sync::{HeaderId, HeaderMeta, VaultId, WriterId};
 
 use super::{FORMAT_VERSION, KDF_ARGON2ID, KEY_EPOCH, MAC_LEN, SALT_LEN};
 use crate::VaultError;
@@ -38,6 +38,16 @@ pub(crate) struct HeaderState {
 }
 
 impl HeaderState {
+    /// What header selection reads from this header: its id, writer, parents and key epoch (ADR 0011, D3).
+    pub(crate) fn selection_meta(&self) -> HeaderMeta {
+        HeaderMeta {
+            id: self.header_id,
+            writer: self.writer,
+            parents: self.parents.clone(),
+            key_epoch: KEY_EPOCH,
+        }
+    }
+
     /// The bytes the header MAC covers, in order (ADR 0011, D10):
     /// `vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body`.
     ///

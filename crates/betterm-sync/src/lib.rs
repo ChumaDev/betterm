@@ -26,6 +26,5 @@ pub use file::names::{
 pub use file::{Created, FileBackend, FolderLayout, Subdir};
 pub use header_select::{HeaderId, HeaderMeta, SelectError, Selection, select_header};
 pub use wire::{
-    Cursor, Manifest, NONCE_LEN, PutOutcome, RecordEnvelope, RecordId, RecordPage, VaultHeader,
-    VaultId,
+    Cursor, Manifest, NONCE_LEN, PutOutcome, RecordEnvelope, RecordId, RecordPage, VaultId,
 };
