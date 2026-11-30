@@ -33,10 +33,12 @@
 //!   a floor, and a header below the floor is never selected. The selection rule below
 //!   reads no revision number (ADR 0011, D3, ruling 1B).
 //! * Header rules of ADR 0007 open detail 35 (decided), as the model implements them:
-//!   * Selection (ADR 0011, D3 and the fork rule B). A header is a leaf when no visible header
-//!     names it as its parent. The leaf at the highest key epoch with the highest writer
-//!     identifier is selected; the other leaves at that epoch are losing headers, archived for
-//!     the user. No header_revision is read, and no high-water mark is kept (CLAUDE.md rule 12).
+//!   * Selection (ADR 0011, D3, fork rule B and rule C). A header names every leaf its writer saw
+//!     when it committed, so a writer never has two leaves. A header is usable when it is visible
+//!     and every header it names is usable along the whole chain. A leaf is a usable header that no
+//!     usable header names. The leaf at the highest key epoch with the highest writer
+//!     identifier is selected. Archiving the losing leaves is a local notice and does not change
+//!     the selection. No header_revision is read, and no high-water mark is kept (CLAUDE.md rule 12).
 //!   * D-SUPERSEDED. A visible header below the highest epoch the device has seen is put
 //!     in the device's archive set. It is never selected. The notice to the user is not
 //!     modelled.
@@ -115,13 +117,11 @@ const BASE_RECORDS: usize = 2 * MAX_EDITS as usize + 2 * MAX_RESOLUTIONS as usiz
 const MAX_RECORDS: usize = 2 * BASE_RECORDS + MAX_ROTATION_WRITES as usize;
 /// The genesis header, plus one commit per base header and device.
 const MAX_HEADERS: usize = 1 + 2 * MAX_HEADER_REVISION as usize;
-/// The parent of the genesis header. No header has this slot as its parent.
-const NO_PARENT: u8 = u8::MAX;
 
 const _: () = assert!(MAX_RECORDS <= Mask::BITS as usize);
 const _: () = assert!(MAX_HEADERS <= Mask::BITS as usize);
 
-const PROPERTY_TEXT: [(&str, &str); 4] = [
+const PROPERTY_TEXT: [(&str, &str); 5] = [
     (
         "no_lost_edit",
         "at quiescence, every record other than a rotation copy is a current head or the parent of a record visible to both devices",
@@ -133,6 +133,10 @@ const PROPERTY_TEXT: [(&str, &str); 4] = [
     (
         "no_header_rollback",
         "no device selects a header below the highest key epoch it has seen",
+    ),
+    (
+        "one_leaf_per_writer",
+        "no device sees two leaves of one writer, so the writer identifier orders the leaves (ADR 0011, D3, rule C)",
     ),
     (
         "no_current_use_of_future_epoch",
@@ -171,13 +175,13 @@ enum HeaderKind {
     PasswordChange,
 }
 
-/// A header file. Its identity is its slot and its writer. Its parent is the header it was built
-/// from, so a successor names its predecessor and no revision number is needed (ADR 0011, D3).
+/// A header file. Its identity is its slot and its writer. It names the leaves its writer saw, so one writer never
+/// has two leaves and no revision number is needed (ADR 0011, D3, rule C).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 struct Header {
     writer: u8,
-    /// The header this one was built from, or NO_PARENT for the genesis header.
-    parent: u8,
+    /// The headers this one names as parents: every leaf its writer saw when it committed. Zero for the genesis header.
+    parents: Mask,
     epoch: u8,
     /// The attempt id (R3). A rotation header carries the id of its attempt. A password
     /// change carries the id of the header it changes.
@@ -387,7 +391,7 @@ impl State {
     fn initial() -> State {
         let genesis = Header {
             writer: DEV_A as u8,
-            parent: NO_PARENT,
+            parents: 0,
             epoch: 0,
             attempt: 0,
             kind: HeaderKind::Genesis,
@@ -435,27 +439,65 @@ impl State {
     /// losing headers: they are archived for the user, and they are not selected. Only the visible
     /// files decide, so two devices that see the same files select the same header. No revision
     /// number is read.
-    fn selected(&self, dev: usize) -> Option<usize> {
-        let device = self.devices[dev];
+    /// The usable headers of a device, as a mask over header slots. A header is usable when it is visible and every
+    /// header it names is usable too, so a header whose ancestor is missing waits, as a record does (ADR 0007, PENDING).
+    /// A parent always has a lower slot than its child, so one pass in slot order decides every header.
+    fn usable_mask(&self, dev: usize) -> Mask {
+        let seen = self.devices[dev].seen_headers;
+        let mut usable: Mask = 0;
+        for j in 0..self.header_total() {
+            if bit(seen, j) && (self.headers[j].parents & !usable) == 0 {
+                usable |= 1 << j;
+            }
+        }
+        usable
+    }
+
+    /// The leaves of a device, as a mask over header slots: the usable headers that no usable header names as a parent.
+    fn leaves(&self, dev: usize) -> Mask {
         let n = self.header_total();
-        let seen = |j: usize| bit(device.seen_headers, j);
-        let is_parent = |j: usize| (0..n).any(|k| seen(k) && self.headers[k].parent == j as u8);
-        let leaf = |j: usize| seen(j) && !is_parent(j);
+        let usable = self.usable_mask(dev);
+        let is_parent =
+            |j: usize| (0..n).any(|k| bit(usable, k) && bit(self.headers[k].parents, j));
+        (0..n)
+            .filter(|&j| bit(usable, j) && !is_parent(j))
+            .fold(0, |mask: Mask, j| mask | (1 << j))
+    }
+
+    /// Whether no device sees two leaves of one writer. Rule C makes this hold, so the writer identifier orders leaves.
+    fn one_leaf_per_writer(&self) -> bool {
+        (0..self.devices.len()).all(|dev| {
+            let leaves = self.leaves(dev);
+            let mut writers: Mask = 0;
+            (0..self.header_total())
+                .filter(|&j| bit(leaves, j))
+                .all(|j| {
+                    let bit_of_writer = 1 << self.headers[j].writer;
+                    let fresh = writers & bit_of_writer == 0;
+                    writers |= bit_of_writer;
+                    fresh
+                })
+        })
+    }
+
+    fn selected(&self, dev: usize) -> Option<usize> {
+        let n = self.header_total();
+        let leaves = self.leaves(dev);
         let top = (0..n)
-            .filter(|&j| leaf(j))
+            .filter(|&j| bit(leaves, j))
             .map(|j| self.headers[j].epoch)
             .max()?;
         (0..n)
-            .filter(|&j| leaf(j) && self.headers[j].epoch == top)
+            .filter(|&j| bit(leaves, j) && self.headers[j].epoch == top)
             .max_by_key(|&j| self.headers[j].writer)
     }
 
-    /// The highest key epoch among the headers this device has seen (D-SUPERSEDED, D-COMMIT).
+    /// The highest key epoch among the usable headers of a device (D-SUPERSEDED, D-COMMIT).
     fn highest_epoch_seen(&self, dev: usize) -> u8 {
         self.headers()
             .iter()
             .enumerate()
-            .filter(|&(j, _)| bit(self.devices[dev].seen_headers, j))
+            .filter(|&(j, _)| bit(self.usable_mask(dev), j))
             .map(|(_, h)| h.epoch)
             .max()
             .unwrap_or(0)
@@ -922,10 +964,11 @@ impl Model for Protocol {
                 }
                 let base = s.rotation_commit_base(dev, usize::from(parent))?;
                 s = s.listed(dev);
+                let parents = s.leaves(dev);
                 s.push_header(
                     Header {
                         writer: dev as u8,
-                        parent: base as u8,
+                        parents,
                         epoch: 1,
                         attempt,
                         kind: HeaderKind::Rotation,
@@ -962,10 +1005,11 @@ impl Model for Protocol {
                 {
                     return None;
                 }
+                let parents = s.leaves(dev);
                 s.push_header(
                     Header {
                         writer: dev as u8,
-                        parent: base as u8,
+                        parents,
                         epoch: base_header.epoch,
                         attempt: base_header.attempt,
                         kind: HeaderKind::PasswordChange,
@@ -991,6 +1035,9 @@ impl Model for Protocol {
             Property::always("no_header_rollback", |_: &Protocol, s: &State| {
                 s.no_header_rollback()
             }),
+            Property::always("one_leaf_per_writer", |_: &Protocol, s: &State| {
+                s.one_leaf_per_writer()
+            }),
             Property::always(
                 "no_current_use_of_future_epoch",
                 |_: &Protocol, s: &State| s.no_future_epoch_head(),
@@ -1015,9 +1062,9 @@ fn print_state(s: &State, indent: &str) {
     }
     for (j, h) in s.headers().iter().enumerate() {
         println!(
-            "{indent}h{j}: writer {}, parent {}, epoch {}, attempt {}, {:?}, seen by DevA: {}, DevB: {}",
+            "{indent}h{j}: writer {}, parents {}, epoch {}, attempt {}, {:?}, seen by DevA: {}, DevB: {}",
             DEVICE_NAMES[usize::from(h.writer)],
-            h.parent,
+            id_list(h.parents, "h"),
             h.epoch,
             h.attempt,
             h.kind,
