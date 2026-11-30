@@ -9,10 +9,11 @@ pub fn vault_status(core: State<'_, Betterm>) -> VaultStatus {
     core.vault_status()
 }
 
-/// Closes the vault and drops its keys. The open sessions stay open.
+/// Closes the open shell and SFTP sessions, then the vault, and drops its keys (ADR 0011, ruling 3A).
 #[tauri::command]
-pub fn lock_vault(core: State<'_, Betterm>) {
-    core.lock_vault();
+pub async fn lock_vault(core: State<'_, Betterm>) -> Result<(), CoreError> {
+    core.lock_closing_sessions().await;
+    Ok(())
 }
 
 /// The recovery code shown once after a vault is created. The shell keeps no copy of it.

@@ -40,24 +40,16 @@ impl Betterm {
         self.vault.unlock(password)
     }
 
-    /// Closes the vault and drops its key, which zeroizes. The open shells and SFTP sessions stay open.
+    /// Closes the vault and drops its key, which zeroizes. It leaves the open shells and SFTP sessions alone. Callers
+    /// that lock for the user go through [`Betterm::lock_closing_sessions`] instead.
     pub fn lock_vault(&self) {
         self.vault.lock();
     }
 
-    /// Records that the user was active. The auto-lock count starts again from now (docs/DESIGN.md section 5.15).
-    pub fn report_activity(&self) {
-        locked(&self.idle).touch(Instant::now());
-    }
-
-    /// Locks the vault when auto-lock is due at `now`, and says whether it did. Before the lock it closes every open
-    /// shell and SFTP session: the UI that shows their tabs leaves the screen when the vault locks, so nothing would
-    /// show them. A manual lock keeps them open, as [`Betterm::lock_vault`] documents.
-    pub async fn auto_lock_at(&self, now: Instant) -> bool {
-        let unlocked = matches!(self.vault_status(), VaultStatus::Unlocked);
-        if !unlocked || !locked(&self.idle).is_due(now) {
-            return false;
-        }
+    /// Closes every open shell and SFTP session, then locks the vault. The screen that shows the tabs leaves when the
+    /// vault locks, so a session left open could be neither seen nor closed. The user's lock and the auto-lock both
+    /// use this (ADR 0011, ruling 3A; docs/DESIGN.md section 5.3).
+    pub async fn lock_closing_sessions(&self) {
         let shells: Vec<String> = locked(&self.sessions).keys().map(Uuid::to_string).collect();
         for id in shells {
             // A session that already ended may fail to close; the lock goes ahead regardless.
@@ -67,6 +59,21 @@ impl Betterm {
             let _ = self.sftp_close(&id).await;
         }
         self.lock_vault();
+    }
+
+    /// Records that the user was active. The auto-lock count starts again from now (docs/DESIGN.md section 5.15).
+    pub fn report_activity(&self) {
+        locked(&self.idle).touch(Instant::now());
+    }
+
+    /// Locks the vault when auto-lock is due at `now`, and says whether it did. The lock closes the sessions first, as
+    /// [`Betterm::lock_closing_sessions`] does.
+    pub async fn auto_lock_at(&self, now: Instant) -> bool {
+        let unlocked = matches!(self.vault_status(), VaultStatus::Unlocked);
+        if !unlocked || !locked(&self.idle).is_due(now) {
+            return false;
+        }
+        self.lock_closing_sessions().await;
         true
     }
 

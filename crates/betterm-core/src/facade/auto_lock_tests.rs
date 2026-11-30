@@ -73,3 +73,11 @@ async fn an_auto_lock_with_no_open_sessions_still_locks() {
         "the second check finds it locked"
     );
 }
+
+#[tokio::test]
+async fn a_manual_lock_locks_the_vault_with_no_sessions_open() {
+    let scratch = Scratch::new("manual-lock");
+    let betterm = unlocked(&scratch);
+    betterm.lock_closing_sessions().await;
+    assert_eq!(betterm.vault_status(), VaultStatus::Locked);
+}
