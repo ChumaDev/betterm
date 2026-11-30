@@ -86,7 +86,10 @@ impl fmt::Debug for Vault {
     }
 }
 
+mod accept;
 mod folder_header;
+
+pub use accept::AcceptOutcome;
 mod index;
 mod items;
 mod lifecycle;

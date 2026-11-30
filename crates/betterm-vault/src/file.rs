@@ -147,6 +147,21 @@ fn write_header(writer: &mut Writer, header: &HeaderState) -> Result<(), VaultEr
     Ok(())
 }
 
+/// Encodes one record on its own: the bytes a folder record file holds (ADR 0011, D4).
+pub(crate) fn encode_record_bytes(record: &RecordEnvelope) -> Result<Vec<u8>, VaultError> {
+    let mut writer = Writer::new();
+    encode_record(&mut writer, record)?;
+    Ok(writer.finish())
+}
+
+/// Decodes one record from the bytes a folder record file holds. The bytes must hold exactly one record.
+pub(crate) fn decode_record_bytes(bytes: &[u8]) -> Result<RecordEnvelope, VaultError> {
+    let mut reader = Reader::new(bytes);
+    let record = parse::parse_record(&mut reader)?;
+    reader.finish()?;
+    Ok(record)
+}
+
 fn encode_record(writer: &mut Writer, record: &RecordEnvelope) -> Result<(), VaultError> {
     writer.raw(&record.record_id.0);
     writer.u64(record.revision);

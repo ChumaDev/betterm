@@ -1382,3 +1382,168 @@ fn two_headers_of_one_parent_select_the_higher_writer() {
         "the higher writer wins between the two leaves"
     );
 }
+
+#[test]
+fn a_record_another_device_wrote_is_accepted_and_its_item_shows() {
+    // ADR 0007 accept rule, ADR 0011 D4: a second device is a copy of the file under the same key. Its new record,
+    // accepted here, adds its item, and an identical repeat changes nothing.
+    let dir = TestDir::new("accept-new");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    a.put_host(host_with(1, 22)).expect("put");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open the copy");
+    b.put_host(host_with(2, 22)).expect("b puts");
+    let b_new = b.record_bytes().expect("bytes").pop().expect("a record").1;
+
+    assert_eq!(
+        a.accept_record_bytes(&b_new).expect("accept"),
+        AcceptOutcome::Accepted
+    );
+    assert_eq!(a.hosts().expect("hosts").len(), 2);
+    assert_eq!(
+        a.accept_record_bytes(&b_new).expect("repeat"),
+        AcceptOutcome::Identical
+    );
+    assert_eq!(a.hosts().expect("hosts").len(), 2);
+}
+
+#[test]
+fn a_record_whose_parent_is_missing_waits_and_then_applies() {
+    // The second device edits an item that the first holds. A third copy, made before the item existed, holds neither
+    // record, so the edit waits until its parent arrives (ADR 0007, PENDING).
+    let dir = TestDir::new("accept-pending");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let path_c = dir.other_path("c.bmv");
+    fs::copy(&path_a, &path_c).expect("copy before the item");
+    let mut c = Vault::open(&path_c, secret(PASSWORD)).expect("open c");
+
+    a.put_host(host_with(1, 22)).expect("a creates the item");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy after the item");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open b");
+    b.put_host(host_with(1, 2222)).expect("b edits the item");
+    let records = b.record_bytes().expect("bytes");
+    let (_, parent) = records[0].clone();
+    let (_, child) = records[1].clone();
+
+    assert_eq!(
+        c.accept_record_bytes(&child).expect("child"),
+        AcceptOutcome::Pending
+    );
+    assert_eq!(
+        c.accept_record_bytes(&parent).expect("parent"),
+        AcceptOutcome::Accepted
+    );
+    assert_eq!(
+        c.accept_record_bytes(&child).expect("child again"),
+        AcceptOutcome::Accepted
+    );
+    let hosts = c.hosts().expect("hosts");
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(summary(&hosts[0]), summary(&host_with(1, 2222)));
+}
+
+#[test]
+fn a_record_that_does_not_verify_is_an_integrity_error_and_is_not_applied() {
+    let dir = TestDir::new("accept-tamper");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open");
+    b.put_host(host_with(3, 22)).expect("b puts");
+    let mut bytes = b.record_bytes().expect("bytes").pop().expect("a record").1;
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0x01;
+
+    assert_eq!(
+        a.accept_record_bytes(&bytes).err(),
+        Some(VaultError::Integrity)
+    );
+    assert!(a.hosts().expect("hosts").is_empty());
+}
+
+#[test]
+fn concurrent_edits_of_one_item_fork_and_refuse_a_local_edit() {
+    // Two devices edit the same item from the same record. The fork is kept, and the item refuses a further edit
+    // until the user resolves it (ADR 0007, forks).
+    let dir = TestDir::new("accept-fork");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    a.put_host(host_with(4, 22)).expect("create the item");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open");
+
+    a.put_host(host_with(4, 2200)).expect("a edits");
+    b.put_host(host_with(4, 2201))
+        .expect("b edits the same base");
+    let b_edit = b.record_bytes().expect("bytes").pop().expect("a record").1;
+
+    assert_eq!(
+        a.accept_record_bytes(&b_edit).expect("accept"),
+        AcceptOutcome::Accepted
+    );
+    assert_eq!(a.put_host(host_with(4, 2202)).err(), Some(VaultError::Fork));
+}
+
+#[test]
+fn accepting_a_chain_in_any_order_reaches_the_same_items() {
+    // A property over the orders that matter: the same records, accepted in either order and retried while pending,
+    // give the same item (rule 3, merge changes ship with property tests).
+    let dir = TestDir::new("accept-order");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    a.put_host(host_with(5, 22)).expect("create the item");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open");
+    b.put_host(host_with(5, 23)).expect("first edit");
+    b.put_host(host_with(5, 24)).expect("second edit");
+    let chain: Vec<Vec<u8>> = b
+        .record_bytes()
+        .expect("bytes")
+        .into_iter()
+        .map(|(_, bytes)| bytes)
+        .collect();
+
+    let orders = [[0usize, 1, 2], [2, 1, 0], [1, 2, 0]];
+    let mut results = Vec::new();
+    for (round, order) in orders.iter().enumerate() {
+        let path = dir.other_path(&format!("order-{round}.bmv"));
+        fs::copy(&path_a, &path).expect("copy");
+        let mut copy = Vault::open(&path, secret(PASSWORD)).expect("open");
+        // Accept until nothing waits. Only the first record is already held, so it is accepted as Identical.
+        let mut waiting: Vec<usize> = order.to_vec();
+        while !waiting.is_empty() {
+            let before = waiting.len();
+            waiting.retain(|&index| {
+                !matches!(
+                    copy.accept_record_bytes(&chain[index]),
+                    Ok(AcceptOutcome::Accepted) | Ok(AcceptOutcome::Identical)
+                )
+            });
+            assert!(
+                waiting.len() < before,
+                "no progress: every remaining record is waiting"
+            );
+        }
+        results.push(
+            copy.hosts()
+                .expect("hosts")
+                .iter()
+                .map(summary)
+                .collect::<Vec<String>>(),
+        );
+    }
+    assert!(results.windows(2).all(|pair| pair[0] == pair[1]));
+    assert_eq!(results[0], vec![summary(&host_with(5, 24))]);
+}
