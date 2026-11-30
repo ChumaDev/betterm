@@ -71,12 +71,15 @@ impl Vault {
         envelope: RecordEnvelope,
         entry: Entry,
     ) -> Result<(), VaultError> {
+        let mut header = self.header.clone();
         let bytes = {
             let mut records: Vec<&RecordEnvelope> = self.records.iter().collect();
             records.push(&envelope);
-            file::encode(&self.header, &records)?
+            seal_header(&self.vault_key, &mut header, records.len())?;
+            file::encode(&header, &records)?
         };
         file::write_atomic(&self.path, &bytes)?;
+        self.header = header;
         self.records.push(envelope);
         match self
             .entries

@@ -65,8 +65,11 @@ impl Vault {
         let mut candidate = self.records.clone();
         candidate.push(envelope);
         let entries = index_records(&self.vault_key, &self.header.vault_id, &candidate)?;
+        let mut header = self.header.clone();
+        seal_header(&self.vault_key, &mut header, candidate.len())?;
         let refs: Vec<&RecordEnvelope> = candidate.iter().collect();
-        file::write_atomic(&self.path, &file::encode(&self.header, &refs)?)?;
+        file::write_atomic(&self.path, &file::encode(&header, &refs)?)?;
+        self.header = header;
         self.records = candidate;
         self.entries = entries;
         self.settle_identical_forks()?;

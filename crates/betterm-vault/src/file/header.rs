@@ -48,13 +48,17 @@ impl HeaderState {
         }
     }
 
-    /// The bytes the header MAC covers, in order (ADR 0011, D10):
-    /// `vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body`.
+    /// The bytes the header MAC covers, in order (ADR 0011, D2 and D10):
+    /// `vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body`
+    /// `|| record_count`.
+    ///
+    /// `record_count` is the number of records in the file the header heads. A folder header file holds no records, so
+    /// its count is zero. Without the count, a file with its last record cut away would still verify.
     ///
     /// # Errors
     ///
     /// Returns [`VaultError::Format`] when a field cannot be encoded, for example a wrap longer than its length prefix.
-    pub(crate) fn message(&self) -> Result<Vec<u8>, VaultError> {
+    pub(crate) fn message(&self, record_count: usize) -> Result<Vec<u8>, VaultError> {
         let mut writer = Writer::new();
         writer.raw(&self.vault_id.0);
         writer.u32(FORMAT_VERSION);
@@ -65,6 +69,7 @@ impl HeaderState {
         writer.raw(&self.attempt_id);
         self.write_parents(&mut writer)?;
         writer.raw(&self.body()?);
+        writer.count(record_count)?;
         Ok(writer.finish())
     }
 

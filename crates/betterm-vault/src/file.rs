@@ -30,9 +30,9 @@
 //! covered by the header MAC or by the record AEAD (see `vault.rs`).
 //!
 //! The header MAC covers the header message: `vault_id`, `format_version`, `header_id`, `writer`,
-//! `header_revision`, `key_epoch`, `attempt_id`, the parent list and the body, in that order (ADR 0011, D10).
-//! It does not
-//! cover the magic, the record count, or the records, which are checked one by one.
+//! `header_revision`, `key_epoch`, `attempt_id`, the parent list, the body and the record count, in that order
+//! (ADR 0011, D2 and D10). It does not cover the magic. Each record is checked on its own, and the count makes a
+//! removed or added record fail the MAC.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};

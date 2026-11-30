@@ -58,3 +58,23 @@ pub(super) fn mac_error(error: CryptoError) -> VaultError {
         other => VaultError::Crypto(other),
     }
 }
+
+/// Sets the header MAC for a file that holds `record_count` records (ADR 0011, D2). Every write of a file runs this
+/// first, so the MAC always matches the count it is written with.
+pub(super) fn seal_header(
+    vault_key: &VaultKey,
+    header: &mut HeaderState,
+    record_count: usize,
+) -> Result<(), VaultError> {
+    header.mac = header_mac(vault_key, &header.message(record_count)?)?;
+    Ok(())
+}
+
+/// Verifies the header MAC of a file that holds `record_count` records (ADR 0011, D2).
+pub(super) fn verify_header(
+    vault_key: &VaultKey,
+    header: &HeaderState,
+    record_count: usize,
+) -> Result<(), VaultError> {
+    verify_header_mac(vault_key, &header.message(record_count)?, &header.mac).map_err(mac_error)
+}

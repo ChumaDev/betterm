@@ -99,7 +99,7 @@ mod settle;
 mod slots;
 
 use self::index::{index_records, open_record};
-use self::slots::{mac_error, unwrap_slot, wrap_slot};
+use self::slots::{seal_header, unwrap_slot, verify_header, wrap_slot};
 
 impl Vault {
     /// Opens the vault at `path` with its password. Runs Argon2id once, then verifies the header MAC
@@ -133,7 +133,7 @@ impl Vault {
     /// the Vault Key.
     fn load(path: &Path, file: VaultFile, vault_key: VaultKey) -> Result<Self, VaultError> {
         let VaultFile { header, records } = file;
-        verify_header_mac(&vault_key, &header.message()?, &header.mac).map_err(mac_error)?;
+        verify_header(&vault_key, &header, records.len())?;
         let entries = index_records(&vault_key, &header.vault_id, &records)?;
         let mut vault = Self {
             path: path.to_owned(),

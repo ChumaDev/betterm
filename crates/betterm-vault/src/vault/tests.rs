@@ -209,6 +209,13 @@ fn summary(host: &Host) -> String {
     )
 }
 
+/// The bytes of a file that holds `records`, sealed the way every write seals it (ADR 0011, D2).
+fn sealed_file(vault: &Vault, records: &[&RecordEnvelope]) -> Vec<u8> {
+    let mut header = vault.header.clone();
+    seal_header(&vault.vault_key, &mut header, records.len()).expect("seal");
+    file::encode(&header, records).expect("encode")
+}
+
 fn load_bytes(path: &Path, bytes: &[u8], key: &VaultKey) -> Result<Vault, VaultError> {
     let file = file::parse(bytes)?;
     Vault::load(path, file, copy_key(key))
@@ -542,7 +549,7 @@ fn a_fork_with_different_bodies_opens_and_blocks_reads_and_writes() {
     let forked = vault.seal_payload(&second_root).expect("seal");
     let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
     records.push(&forked);
-    let bytes = file::encode(&vault.header, &records).expect("encode");
+    let bytes = sealed_file(&vault, &records);
     fs::write(&path, &bytes).expect("write the forked file");
 
     let mut reopened = load_bytes(&path, &bytes, &key).expect("a fork with different bodies opens");
@@ -580,7 +587,7 @@ fn identical_bodies_in_a_fork_resolve_on_open_with_one_record() {
     let forked = vault.seal_payload(&second_root).expect("seal");
     let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
     records.push(&forked);
-    let bytes = file::encode(&vault.header, &records).expect("encode");
+    let bytes = sealed_file(&vault, &records);
     fs::write(&path, &bytes).expect("write the forked file");
 
     let reopened = load_bytes(&path, &bytes, &key).expect("an identical-body fork opens");
@@ -646,7 +653,7 @@ fn settling_a_fork_follows_its_definition_for_each_shape() {
             .map(|root| vault.seal_payload(root).expect("seal"))
             .collect();
         let records: Vec<&RecordEnvelope> = sealed.iter().collect();
-        let bytes = file::encode(&vault.header, &records).expect("encode");
+        let bytes = sealed_file(&vault, &records);
         fs::write(&path, &bytes).expect("write the case file");
 
         let opened = load_bytes(&path, &bytes, &key).expect("the fork opens");
@@ -698,7 +705,7 @@ fn a_record_that_names_another_items_record_as_parent_is_an_integrity_error() {
     let foreign_env = vault.seal_payload(&foreign).expect("seal");
     let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
     records.push(&foreign_env);
-    let bytes = file::encode(&vault.header, &records).expect("encode");
+    let bytes = sealed_file(&vault, &records);
     assert_eq!(
         load_bytes(&path, &bytes, &key).err(),
         Some(VaultError::Integrity)
@@ -1365,8 +1372,7 @@ fn two_headers_of_one_parent_select_the_higher_writer() {
         header.header_id = betterm_sync::HeaderId([id; 16]);
         header.writer = betterm_sync::WriterId::from_bytes([writer_byte; 16]);
         header.parents = vec![genesis.header_id];
-        header.mac =
-            header_mac(&vault.vault_key, &header.message().expect("message")).expect("mac");
+        seal_header(&vault.vault_key, &mut header, 0).expect("mac");
         let bytes = file::encode_header(&header).expect("encode");
         vault
             .verify_folder_header(&bytes)
@@ -1546,4 +1552,46 @@ fn accepting_a_chain_in_any_order_reaches_the_same_items() {
     }
     assert!(results.windows(2).all(|pair| pair[0] == pair[1]));
     assert_eq!(results[0], vec![summary(&host_with(5, 24))]);
+}
+
+#[test]
+fn a_record_cut_from_the_file_fails_the_header_mac() {
+    // ADR 0011, D2 (amended 2026-11-30): the header MAC covers the record count. A file with its last record removed
+    // and its count lowered is an integrity error, not a vault that silently lost its last edit.
+    let dir = TestDir::new("cut-record");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    vault.put_host(host_with(2, 22)).expect("put");
+    let file = file::parse(&file::read(&path).expect("read")).expect("parse");
+    assert_eq!(file.records.len(), 2);
+
+    let cut: Vec<&RecordEnvelope> = file.records[..1].iter().collect();
+    fs::write(&path, file::encode(&file.header, &cut).expect("encode")).expect("write");
+    assert!(matches!(
+        Vault::open(&path, secret(PASSWORD)),
+        Err(VaultError::Integrity)
+    ));
+}
+
+#[test]
+fn a_record_added_to_the_file_fails_the_header_mac() {
+    let dir = TestDir::new("added-record");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(1, 22)).expect("put");
+    let file = file::parse(&file::read(&path).expect("read")).expect("parse");
+
+    let extended: Vec<&RecordEnvelope> = vec![&file.records[0], &file.records[0]];
+    fs::write(
+        &path,
+        file::encode(&file.header, &extended).expect("encode"),
+    )
+    .expect("write");
+    assert!(matches!(
+        Vault::open(&path, secret(PASSWORD)),
+        Err(VaultError::Integrity)
+    ));
 }

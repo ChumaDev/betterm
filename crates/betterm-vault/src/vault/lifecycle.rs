@@ -63,7 +63,7 @@ impl Vault {
             &header,
             &vault_key,
         )?;
-        header.mac = header_mac(&vault_key, &header.message()?)?;
+        seal_header(&vault_key, &mut header, 0)?;
 
         let bytes = file::encode(&header, &[])?;
         file::write_atomic(path, &bytes)?;
@@ -122,7 +122,7 @@ impl Vault {
             &header,
             &vault.vault_key,
         )?;
-        header.mac = header_mac(&vault.vault_key, &header.message()?)?;
+        seal_header(&vault.vault_key, &mut header, vault.records.len())?;
         {
             let records: Vec<&RecordEnvelope> = vault.records.iter().collect();
             file::write_atomic(path, &file::encode(&header, &records)?)?;

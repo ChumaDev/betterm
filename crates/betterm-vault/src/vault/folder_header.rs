@@ -12,7 +12,10 @@ impl Vault {
     ///
     /// Returns [`VaultError::Format`] when a field cannot be encoded.
     pub fn folder_header(&self) -> Result<(HeaderId, Vec<u8>), VaultError> {
-        Ok((self.header.header_id, file::encode_header(&self.header)?))
+        // A folder header file holds no records, so its MAC covers a count of zero (ADR 0011, D2).
+        let mut header = self.header.clone();
+        seal_header(&self.vault_key, &mut header, 0)?;
+        Ok((header.header_id, file::encode_header(&header)?))
     }
 
     /// Verifies a folder header file under this vault's key and returns what selection reads from it (ADR 0011, D3
@@ -24,7 +27,7 @@ impl Vault {
     /// when the header MAC does not verify under this vault's key.
     pub fn verify_folder_header(&self, bytes: &[u8]) -> Result<HeaderMeta, VaultError> {
         let header = file::parse_header(bytes)?;
-        verify_header_mac(&self.vault_key, &header.message()?, &header.mac).map_err(mac_error)?;
+        verify_header(&self.vault_key, &header, 0)?;
         Ok(header.selection_meta())
     }
 }

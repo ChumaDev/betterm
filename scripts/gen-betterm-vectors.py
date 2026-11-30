@@ -37,6 +37,7 @@ SALT = bytes(range(0x40, 0x50))  # 16 bytes
 PASSWORD_WRAP = bytes(range(0x50, 0x50 + 72))  # WRAP_LEN = 24 + 32 + 16
 RECOVERY_WRAP = bytes(range(0x90, 0x90 + 72))
 HEADER_REVISION = 7
+RECORD_COUNT = 3  # records in the file the header heads; the header MAC covers it (ADR 0011, D2)
 KEY_EPOCH = 0
 FORMAT_VERSION = 2
 ENVELOPE_VERSION = 1
@@ -80,7 +81,8 @@ def hmac_sha256(key: bytes, message: bytes) -> bytes:
 
 
 def header_layout_message() -> bytes:
-    """vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body.
+    """vault_id || format_version || header_id || writer || header_revision || key_epoch || attempt_id || parents || body
+    || record_count (ADR 0011, D2 and D10).
 
     The parents are a u32 count and then each 16-byte header id. The body is as the file layout describes it.
     """
@@ -104,6 +106,7 @@ def header_layout_message() -> bytes:
         + u32(len(PARENT_IDS))
         + b"".join(PARENT_IDS)
         + body
+        + u32(RECORD_COUNT)
     )
 
 
@@ -229,6 +232,7 @@ use super::*;
             "HMAC-SHA256(HKDF(Vault Key, \"betterm/header\"), HEADER_MESSAGE).",
         ).replace("pub(crate) const", "const")
     )
+    vault.append(f"/// Records in the file the reference header heads. The header MAC covers the count (ADR 0011, D2).\nconst RECORD_COUNT: usize = {RECORD_COUNT};\n\n")
     vault.append(rust_bytes("SLOT_AAD_PASSWORD", slot_aad(b"password"), "Slot AAD, password slot.", "slice").replace("pub(crate) const", "const"))
     vault.append(rust_bytes("SLOT_AAD_RECOVERY", slot_aad(b"recovery"), "Slot AAD, recovery slot.", "slice").replace("pub(crate) const", "const"))
     vault.append(rust_bytes("RECORD_AAD", record_aad(), "Record AAD (key_epoch 0, envelope_version 1, revision 5).", "slice").replace("pub(crate) const", "const"))
@@ -252,7 +256,7 @@ fn header_message_matches_the_reference_layout() {
         recovery_wrap: RECOVERY_WRAP.to_vec(),
         mac: [0; 32],
     };
-    let message = state.message().expect("message");
+    let message = state.message(RECORD_COUNT).expect("message");
     assert_eq!(message, HEADER_MESSAGE.to_vec());
 }
 
