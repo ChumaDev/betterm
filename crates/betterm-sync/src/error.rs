@@ -29,8 +29,8 @@ pub enum SyncError {
     /// Nothing was overwritten.
     #[error("integrity check failed")]
     Integrity,
-    /// The manifest or header is older than the state this device has already seen.
-    /// The user must accept the older state explicitly.
+    /// Reserved. No code returns it: rollback is detected by key epoch only, and no revision mark exists
+    /// (ADR 0011, D3 and D8). The message stays for the locale tests.
     #[error("older state than this device has already seen")]
     RollbackDetected,
     /// The backend could not be reached, or it returned an unusable response.

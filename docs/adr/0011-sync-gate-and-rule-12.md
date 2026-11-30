@@ -1,6 +1,6 @@
 # ADR 0011: Model gate and rule 12 for the sync protocol
 
-Status: Ratified by the maintainer on the answers below, 2026-11-29, except for the open items: the header rule of D3, which the implementer chose on 2026-11-30 under the maintainer's standing delegation and which departs from ruling 1B's wording, and D8 and D9, which wait for the maintainer. It closes the open details 32 and 34 of ADR 0007. Where it differs from ADR 0007's text, this ADR applies until ADR 0007 is rewritten.
+Status: Ratified by the maintainer on the answers below, 2026-11-29. The points D2, D3, D8, D9 and D10 were decided by the implementer on 2026-11-30, when the maintainer asked the implementer to decide them ("решай сам"). D3 and D8 depart from the wording of ruling 1B, and each of the five is marked where it applies. The maintainer can overturn any of them. This ADR closes the open details 32 and 34 of ADR 0007. Where it differs from ADR 0007's text, this ADR applies until ADR 0007 is rewritten.
 
 **Maintainer answers (2026-11-29, verbatim).**
 - Rule 12 (D3): keep rule 12 as written. Header selection reads no revision number. Two valid headers of the same key epoch are a header fork, which the user resolves; the device selects nothing until then. Rollback is detected by key epoch only, not by revision marks (ruling 1B). A header names the header it was built from, as a record names its parents. So a password change on top of a header is a successor, not a fork, and two headers built from the same parent are the fork. The protocol model does not pass under this rule yet (see D3). The committed model still selects by revision, so the CI gate checks the older rule until the open decision below is made.
@@ -8,7 +8,7 @@ Status: Ratified by the maintainer on the answers below, 2026-11-29, except for 
 - Unlock cache (keychain): not in v0.1 (ruling 4B). A password is needed at every launch. ADR 0005's M1 cache line is superseded for v0.1.
 - Gate (D5): the default run with one edit per device is the CI gate. The two-edit run is also required (ruling 5A), and the CI job `protocol-model-two-edits` runs it on the marker `[two-edit-model]` until it passes.
 
-**Update (implementer, 2026-11-30).** The answer on rule 12 describes the model as it stood on 2026-11-29. The model in `models/protocol` now selects a header by key epoch and parent links only, and it passes all five properties at one edit (D5). The ruling stands as written. The open decision it mentions, how a header fork is closed, is decided in D3 and waits for the maintainer.
+**Update (implementer, 2026-11-30).** The answer on rule 12 describes the model as it stood on 2026-11-29. The model in `models/protocol` now selects a header by key epoch and parent links only, and it passes the five properties of D5 at one edit. The ruling on rollback by key epoch only stands, and D8 applies it to manifests. The header fork rule, which the maintainer left open, is decided in D3.
 
 ## Context
 
@@ -23,24 +23,24 @@ Two further conflicts block protocol code.
 
 **D1. Re-encryption record ids are fresh and random (closes open detail 32).** ADR 0007 line 44 (Decided) says every record id is 16 random bytes, generated once and never derived from content. The derived id of open detail 32 is rejected. The model in `models/protocol/src/main.rs` now gives each re-encryption a fresh id, and a device writes at most one re-encryption of a record per epoch, which it checks by content: the only parent and the epoch. Two devices never write the same re-encryption, because each re-encrypts only its own records.
 
-**D2. Attempt ids are drawn per rotation attempt (open detail 34, partly closed).** The model's rule R3 draws an attempt id before a rotation writes its record. The record and the committed header carry it, and only records of the selected header's attempt count as heads. ADR 0007's header MAC scope (its line 348, Decided) does not cover the attempt id. Until it does, a rotation's attempt id is unauthenticated, so rotation code is not written. That change is a crypto-scope change for the maintainer.
+**D2. The header MAC covers the attempt id and the parent list (decided 2026-11-30; closes open detail 34).** Each rotation attempt draws a 16-byte attempt id before its record is written (rule R3). The header carries the attempt id, and the header MAC covers it, so the server cannot change which records count as heads. A password change carries the attempt id of the header it changes. The header MAC also covers the header id and the parent list (D10). This changes the MAC input, not the construction: it stays HMAC-SHA256 under the header MAC key (CLAUDE.md rule 1). ADR 0007's header MAC scope (its line 348) is superseded for this. The format change is Planned (M1); ARCHITECTURE section 5.1 states it.
 
-**D3. Header selection reads no revision (rule 12, ruling 1B), with the header rule below.** ADR 0007's D-SELECT, D-MARK and D-ORDER, which read `header_revision`, are replaced. The rule the model checks:
+**D3. Header selection reads no revision (rule 12). The header rule below is decided (2026-11-30). It departs from ruling 1B's wording.** ADR 0007's D-SELECT, D-MARK and D-ORDER, which read `header_revision`, are replaced. The rule, as the model checks it:
 
 1. Every header names its parents: the leaves its writer had seen when it committed (rule C). So one writer never leaves two of its own headers as leaves.
 2. A header is usable when it is visible and every header it names is usable, along the whole chain. A header whose ancestor is missing waits, as a record with a missing parent is PENDING (ADR 0007).
 3. A leaf is a usable header that no usable header names.
 4. The selected header is the leaf at the highest key epoch. Between leaves of that epoch, the one whose writer identifier sorts higher is selected. Identifiers compare as their 16 bytes, first byte first.
-5. The other leaves at that epoch are archived for the user. The archive is a local notice and is not an input to the selection.
+5. The other leaves at that epoch are archived for the user. The archive is a local notice, and it is not an input to the selection.
 6. A password does not choose the header. The selected header is opened with the password the user types. A lost password change is re-applied by hand.
 7. Two headers built from one parent at one epoch are a header fork. Rule 4 closes it.
 
-No `RollbackDetected` is returned for a header, and no high-water mark is kept for headers.
+No `RollbackDetected` is returned for a header, and no high-water mark is kept for headers. The rule reads `header_id`, `writer`, `parents` and `key_epoch` only.
 
-Why not the user's pick, which ruling 1B's wording implies ("the device selects nothing until the user resolves the fork"): two devices that let each user pick could pick different headers and never converge. The rule above is deterministic, so devices that see the same headers select the same one. This departs from ruling 1B's wording. The maintainer confirms this rule, or asks for the user's pick instead. That option would need a resolution header that names every leaf, and the model does not check it.
+Why this departs from ruling 1B. Ruling 1B says the device selects nothing until the user resolves a fork. Two devices that each wait for a user's pick would not converge on one header. The deterministic rule makes devices that see the same headers select the same one, and the user is still told which header was kept and can re-apply a lost change. If the maintainer prefers the user's pick, that is a resolution header that names every leaf. The model does not check it, so it would have to be modelled first.
 
 How the rule got here, kept so the reasons stay visible:
-- Fork rule B alone (the highest writer identifier among leaves, no naming of all leaves) passed the model at one edit. A review then found that one writer could keep two leaves, and the tie was broken by slot order. Rule 1 removes that case.
+- Fork rule B alone (the highest writer identifier among leaves, without naming every leaf) passed the model at one edit. A review then found that one writer could keep two leaves, and the tie was broken by slot order. Rule 1 removes that case.
 - Rule 1 without rule 2 failed `one_leaf_per_writer`: a device that saw a child but not its parent counted two leaves of one writer. Rule 2, applied along the whole chain, removes it.
 
 **D4. Record bytes are the encoding of the vault (Q1).** `betterm-sync` stores and returns the bytes of a record, a header and a manifest. It does not encode them. The vault encodes and decodes them with its existing codec, so there is one encoder. The `SyncBackend` operations take and return bytes, and `RecordEnvelope` stays the vault's type. `betterm-sync` has no dependency on `betterm-vault`, and `betterm-vault` depends on `betterm-sync`, so the direction does not change.
@@ -55,13 +55,13 @@ How the rule got here, kept so the reasons stay visible:
 
 What the model does not check, so no text may claim it:
 - Passwords and the unwrap of a header. A device's password is not modelled.
-- Rotation forks: two rotation headers built from one base, each with its own Vault Key (ADR 0006, item 9). A rotation fork can orphan the losing attempt's records, and the model cannot produce that state. Rotation code is not written until it is modelled.
+- Rotation forks: two rotation headers built from one base, each with its own Vault Key (ADR 0006, item 9). A rotation fork can orphan the losing attempt's records, and the model cannot produce that state. Rotation code stays blocked until it is modelled.
 - The archive and the user notice, beyond rule 5.
-- Manifests and the manifest rollback mark (D8).
+- Manifests. The model has none, so D8 is not checked by it.
 - Writer order: the model fixes DevA below DevB, while the real identifiers are random.
 - Two edits per device (below).
 
-The two-edit run (ruling 5A). The CI job `protocol-model-two-edits` runs on the marker `[two-edit-model]` in the head commit message, on a GitHub-hosted `ubuntu-latest` runner with 16 GB, and prints the peak memory. The commit that adds this ADR carries the marker. Until that run passes, the two-edit case is not checked, and no text may say it passed. The two-edit state count is not measured. The one-edit model reached 150 million states at 2.44 GB, so the two-edit space is likely much larger. If it exceeds the runner's memory, the next step is a symmetry or partial-order reduction that keeps every property, or a larger runner.
+The two-edit run (ruling 5A). The CI job `protocol-model-two-edits` runs on the marker `[two-edit-model]` in the head commit message, on a GitHub-hosted `ubuntu-latest` runner with 16 GB, and prints the peak memory. The commit that carries this ADR and the model at 13db93c carries the marker, and its run is in progress. Until that run passes, the two-edit case is not checked, and no text may say it passed. The one-edit model reached 150 million states at 2.44 GB, so the two-edit space is likely much larger. If it exceeds the runner's memory, the next step is a symmetry or partial-order reduction that keeps every property, or a larger runner.
 
 The model searches depth-first (`spawn_dfs`). On the earlier revision model at one edit, breadth-first peaked at 5.65 GB and depth-first at 0.61 GB, for the same 39,305,073 states. The visited set dominates the memory, at about 16 bytes a state.
 
@@ -69,18 +69,19 @@ The model searches depth-first (`spawn_dfs`). On the earlier revision model at o
 
 **D7. The record payload's revision copy is not checked (rule 12).** `Payload::check_against` used to reject a record whose payload copy of the revision differed from the envelope. That is a reject decision that reads a revision number, so the check no longer compares it. The envelope revision is under the AEAD associated data, so the copy adds no authenticity. The test `the_payload_revision_copy_is_not_checked` records the decision. Revisions remain in two places that decide nothing about acceptance: the merge numbers a resolved record as one more than the highest head (`settle.rs`), and the vault reports the revision of an item.
 
-**D8. The manifest rollback mark is open (for the maintainer).** ADR 0007 keeps a device high-water mark on the manifest sequence and returns `RollbackDetected` below it. Rule 12 bars sync decisions that read a revision number, and a manifest sequence is a counter of the same kind. Two options:
-1. Keep the sequence only as the `expected_sequence` write precondition, which rule 12 allows, and drop the manifest mark. A server could then replay an older manifest with a valid MAC, so THREAT_MODEL A4 would need a new mitigation.
-2. Keep the mark as a written exception to rule 12 for manifests, and state the replay threat it covers.
+**D8. Rollback is detected by key epoch only. The manifest rollback mark is removed (decided 2026-11-30; applies ruling 1B to manifests).** ADR 0007 kept a device high-water mark on the manifest sequence and returned `RollbackDetected` below it. Rule 12 bars sync decisions that read a revision number, and ruling 1B says rollback is detected by key epoch only, not by revision marks. A manifest sequence is a counter of the same kind, so its mark goes. The sequence stays only as the `expected_sequence` write precondition (`PreconditionFailed`), which rule 12 allows. The "older vault state" screen (DESIGN 5.14) cannot be triggered under this rule and is not built in v0.1.
 
-Until the maintainer rules, no manifest rollback code is written.
+Residual risk, stated plainly: a server that replays an older manifest of the current key epoch is not detected in v0.1. The replayed manifest's heads still exist on the backend, so the device would apply them. THREAT_MODEL A4 and I25 record this as a known gap. The alternative is an explicit exception to rule 12 for manifests, which the maintainer can choose. I did not take that exception on my own, because it changes a binding rule.
 
-**D9. Server header rejection (M2, open).** ARCHITECTURE sections 5.5 and 5.6, and ADRs 0005 and 0006, have the server reject a header write whose `header_revision` is not R + 1 with `400 invalid_write`. That is a rejection on a revision value, beyond `PreconditionFailed`. Option: express it as the `If-Match` precondition and return `412`. Or the maintainer grants an exception. The server is not built (M2).
+**D9. The server checks `If-Match` only (decided 2026-11-30; M2).** A header write is checked by `If-Match`, and the server returns `412` when it is stale. Rule 12 allows that. The server stores the header as sent. The header carries `header_revision` R + 1 under the header MAC. No decision reads that value, so a client that writes another value changes only its own ETag, and no rule is broken. The `400 invalid_write` rules for `write_action`, `key_epoch` and the recovery wrap stay. The revision check (400 for a revision that is not R + 1) is removed from ARCHITECTURE 5.5 and 5.6 and from ADRs 0005 and 0006.
+
+**D10. Header identity and parents (decided 2026-11-30; format Planned, M1).** D3 needs a stable identity for each header and a list of parents. Each header write gets a random 16-byte `header_id`. A header names its parents by `header_id`, and it carries its writer's 16-byte identifier and its `attempt_id` (D2). The folder file name becomes `headers/header-<header_id as 32 lowercase hex digits>`, in place of `header-<header_revision>-<writer>` (ADR 0007, line 285). A name built from the revision would make the revision the identity of a header, which is the wrong basis. `header_format_version` becomes 2. The local vault file has version 1, with no parents and no attempt id. v0.1 has no released vault files, so the local vault is re-created with the new version and its known-answer vectors are regenerated in the same change.
 
 ## Consequences
 
 - Permitted now: the folder accept rule on record bytes (D7 included), and the byte-level storage of records.
-- Header selection code may be written to D3 when the maintainer confirms the rule. Until then it is Planned (M1).
-- Not permitted until the maintainer rules: rotation, until rotation forks are modelled; the attempt id in the header MAC (D2); manifest rollback code (D8); the server's R + 1 rejection (D9); and any code that compares revisions.
+- Permitted under D3, once the header format of D10 exists: header selection code, which reads `header_id`, `writer`, `parents` and `key_epoch` and never `header_revision`.
+- Permitted under D8 and D9: manifest code that writes with the `expected_sequence` precondition and performs no rollback check, and server header writes checked by `If-Match`.
+- Not permitted: rotation code, until rotation forks are modelled (the model does not check them). Also not permitted: any code that compares revisions for a decision.
 - The one-edit run is the CI gate. The two-edit run is a manual check on the GitHub runner, with a memory note.
-- ADR 0007's open details 32 and 34 are closed as far as D1 and D2 go. Open details 33 and 35 are closed for headers by D3, pending the maintainer. The manifest part of open detail 33 stays open (D8).
+- ADR 0007's open details 32 and 34 are closed as far as D1 and D2 go. Open details 33 and 35 are closed by D3 and D8.

@@ -106,7 +106,7 @@ Status: Decided (ADR 0006), M2.
   3. **Upload.** `POST /v1/account/recovery/reset/registration` with the body `{"stage": "upload", "identifier": ..., "recovery_auth_key": ..., "staging_id": ..., "registration_upload": ...}`. The response is 204.
   4. **Commit.** `POST /v1/account/recovery/reset` with the body `{"identifier": ..., "recovery_auth_key": ..., "staging_id": ..., "header": <the new header>, "header_mac": ...}` and `If-Match: "R"`. The response is 204.
 - The server checks RecoveryAuthKey in constant time. A mismatch gets `401 recovery_failed`, the same as the recovery endpoint. The commit then applies, in one transaction, the staged registration, the new password wrap and the new header MAC, with `header_revision` set to R + 1. It revokes every session and every outstanding step-up token, deletes the staged registration, and returns no session.
-- The server refuses the commit with `412` if If-Match is stale, with `400 invalid_write` if `header_revision` is not R + 1 or if `key_epoch` or the recovery wrap differs from the stored one, and with `409 registration_missing` if the staged registration is missing or expired. The reset does not change the verifier, the Vault Key or the recovery wrap.
+- The server refuses the commit with `412` if If-Match is stale, with `400 invalid_write` if `key_epoch` or the recovery wrap differs from the stored one (the revision is not checked, ADR 0011, D9), and with `409 registration_missing` if the staged registration is missing or expired. The reset does not change the verifier, the Vault Key or the recovery wrap.
 - The reset is rate-limited like the recovery endpoint (ADR 0008).
 - This answers ARCHITECTURE section 14, question 3, for server accounts.
 
