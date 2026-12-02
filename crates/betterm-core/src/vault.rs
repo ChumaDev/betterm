@@ -8,6 +8,7 @@
 
 mod device;
 mod join;
+pub(crate) mod missing;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;

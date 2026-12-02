@@ -8,6 +8,7 @@ use super::Betterm;
 use super::folder::{FolderHeaderSync, FolderRecordSync};
 use super::folder_manifest::FolderManifestSync;
 use crate::error::CoreError;
+use crate::vault::missing::unix_now;
 
 /// The outcome of one folder sync pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,7 +33,7 @@ impl Betterm {
         let _gate = self.folder_gate.lock().await;
         let header = self.header_pass(backend).await?;
         let records = self.record_pass(backend).await?;
-        let manifest = self.manifest_pass(backend).await?;
+        let manifest = self.manifest_pass(backend, unix_now()).await?;
         Ok(FolderSyncPass {
             header,
             records,

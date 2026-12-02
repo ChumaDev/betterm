@@ -3,7 +3,9 @@
 //! the vault's heads are not the ones the newest manifest lists, it writes one manifest at the next sequence. No
 //! rollback mark is kept (ADR 0011, D8).
 
-use betterm_sync::{SyncBackend, SyncError};
+use betterm_sync::{RecordId, SyncBackend, SyncError};
+
+use crate::vault::missing::unix_now;
 
 use super::Betterm;
 use super::folder::folder_error;
@@ -13,7 +15,7 @@ use crate::error::{CoreError, ErrorCode};
 const MANIFEST_TRIES: u64 = 3;
 
 /// The outcome of one folder manifest sync.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderManifestSync {
     /// The sequence of the manifest this sync wrote, or `None` when the newest manifest already lists these heads.
     pub written: Option<u64>,
@@ -21,9 +23,11 @@ pub struct FolderManifestSync {
     pub pending: usize,
     /// Manifests that the folder holds for this epoch, and that do not verify. They are refused and not applied.
     pub refused: usize,
-    /// Heads that a current-epoch manifest lists and this vault does not hold (ADR 0007, Missing references). They
-    /// become an Integrity error after 24 hours, a rule that is Planned (M1).
+    /// Heads that a current-epoch manifest lists and this vault does not hold (ADR 0007, Missing references).
     pub missing: usize,
+    /// Missing heads that have been missing for 24 hours. They are an integrity error for their items, which are kept, not
+    /// deleted (ADR 0007, item 21). The count restarts only when the head stops being missing, and it survives a restart.
+    pub expired: Vec<RecordId>,
 }
 
 impl Betterm {
@@ -38,19 +42,32 @@ impl Betterm {
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderManifestSync, CoreError> {
+        self.folder_manifest_sync_at(backend, unix_now()).await
+    }
+
+    /// The manifest sync at `now`, in seconds since the epoch. The public entry passes the clock. The tests pass times to run
+    /// the 24-hour rule without waiting.
+    pub(crate) async fn folder_manifest_sync_at(
+        &self,
+        backend: &impl SyncBackend,
+        now: u64,
+    ) -> Result<FolderManifestSync, CoreError> {
         let _gate = self.folder_gate.lock().await;
-        self.manifest_pass(backend).await
+        self.manifest_pass(backend, now).await
     }
 
     /// The body of [`Betterm::folder_manifest_sync`]. The caller holds the folder gate.
     pub(super) async fn manifest_pass(
         &self,
         backend: &impl SyncBackend,
+        now: u64,
     ) -> Result<FolderManifestSync, CoreError> {
         let manifests = backend.get_manifests().await.map_err(folder_error)?;
         let check = self
             .vault
             .with_open(|vault| vault.check_manifests(&manifests).map_err(CoreError::from))?;
+        // The missing heads are recorded at this time, and the ones that have waited the whole limit are reported.
+        let expired = self.vault.update_missing(&check.missing, now)?;
 
         let written = if check.write_due {
             let first = match check.highest_sequence {
@@ -89,7 +106,8 @@ impl Betterm {
             written,
             pending: check.pending,
             refused: check.refused,
-            missing: check.missing,
+            missing: check.missing.len(),
+            expired,
         })
     }
 }

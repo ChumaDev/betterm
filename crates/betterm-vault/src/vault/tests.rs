@@ -1640,7 +1640,7 @@ fn a_manifest_round_trips_and_a_vault_writes_one_until_it_lists_its_heads() {
         .check_manifests(std::slice::from_ref(&first))
         .expect("check");
     assert_eq!(check.highest_sequence, Some(1));
-    assert_eq!((check.pending, check.missing), (0, 0));
+    assert_eq!((check.pending, check.missing.len()), (0, 0));
     assert!(
         !check.write_due,
         "the newest manifest lists exactly these heads"
@@ -1668,7 +1668,7 @@ fn a_manifest_of_a_later_epoch_is_pending_and_a_changed_one_is_an_integrity_erro
     let check = vault
         .check_manifests(&[later])
         .expect("a later epoch is not an error");
-    assert_eq!((check.pending, check.missing), (1, 0));
+    assert_eq!((check.pending, check.missing.len()), (1, 0));
     assert_eq!(
         check.highest_sequence, None,
         "a PENDING sequence is not authenticated, so it does not count"
@@ -1707,7 +1707,7 @@ fn a_head_a_manifest_lists_and_the_vault_does_not_hold_is_missing() {
         .expect("a writes a record b lacks");
     let manifest = a.seal_manifest(2).expect("seal");
     let check = b.check_manifests(&[manifest]).expect("check");
-    assert_eq!(check.missing, 1, "one listed head is not held");
+    assert_eq!(check.missing.len(), 1, "one listed head is not held");
     assert_eq!(check.pending, 0);
 }
 

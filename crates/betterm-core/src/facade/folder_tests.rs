@@ -870,3 +870,72 @@ async fn a_device_restores_in_the_folder_and_its_pass_publishes_a_verified_succe
         .expect("the new password opens the restored file");
     assert_eq!(reopened.list_hosts().len(), 1);
 }
+
+#[tokio::test]
+async fn a_head_that_stays_missing_for_a_day_is_reported_and_forgotten_once_it_arrives() {
+    // ADR 0007, item 21: a head that a manifest lists and this device lacks is reported after 24 hours, counted from the
+    // first pass that found it missing. The count is kept beside the vault file, and it stops when the head arrives.
+    let scratch_a = Scratch::new("missing-day-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("missing-day-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+    let backend_b = folder_as(&scratch_a, 0x32);
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_manifest_sync(&backend_a)
+        .await
+        .expect("the manifest reaches the folder, the record does not");
+
+    const DAY: u64 = 86_400;
+    let t0: u64 = 1_000_000;
+    let first = b
+        .folder_manifest_sync_at(&backend_b, t0)
+        .await
+        .expect("b checks");
+    assert_eq!((first.missing, first.expired.len()), (1, 0));
+    assert!(
+        scratch_b.path().join("vault.betterm.missing").exists(),
+        "the first-missing time is kept beside the vault"
+    );
+
+    let almost = b
+        .folder_manifest_sync_at(&backend_b, t0 + DAY - 1)
+        .await
+        .expect("b checks again");
+    assert!(almost.expired.is_empty(), "not yet a day");
+
+    let day = b
+        .folder_manifest_sync_at(&backend_b, t0 + DAY)
+        .await
+        .expect("b checks after a day");
+    assert_eq!(day.expired.len(), 1, "a day has passed");
+
+    a.folder_record_sync(&backend_a)
+        .await
+        .expect("a pushes its record");
+    b.folder_record_sync(&backend_b).await.expect("b pulls it");
+    let arrived = b
+        .folder_manifest_sync_at(&backend_b, t0 + 2 * DAY)
+        .await
+        .expect("b checks once the head is here");
+    assert_eq!((arrived.missing, arrived.expired.len()), (0, 0));
+    assert_eq!(
+        std::fs::read_to_string(scratch_b.path().join("vault.betterm.missing")).expect("read"),
+        "",
+        "the count is forgotten"
+    );
+}

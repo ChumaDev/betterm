@@ -10,9 +10,6 @@ use betterm_sync::WriterId;
 
 use super::*;
 
-/// The writer identifier is 16 bytes, written as 32 lowercase hex digits and a newline.
-const WRITER_HEX_LEN: usize = 32;
-
 impl VaultSlot {
     /// This device's writer identifier. It is created on first use, and kept in `<vault file>.writer`.
     ///
@@ -39,10 +36,7 @@ fn writer_path(vault: Option<&Path>) -> Result<PathBuf, CoreError> {
 /// Creates the writer file without replacing one. A file that appears in the meantime holds the writer to use.
 fn create_writer(path: &Path) -> Result<WriterId, CoreError> {
     let writer = betterm_vault::new_writer().map_err(CoreError::from)?;
-    let mut text = String::with_capacity(WRITER_HEX_LEN + 1);
-    for byte in writer.as_bytes() {
-        let _ = write!(text, "{byte:02x}");
-    }
+    let mut text = to_hex(writer.as_bytes());
     text.push('\n');
     let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
         Ok(file) => file,
@@ -59,16 +53,28 @@ fn create_writer(path: &Path) -> Result<WriterId, CoreError> {
 }
 
 fn parse_writer(text: &str) -> Result<WriterId, CoreError> {
-    if text.len() != WRITER_HEX_LEN || !text.is_ascii() {
-        return Err(CoreError::of(ErrorCode::VaultIntegrity));
+    from_hex16(text)
+        .map(WriterId::from_bytes)
+        .ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))
+}
+
+/// Lowercase hex of `bytes`.
+pub(crate) fn to_hex(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
+}
+
+/// The 16 bytes of 32 lowercase hex digits, or `None` for anything else.
+pub(crate) fn from_hex16(text: &str) -> Option<[u8; 16]> {
+    if text.len() != 32 || !text.is_ascii() {
+        return None;
     }
     let mut bytes = [0u8; 16];
     for (index, byte) in bytes.iter_mut().enumerate() {
-        let pair = text
-            .get(index * 2..index * 2 + 2)
-            .ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))?;
-        *byte =
-            u8::from_str_radix(pair, 16).map_err(|_| CoreError::of(ErrorCode::VaultIntegrity))?;
+        *byte = u8::from_str_radix(text.get(index * 2..index * 2 + 2)?, 16).ok()?;
     }
-    Ok(WriterId::from_bytes(bytes))
+    Some(bytes)
 }

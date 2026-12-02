@@ -31,8 +31,8 @@ pub struct ManifestCheck {
     /// Current-epoch manifests that do not decrypt or have the wrong layout. They are refused, and the check goes on
     /// (ADR 0007, Integrity errors).
     pub refused: usize,
-    /// Heads that a current-epoch manifest lists and this vault does not hold (ADR 0007, Missing references).
-    pub missing: usize,
+    /// Heads that a current-epoch manifest lists and this vault does not hold, sorted (ADR 0007, Missing references).
+    pub missing: Vec<RecordId>,
     /// True when this device should write a manifest now: one of its heads is listed by no current-epoch manifest (ADR
     /// 0011, D11).
     pub write_due: bool,
@@ -112,7 +112,12 @@ impl Vault {
             .flat_map(|(_, entries)| entries.iter().flat_map(|(_, heads)| heads.iter().copied()))
             .collect();
         let held: HashSet<RecordId> = self.records.iter().map(|record| record.record_id).collect();
-        let missing = listed.iter().filter(|id| !held.contains(id)).count();
+        let mut missing: Vec<RecordId> = listed
+            .iter()
+            .filter(|id| !held.contains(id))
+            .copied()
+            .collect();
+        missing.sort_by_key(|id| id.0);
         let write_due = self
             .manifest_entries()
             .iter()
