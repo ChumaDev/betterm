@@ -13,6 +13,9 @@ impl VaultSlot {
         new_password: SecretString,
     ) -> Result<(), CoreError> {
         let path = self.existing_path()?;
+        if path.exists() {
+            return Err(CoreError::of(ErrorCode::VaultExists));
+        }
         let writer = self.device_writer()?;
         let mut open = locked(&self.open);
         *open = Some(
@@ -20,6 +23,16 @@ impl VaultSlot {
                 .map_err(open_error)?,
         );
         Ok(())
+    }
+
+    /// The folder header file of the vault at the configured path, for the recovery code. See
+    /// `betterm_vault::Vault::folder_header_of_file`.
+    pub(crate) fn folder_header_of_file(
+        &self,
+        recovery_code: &SecretString,
+    ) -> Result<(betterm_sync::HeaderId, Vec<u8>), CoreError> {
+        let path = self.existing_path()?;
+        Vault::folder_header_of_file(path, recovery_code).map_err(open_error)
     }
 
     /// Restores the vault at the configured path with the recovery code, naming every leaf that the folder's headers show.
@@ -31,6 +44,9 @@ impl VaultSlot {
         new_password: SecretString,
     ) -> Result<(), CoreError> {
         let path = self.existing_path()?;
+        if !path.exists() {
+            return Err(CoreError::of(ErrorCode::VaultAbsent));
+        }
         let writer = self.device_writer()?;
         let mut open = locked(&self.open);
         *open = Some(

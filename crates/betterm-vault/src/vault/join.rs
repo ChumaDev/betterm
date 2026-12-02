@@ -5,7 +5,7 @@
 use betterm_crypto::RecoveryKey;
 use betterm_sync::{HeaderId, HeaderMeta, Selection, WriterId, leaf_ids, select_header};
 
-use super::slots::{unwrap_slot, verify_header};
+use super::slots::{seal_header, unwrap_slot, verify_header};
 use super::*;
 use crate::file::{self, VaultFile};
 
@@ -47,9 +47,37 @@ impl Vault {
         Self::restore_with_key(path, file, recovery_key, new_password, writer, leaves, true)
     }
 
-    /// Restores the vault file at `path` with the recovery code, in the context of a folder. The successor names every leaf
-    /// that the folder's verified headers and this file's own header show (ADR 0011, D3 rule 1). Without the folder, a
-    /// password change names only this file's header, and a fork the device did not see stays open.
+    /// The folder header file of the vault file at `path`: its header, sealed for a count of zero, under the id that names the
+    /// file. The recovery code unwraps the vault key that the seal needs. A device publishes this before it restores in a
+    /// folder, so that the successor never names a header that no other device can fetch (ADR 0011, D3).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`VaultError::RecoveryInvalid`] when the code does not open the file, and the I/O and format errors of reading it.
+    pub fn folder_header_of_file(
+        path: &Path,
+        recovery_code: &SecretString,
+    ) -> Result<(HeaderId, Vec<u8>), VaultError> {
+        let file = file::parse(&file::read(path)?)?;
+        let recovery_key =
+            decode_recovery_key(recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
+        let vault_key = unwrap_slot(
+            recovery_key.expose_bytes(),
+            SLOT_LABEL_RECOVERY,
+            &file.header,
+            &file.header.recovery_wrap,
+        )
+        .map_err(|_| VaultError::RecoveryInvalid)?;
+        let mut header = file.header;
+        seal_header(&vault_key, &mut header, 0)?;
+        Ok((header.header_id, file::encode_header(&header)?))
+    }
+
+    /// Restores the vault file at `path` with the recovery code, in the context of a folder. The successor names the leaves
+    /// that the folder's verified headers show (ADR 0011, D3 rule 1). A header of this file that the folder does not hold is
+    /// not named: a parent that no other device can fetch would leave the successor waiting for ever. When the folder holds
+    /// no verified header, the successor names this file's header. Without the folder, a password change names only this
+    /// file's header.
     ///
     /// # Errors
     ///
@@ -65,14 +93,20 @@ impl Vault {
         let recovery_key =
             decode_recovery_key(&recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
         drop(recovery_code);
-        let mut metas = vec![file.header.selection_meta()];
-        for (meta, _) in verified_folder_headers(folder_headers, &recovery_key) {
-            // A header this file already has, which the folder also holds, is counted once.
-            if !metas.iter().any(|known| known.id == meta.id) {
-                metas.push(meta);
-            }
-        }
-        let leaves = leaf_ids(&metas).map_err(|_| VaultError::Integrity)?;
+        let metas: Vec<HeaderMeta> = verified_folder_headers(folder_headers, &recovery_key)
+            .into_iter()
+            .map(|(meta, _)| meta)
+            .collect();
+        let folder_leaves = if metas.is_empty() {
+            Vec::new()
+        } else {
+            leaf_ids(&metas).map_err(|_| VaultError::Integrity)?
+        };
+        let leaves = if folder_leaves.is_empty() {
+            vec![file.header.header_id]
+        } else {
+            folder_leaves
+        };
         Self::restore_with_key(
             path,
             file,

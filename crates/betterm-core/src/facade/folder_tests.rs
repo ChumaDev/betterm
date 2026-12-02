@@ -1027,3 +1027,53 @@ async fn a_configured_sync_folder_serves_the_sync_join_and_restore_without_namin
         "no folder set: nothing can be reached"
     );
 }
+
+#[tokio::test]
+async fn a_restore_in_the_folder_publishes_the_local_header_it_names() {
+    // ADR 0011, D3: a device whose header the folder does not hold publishes it first. The successor then names a header that
+    // every other device can fetch, and no device waits for a parent that is not there.
+    let scratch_a = Scratch::new("publish-first-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    let backend_a = folder_as(&scratch_a, 0x31);
+    assert!(backend_a.list_headers().await.expect("list").is_empty());
+
+    let scratch_b = Scratch::new("publish-first-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.restore_vault_in_folder(
+        &folder_as(&scratch_a, 0x32),
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+    )
+    .await
+    .expect("b restores in the folder");
+    assert_eq!(
+        backend_a.list_headers().await.expect("list").len(),
+        1,
+        "b's header is in the folder; its successor is published by the next pass"
+    );
+
+    let pass = b
+        .folder_sync_pass(&folder_as(&scratch_a, 0x32))
+        .await
+        .expect("b's pass");
+    assert!(pass.header.refused.is_empty(), "every header verifies");
+    assert_eq!(
+        backend_a.list_headers().await.expect("list").len(),
+        2,
+        "the successor is published now"
+    );
+    let seen_by_a = a
+        .folder_header_sync(&backend_a)
+        .await
+        .expect("a sees the folder");
+    assert_eq!(
+        seen_by_a.selected, pass.header.selected,
+        "both devices select the same header"
+    );
+    assert!(seen_by_a.refused.is_empty());
+}

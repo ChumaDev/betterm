@@ -2,8 +2,8 @@
 //! it is not part of the vault file, which is copied between devices. The first use creates it.
 
 use std::fmt::Write as _;
-use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use betterm_sync::WriterId;
@@ -33,26 +33,34 @@ fn writer_path(vault: Option<&Path>) -> Result<PathBuf, CoreError> {
     Ok(PathBuf::from(name))
 }
 
-/// Creates the writer file without replacing one. A file that appears in the meantime holds the writer to use.
+/// Creates the writer file without replacing one. The text is written to a temporary file first, and the file is linked
+/// into place, so a crash leaves either no file or the whole writer. A file that appears in the meantime holds the writer to use.
 fn create_writer(path: &Path) -> Result<WriterId, CoreError> {
     let writer = betterm_vault::new_writer().map_err(CoreError::from)?;
     let mut text = to_hex(writer.as_bytes());
     text.push('\n');
-    let mut file = match OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(file) => file,
+    let mut temp_name = path.as_os_str().to_owned();
+    temp_name.push(".tmp");
+    let temp = PathBuf::from(temp_name);
+    let _ = fs::remove_file(&temp);
+    let written = fs::write(&temp, text.as_bytes()).map_err(|_| CoreError::of(ErrorCode::VaultIo));
+    let linked = written.and_then(|()| match fs::hard_link(&temp, path) {
+        Ok(()) => Ok(writer),
         Err(error) if error.kind() == ErrorKind::AlreadyExists => {
             let text = fs::read_to_string(path).map_err(|_| CoreError::of(ErrorCode::VaultIo))?;
-            return parse_writer(text.trim());
+            parse_writer(text.trim())
         }
-        Err(_) => return Err(CoreError::of(ErrorCode::VaultIo)),
-    };
-    file.write_all(text.as_bytes())
-        .and_then(|()| file.sync_all())
-        .map_err(|_| CoreError::of(ErrorCode::VaultIo))?;
-    Ok(writer)
+        Err(_) => Err(CoreError::of(ErrorCode::VaultIo)),
+    });
+    let _ = fs::remove_file(&temp);
+    linked
 }
 
 fn parse_writer(text: &str) -> Result<WriterId, CoreError> {
+    // `from_str_radix` accepts a sign, so every character is checked as a hex digit first.
+    if !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(CoreError::of(ErrorCode::VaultIntegrity));
+    }
     from_hex16(text)
         .map(WriterId::from_bytes)
         .ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))
@@ -69,7 +77,7 @@ pub(crate) fn to_hex(bytes: &[u8]) -> String {
 
 /// The 16 bytes of 32 lowercase hex digits, or `None` for anything else.
 pub(crate) fn from_hex16(text: &str) -> Option<[u8; 16]> {
-    if text.len() != 32 || !text.is_ascii() {
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
     let mut bytes = [0u8; 16];

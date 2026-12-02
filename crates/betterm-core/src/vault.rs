@@ -114,6 +114,9 @@ impl VaultSlot {
         new_password: SecretString,
     ) -> Result<(), CoreError> {
         let path = self.existing_path()?;
+        if !path.exists() {
+            return Err(CoreError::of(ErrorCode::VaultAbsent));
+        }
         let writer = self.device_writer()?;
         let mut open = locked(&self.open);
         *open =

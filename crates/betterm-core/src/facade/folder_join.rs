@@ -45,7 +45,19 @@ impl Betterm {
         new_password: SecretString,
     ) -> Result<(), CoreError> {
         let _gate = self.folder_gate.lock().await;
-        let headers = self.folder_headers(backend).await?;
+        // This device's header goes to the folder first, so that the successor never names a header the folder lacks.
+        let (id, bytes) = self.vault.folder_header_of_file(&recovery_code)?;
+        let mut headers = self.folder_headers(backend).await?;
+        if !headers
+            .iter()
+            .any(|known| betterm_vault::Vault::folder_header_id(known) == Some(id))
+        {
+            backend
+                .put_header(id, &bytes, 0)
+                .await
+                .map_err(folder_error)?;
+            headers.push(bytes);
+        }
         self.vault
             .restore_in_folder(&headers, recovery_code, new_password)
     }
