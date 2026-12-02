@@ -9,7 +9,7 @@ use tokio::sync::Notify;
 
 use super::Betterm;
 use super::folder_pass::FolderSyncPass;
-use super::sync_retry::{Next, RetryPolicy, decide};
+use super::sync_retry::{Next, RetryPolicy, decide, decide_missing};
 use crate::error::{CoreError, ErrorCode};
 
 /// The longest a pass may run before the timer counts it as unreachable (ADR 0011, D12). A folder that stops answering
@@ -22,6 +22,7 @@ pub struct FolderSyncTimer {
     idle: Duration,
     seed: u64,
     retries: u32,
+    missing_retries: u32,
     pass_deadline: Duration,
     wake: Arc<Notify>,
 }
@@ -48,6 +49,7 @@ impl FolderSyncTimer {
             idle,
             seed,
             retries: 0,
+            missing_retries: 0,
             pass_deadline: PASS_DEADLINE,
             wake: Arc::new(Notify::new()),
         }
@@ -87,9 +89,23 @@ impl FolderSyncTimer {
                 Ok(outcome) => outcome,
                 Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
             };
-        let failure = outcome.as_ref().err().map(CoreError::code);
-        let (next, retries) = decide(self.policy, failure, self.retries, self.seed);
+        // A failed pass follows the rule for an unreachable folder. A pass that succeeded but left a head missing waits on
+        // its own count, and a pass with nothing missing ends both counts (ADR 0007, item 21).
+        let (next, retries, missing_retries) = match &outcome {
+            Err(error) => {
+                let (next, retries) =
+                    decide(self.policy, Some(error.code()), self.retries, self.seed);
+                (next, retries, 0)
+            }
+            Ok(pass) if pass.manifest.missing > 0 => {
+                let (next, missing_retries) =
+                    decide_missing(self.policy, self.missing_retries, self.seed);
+                (next, 0, missing_retries)
+            }
+            Ok(_) => (Next::Idle, 0, 0),
+        };
         self.retries = retries;
+        self.missing_retries = missing_retries;
         let wait = match next {
             Next::Retry(delay) => delay,
             Next::Idle => self.idle,

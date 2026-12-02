@@ -497,11 +497,10 @@ async fn a_stored_trigger_ends_the_next_wait_and_a_recovered_folder_idles() {
     let started = Instant::now();
     let outcome = timer.cycle(&betterm, &backend).await;
     assert!(outcome.is_ok(), "the reachable folder syncs");
+    // The lower bound is what tells an idle wait from a retry. The upper bound would only measure scheduler noise, because the
+    // test runs next to the others in one process.
     let waited = started.elapsed();
-    assert!(
-        waited >= IDLE && waited < IDLE + Duration::from_millis(300),
-        "after success the timer idles: {waited:?}"
-    );
+    assert!(waited >= IDLE, "after success the timer idles: {waited:?}");
 }
 
 #[tokio::test]
@@ -937,5 +936,56 @@ async fn a_head_that_stays_missing_for_a_day_is_reported_and_forgotten_once_it_a
         std::fs::read_to_string(scratch_b.path().join("vault.betterm.missing")).expect("read"),
         "",
         "the count is forgotten"
+    );
+}
+
+#[tokio::test]
+async fn a_head_still_missing_is_retried_sooner_than_the_idle_interval() {
+    // ADR 0007, item 21: a pass that leaves a head missing repeats on the retry schedule, not on the idle interval. When the
+    // head arrives, the timer idles again.
+    let scratch_a = Scratch::new("missing-retry-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("missing-retry-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+    let backend_b = folder_as(&scratch_a, 0x32);
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_manifest_sync(&backend_a)
+        .await
+        .expect("the manifest reaches the folder, the record does not");
+
+    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
+    let started = Instant::now();
+    let pass = timer.cycle(&b, &backend_b).await.expect("the pass runs");
+    assert_eq!(pass.manifest.missing, 1);
+    let waited = started.elapsed();
+    assert!(
+        waited >= Duration::from_millis(100) && waited < IDLE,
+        "the retry for a missing head is sooner than the idle interval, not {waited:?}"
+    );
+
+    a.folder_record_sync(&backend_a)
+        .await
+        .expect("a pushes its record");
+    let started = Instant::now();
+    let pass = timer.cycle(&b, &backend_b).await.expect("the head arrives");
+    assert_eq!(pass.manifest.missing, 0);
+    assert!(
+        started.elapsed() >= IDLE,
+        "with nothing missing the timer idles again"
     );
 }

@@ -51,6 +51,18 @@ pub fn spread_for(seed: u64, retry: u32) -> u64 {
     seed ^ u64::from(retry).wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
 
+/// The step after a pass that succeeded but left a head missing (ADR 0007, item 21). The waits follow the same rule as the
+/// retries of an unreachable folder. When the bound is used up, the count starts again after the idle interval. A head that
+/// stays missing for 24 hours is reported by the manifest pass (ADR 0011, D14), so the wait itself has no other end.
+#[must_use]
+pub fn decide_missing(policy: RetryPolicy, retries: u32, seed: u64) -> (Next, u32) {
+    let retry = retries.saturating_add(1);
+    match policy.delay(retry) {
+        Some(delay) => (Next::Retry(jittered(delay, spread_for(seed, retry))), retry),
+        None => (Next::Idle, 0),
+    }
+}
+
 /// What the timer does after a pass.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Next {
