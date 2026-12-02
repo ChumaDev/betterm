@@ -1914,3 +1914,51 @@ fn a_damaged_record_is_an_integrity_error_even_when_its_parent_is_missing() {
         AcceptOutcome::Pending
     );
 }
+
+#[test]
+fn a_restore_in_a_folder_names_every_leaf_the_folder_shows() {
+    // ADR 0011, D3 rule 1: two devices restored from one header, so the folder holds two children of it. A device that
+    // restores with both in view names both, and the fork is closed by its successor. A restore without the folder names
+    // only its own header, which the test above covers.
+    let dir = TestDir::new("restore-leaves");
+    let path_a = dir.vault_path();
+    let (a, code) = Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let (_a_id, a_folder) = a.folder_header().expect("folder header");
+
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy");
+    let b = Vault::restore(
+        &path_b,
+        secret(code.expose_secret()),
+        secret("b password"),
+        WriterId::from_bytes([0xB0; 16]),
+    )
+    .expect("b restores");
+    let (b_id, b_folder) = b.folder_header().expect("b's folder header");
+
+    let path_d = dir.other_path("d.bmv");
+    fs::copy(&path_a, &path_d).expect("copy");
+    let d = Vault::restore(
+        &path_d,
+        secret(code.expose_secret()),
+        secret("d password"),
+        WriterId::from_bytes([0xD0; 16]),
+    )
+    .expect("d restores");
+    let (d_id, d_folder) = d.folder_header().expect("d's folder header");
+
+    let path_c = dir.other_path("c.bmv");
+    fs::copy(&path_a, &path_c).expect("copy");
+    let c = Vault::restore_with_folder_headers(
+        &path_c,
+        &[a_folder, b_folder, d_folder],
+        secret(code.expose_secret()),
+        secret("c password"),
+        WriterId::from_bytes([0xC0; 16]),
+    )
+    .expect("c restores in the folder");
+    let mut leaves = vec![b_id, d_id];
+    leaves.sort();
+    assert_eq!(c.header.parents, leaves, "c names both leaves it saw");
+    assert_eq!(c.header.writer, WriterId::from_bytes([0xC0; 16]));
+}

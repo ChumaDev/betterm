@@ -27,6 +27,21 @@ impl Vault {
         password: SecretString,
         kdf: KdfParams,
     ) -> Result<(Self, RecoveryCode), VaultError> {
+        Self::create_with_writer(path, password, kdf, new_writer()?)
+    }
+
+    /// Creates a vault whose first header is written by `writer`, the device that creates it (ADR 0011, D2). The costs
+    /// are as `create_with_kdf`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vault::create_with_kdf`].
+    pub fn create_with_writer(
+        path: &Path,
+        password: SecretString,
+        kdf: KdfParams,
+        writer: WriterId,
+    ) -> Result<(Self, RecoveryCode), VaultError> {
         if file::exists(path)? {
             return Err(VaultError::AlreadyExists);
         }
@@ -42,7 +57,7 @@ impl Vault {
         let mut header = HeaderState {
             vault_id,
             header_id: HeaderId(random_array::<16>()?),
-            writer: WriterId::from_bytes(random_array::<16>()?),
+            writer,
             // The genesis header is not a rotation attempt, so it carries the zero id (ADR 0011, D2).
             attempt_id: [0; ATTEMPT_ID_LEN],
             parents: Vec::new(),

@@ -552,7 +552,6 @@ async fn a_clean_device_joins_with_the_recovery_code_and_pulls_every_record() {
         &folder_as(&scratch_a, 0x32),
         SecretString::new(code.expose_secret().to_owned()),
         SecretString::new(JOINED_PASSWORD.to_owned()),
-        WriterId::from_bytes([0x32; 16]),
     )
     .await
     .expect("b joins");
@@ -589,7 +588,6 @@ async fn a_recovery_code_of_another_vault_joins_nothing_and_writes_no_file() {
             &folder_as(&scratch_a, 0x32),
             SecretString::new(other_code.expose_secret().to_owned()),
             SecretString::new(JOINED_PASSWORD.to_owned()),
-            WriterId::from_bytes([0x32; 16]),
         )
         .await
         .err()
@@ -616,7 +614,6 @@ async fn a_junk_header_in_the_folder_is_refused_and_the_join_still_works() {
         &folder_as(&scratch_a, 0x32),
         SecretString::new(code.expose_secret().to_owned()),
         SecretString::new(JOINED_PASSWORD.to_owned()),
-        WriterId::from_bytes([0x32; 16]),
     )
     .await
     .expect("b joins past the junk");
@@ -791,7 +788,6 @@ async fn a_join_ignores_a_copy_of_a_header_under_another_name() {
         &folder_as(&scratch_a, 0x32),
         SecretString::new(code.expose_secret().to_owned()),
         SecretString::new(JOINED_PASSWORD.to_owned()),
-        WriterId::from_bytes([0x32; 16]),
     )
     .await
     .expect("the join ignores the copy and goes on");
@@ -824,4 +820,53 @@ async fn a_manifest_name_taken_by_another_file_is_skipped_for_the_next_sequence(
         2,
         "the file that took the name is still there"
     );
+}
+
+#[test]
+fn the_device_writer_is_created_once_beside_the_vault_and_differs_between_devices() {
+    // ADR 0011, D2 and D3: one writer per device. It is local state, kept beside the vault file, and it is not in the vault.
+    let scratch_a = Scratch::new("device-writer-a");
+    let a = unlocked(&scratch_a);
+    let first = a.device_writer().expect("created");
+    assert_eq!(a.device_writer().expect("kept"), first);
+    assert!(scratch_a.path().join("vault.betterm.writer").exists());
+
+    let scratch_b = Scratch::new("device-writer-b");
+    let b = unlocked(&scratch_b);
+    assert_ne!(b.device_writer().expect("created"), first);
+}
+
+#[tokio::test]
+async fn a_device_restores_in_the_folder_and_its_pass_publishes_a_verified_successor() {
+    let scratch_a = Scratch::new("restore-folder-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend).await.expect("a publishes");
+
+    let scratch_b = Scratch::new("restore-folder-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.restore_vault_in_folder(
+        &folder_as(&scratch_a, 0x32),
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+    )
+    .await
+    .expect("b restores in the folder");
+    let pass = b
+        .folder_sync_pass(&folder_as(&scratch_a, 0x32))
+        .await
+        .expect("b publishes the successor");
+    assert!(pass.header.refused.is_empty(), "the successor verifies");
+
+    let reopened = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    reopened
+        .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))
+        .expect("the new password opens the restored file");
+    assert_eq!(reopened.list_hosts().len(), 1);
 }

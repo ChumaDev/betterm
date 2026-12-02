@@ -6,6 +6,7 @@
 //!
 //! The vault path is set at construction. It is never logged, and no error or view carries it (CLAUDE.md rule 5).
 
+mod device;
 mod join;
 
 use std::path::{Path, PathBuf};
@@ -13,7 +14,6 @@ use std::sync::Mutex;
 
 use betterm_crypto::KdfParams;
 use betterm_secret::SecretString;
-use betterm_sync::WriterId;
 use betterm_vault::{RecoveryCode, Vault, VaultError};
 use serde::Serialize;
 
@@ -72,8 +72,9 @@ impl VaultSlot {
             .path
             .as_deref()
             .ok_or_else(|| CoreError::of(ErrorCode::VaultIo))?;
+        let writer = self.device_writer()?;
         let (vault, code) =
-            Vault::create_with_kdf(path, password, self.kdf).map_err(CoreError::from)?;
+            Vault::create_with_writer(path, password, self.kdf, writer).map_err(CoreError::from)?;
         *open = Some(vault);
         Ok(code)
     }
@@ -109,10 +110,10 @@ impl VaultSlot {
         &self,
         recovery_code: SecretString,
         new_password: SecretString,
-        writer: WriterId,
     ) -> Result<(), CoreError> {
-        let mut open = locked(&self.open);
         let path = self.existing_path()?;
+        let writer = self.device_writer()?;
+        let mut open = locked(&self.open);
         *open =
             Some(Vault::restore(path, recovery_code, new_password, writer).map_err(open_error)?);
         Ok(())

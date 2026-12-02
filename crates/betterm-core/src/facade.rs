@@ -119,6 +119,16 @@ impl Betterm {
         }
     }
 
+    /// This device's writer identifier (ADR 0011, D2 and D3), created on first use beside the vault file. A folder backend
+    /// that writes this device's manifests is built with it.
+    ///
+    /// # Errors
+    ///
+    /// Returns `vault-io` when the writer file cannot be read or written, and `vault-integrity` when it holds no writer.
+    pub fn device_writer(&self) -> Result<betterm_sync::WriterId, CoreError> {
+        self.vault.device_writer()
+    }
+
     /// Takes the session event receiver. It returns `Some` once, and the shell forwards events into it. The
     /// receiver must be drained: while it is full, output waits.
     #[must_use]
