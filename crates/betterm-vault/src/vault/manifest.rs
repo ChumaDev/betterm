@@ -47,7 +47,7 @@ enum Opened {
 
 impl Vault {
     /// The items and their heads, sorted by item id: what a manifest of this vault lists.
-    fn manifest_entries(&self) -> Entries {
+    pub(super) fn manifest_entries(&self) -> Entries {
         let mut entries: Entries = self
             .entries
             .iter()

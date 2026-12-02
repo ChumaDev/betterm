@@ -1962,3 +1962,58 @@ fn a_restore_in_a_folder_names_every_leaf_the_folder_shows() {
     assert_eq!(c.header.parents, leaves, "c names both leaves it saw");
     assert_eq!(c.header.writer, WriterId::from_bytes([0xC0; 16]));
 }
+
+#[test]
+fn the_heads_a_manifest_lists_are_the_heads_of_the_merge_definition_on_forked_histories() {
+    // CLAUDE.md rule 3: the heads that the index keeps, and that manifests seal, follow the definition of `merge::heads`. The
+    // histories fork: two devices update the same items, and one device accepts the other's records.
+    let mut rng = Rng(0x5EED_0001);
+    for round in 0..3 {
+        let dir = TestDir::new(&format!("heads-property-{round}"));
+        let path_a = dir.vault_path();
+        let (mut a, _code) =
+            Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+        for seed in 1..=3u8 {
+            a.put_host(host_with(seed, 22)).expect("a's first records");
+        }
+        let path_b = dir.other_path("b.bmv");
+        fs::copy(&path_a, &path_b).expect("copy");
+        let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open the copy");
+        for _ in 0..4 {
+            let seed = 1 + rng.below(3) as u8;
+            b.put_host(host_with(seed, 2222 + rng.below(100) as u16))
+                .expect("b updates an item");
+        }
+        for _ in 0..3 {
+            let seed = 1 + rng.below(3) as u8;
+            a.put_host(host_with(seed, 3333 + rng.below(100) as u16))
+                .expect("a updates the same items, so they fork");
+        }
+        for (_, bytes) in b.record_bytes().expect("b's records") {
+            a.accept_record_bytes(&bytes).expect("a accepts b's record");
+        }
+
+        let entries = a.manifest_entries();
+        assert!(
+            entries.iter().any(|(_, heads)| heads.len() > 1),
+            "the history forks, so an item has two heads"
+        );
+        for (item_id, heads) in &entries {
+            let payloads: Vec<Payload> = a
+                .records
+                .iter()
+                .filter_map(|envelope| {
+                    index::open_record(&a.vault_key, &a.header.vault_id, envelope).ok()
+                })
+                .filter(|payload| payload.item_id == *item_id)
+                .collect();
+            let mut merged =
+                crate::merge::heads(*item_id, &payloads).expect("the merge definition");
+            merged.sort_by_key(|id| id.0);
+            assert_eq!(
+                heads, &merged,
+                "round {round}: the index heads are the merge heads"
+            );
+        }
+    }
+}
