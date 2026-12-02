@@ -56,6 +56,13 @@ impl Betterm {
         })
     }
 
+    /// Takes the folder gate for at most the pass deadline (ADR 0011, D12). A caller that waits past it gets `unreachable`.
+    pub(super) async fn gate_within(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, CoreError> {
+        tokio::time::timeout(self.pass_deadline, self.folder_gate.lock())
+            .await
+            .map_err(|_elapsed| CoreError::of(ErrorCode::Unreachable))
+    }
+
     /// Runs `work` for at most the pass deadline. A call that the deadline cuts is not stopped (ARCHITECTURE section 10).
     pub(super) async fn within_deadline<T>(
         &self,

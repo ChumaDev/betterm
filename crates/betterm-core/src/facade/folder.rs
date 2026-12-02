@@ -2,6 +2,8 @@
 //! header the folder holds, verifies each one, and selects among the verified headers. Nothing is applied: the vault
 //! state does not change. Record sync is in `folder_records`, and the pass that runs them in order is in `folder_pass`.
 
+use std::collections::HashSet;
+
 use betterm_sync::{HeaderId, SelectError, Selection, SyncBackend, SyncError, select_header};
 
 use super::Betterm;
@@ -17,8 +19,8 @@ pub struct FolderHeaderSync {
 }
 
 impl Betterm {
-    /// Publishes the kept headers and the open vault's current header to `backend`, verifies every header the backend
-    /// holds, and selects among the verified headers (ADR 0011, D3).
+    /// Puts the stored headers the folder lacks and this vault's current header, verifies every header the backend holds,
+    /// and selects among the verified headers (ADR 0011, D3).
     ///
     /// # Errors
     ///
@@ -37,41 +39,58 @@ impl Betterm {
     }
 
     /// The body of [`Betterm::folder_header_sync`]. The caller holds the folder gate.
+    ///
+    /// The order matters. The stored headers that the folder lacks go first, oldest first. Then this device's header is stored
+    /// and recorded as published before it is put, so a put that a deadline cuts leaves a record that the next pass completes
+    /// (ARCHITECTURE section 5.4; ADR 0011, D13).
     pub(super) async fn header_pass(
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderHeaderSync, CoreError> {
-        self.publish_pending(backend).await?;
+        let listed: HashSet<HeaderId> = backend
+            .list_headers()
+            .await
+            .map_err(folder_error)?
+            .into_iter()
+            .collect();
+        self.publish_stored(backend, &listed).await?;
+
         let (id, bytes) = self
             .vault
             .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
+        self.vault.queue_pending(id, &bytes)?;
+        self.vault.record_published(id)?;
         match backend.put_header(id, &bytes, 0).await {
-            // The folder holds this header now, so a plain restore may name it (ADR 0011, D3).
-            Ok(_) => self.vault.record_published(id)?,
             // A different file under our own name is refused by the listing below, not by this write.
-            Err(SyncError::Integrity) => {}
+            Ok(_) | Err(SyncError::Integrity) => {}
             Err(error) => return Err(folder_error(error)),
         }
 
         let mut metas = Vec::new();
         let mut refused = Vec::new();
+        let mut verified = Vec::new();
         for header_id in backend.list_headers().await.map_err(folder_error)? {
             // A header removed between the listing and the read is not there to verify.
             let Some(stored) = backend.get_header(header_id).await.map_err(folder_error)? else {
                 continue;
             };
-            let verified = self
+            let checked = self
                 .vault
                 .with_open(|vault| vault.verify_folder_header(&stored).map_err(CoreError::from));
-            match verified {
+            match checked {
                 // A file is accepted under its own name only. A copy of a header under another name verifies too, and
                 // selection would then see one id twice, so the copy is refused (ADR 0011, D10).
-                Ok(meta) if meta.id == header_id => metas.push(meta),
+                Ok(meta) if meta.id == header_id => {
+                    verified.push((header_id, stored));
+                    metas.push(meta);
+                }
                 Ok(_) => refused.push(header_id),
                 Err(error) if error.code() == ErrorCode::VaultIntegrity => refused.push(header_id),
                 Err(error) => return Err(error),
             }
         }
+        // The verified headers are stored, so a folder this device switches to gets them as well.
+        self.vault.observe_headers(&verified)?;
 
         let selected = match select_header(&metas).map_err(select_error)? {
             Selection::Selected(id) => Some(id),

@@ -1,4 +1,4 @@
-//! The sync folder of this device (ARCHITECTURE section 5.5). Each device has its own folder path, so the path is local
+//! The sync folder of this device (ADR 0011, D13). Each device has its own folder path, so the path is local
 //! state: it is kept in `<vault file>.folder` beside the vault file, and the vault file does not carry it.
 
 use std::path::{Path, PathBuf};

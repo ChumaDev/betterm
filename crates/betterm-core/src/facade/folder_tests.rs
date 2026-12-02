@@ -1331,3 +1331,69 @@ fn the_pass_deadline_is_the_value_adr_0011_d12_names() {
     // A change of the deadline is a change of D12 and of ARCHITECTURE section 10, so this test fails with it.
     assert_eq!(super::folder_timer::PASS_DEADLINE, Duration::from_secs(120));
 }
+
+#[tokio::test]
+async fn a_folder_this_device_switches_to_gets_the_chain_it_published() {
+    // ADR 0011, D13: the device publishes in one folder, restores in place, and then syncs with another folder. The successor
+    // names a header that only the first folder holds, so the second folder gets the stored chain. A device that joins the
+    // second folder then selects a header.
+    let scratch_a = Scratch::new("switch-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    let first = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&first)
+        .await
+        .expect("the genesis header is published to the first folder");
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a restores in place");
+    a.folder_sync_pass(&first)
+        .await
+        .expect("the successor is published to the first folder");
+
+    std::fs::create_dir_all(scratch_a.path().join("second")).expect("the second folder");
+    let second_a = FileBackend::new(
+        scratch_a.path().join("second"),
+        WriterId::from_bytes([0x31; 16]),
+    );
+    a.folder_sync_pass(&second_a)
+        .await
+        .expect("the second folder gets the chain");
+
+    let scratch_b = Scratch::new("switch-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    let second_b = FileBackend::new(
+        scratch_a.path().join("second"),
+        WriterId::from_bytes([0x32; 16]),
+    );
+    b.join_folder_vault(&second_b, code_secret(&code), joined_secret())
+        .await
+        .expect("b joins the second folder");
+    let pass = b
+        .folder_sync_pass(&second_b)
+        .await
+        .expect("b's pass in the second folder");
+    assert!(pass.header.selected.is_some(), "b selects a header");
+}
+
+#[tokio::test]
+async fn a_stalled_share_cuts_a_join_before_the_vault_file_is_written() {
+    // ADR 0011, D12: the folder steps of a join run under the deadline, and the local step does not start after a cut, so a cut
+    // join writes no file.
+    let scratch = Scratch::new("join-deadline");
+    let (a, code) = unlocked_with_code(&scratch);
+    a.folder_sync_pass(&folder_as(&scratch, 0x31))
+        .await
+        .expect("a publishes");
+
+    let scratch_b = Scratch::new("join-deadline-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf())
+        .with_pass_deadline(Duration::from_millis(150));
+    let error = b
+        .join_folder_vault(&Stalled, code_secret(&code), joined_secret())
+        .await
+        .expect_err("the stalled share is cut");
+    assert_eq!(error.code(), ErrorCode::Unreachable);
+    assert!(
+        !scratch_b.path().join("vault.betterm").exists(),
+        "a cut join writes no file"
+    );
+}

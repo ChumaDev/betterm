@@ -70,7 +70,7 @@ fn write_link_sync(
 
 /// Writes the bytes, then gives them the final name through `link`. Where `link` fails for a reason other than an existing
 /// name, such as a file system without hard links (FAT, some network mounts), the name is given by a rename after an
-/// existence check. That is the fallback the vault file uses (ARCHITECTURE section 5.5), and its check leaves a window of
+/// existence check. That is the fallback the vault file uses (betterm-vault file/disk.rs), and its check leaves a window of
 /// the width of the check.
 fn write_linked(
     file: &mut File,

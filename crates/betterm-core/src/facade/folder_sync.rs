@@ -1,5 +1,5 @@
 //! The sync folder as this device keeps it: the folder path is local state, and the folder backend is built with the device's
-//! writer, so a caller does not name either (ADR 0011, D13; ARCHITECTURE section 5.5).
+//! writer, so a caller does not name either (ADR 0011, D13).
 
 use std::path::PathBuf;
 

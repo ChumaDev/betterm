@@ -3,7 +3,7 @@
 //! the folder is synced where the platform allows it. A crash leaves the old text or the new one, never a partial file
 //! (ADR 0011, D13 and D14).
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -41,7 +41,7 @@ pub(crate) fn create_synced(path: &Path, text: &str) -> Result<(), CoreError> {
 
 /// Gives `temp` the name `path` unless `path` exists, and says whether it did. A file system without hard links gets the
 /// name by a rename after an existence check, which leaves a window of the width of that check (the vault file has the
-/// same fallback, ARCHITECTURE section 5.5).
+/// same fallback, betterm-vault file/disk.rs).
 pub(crate) fn link_or_exists(temp: &Path, path: &Path) -> Result<bool, CoreError> {
     match fs::hard_link(temp, path) {
         Ok(()) => Ok(true),
@@ -66,7 +66,15 @@ pub(crate) fn unique_beside(path: &Path) -> PathBuf {
 }
 
 fn write_synced(path: &Path, text: &str) -> io::Result<()> {
-    let mut file = File::create_new(path)?;
+    // The state files hold header copies and the folder path, so they are private to the user, as the vault file is.
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
 }

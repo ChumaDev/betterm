@@ -43,6 +43,8 @@ pub(crate) struct VaultSlot {
     path: Option<PathBuf>,
     kdf: KdfParams,
     open: Mutex<Option<Vault>>,
+    /// Held while the header store is read and then written, so two callers do not drop each other's entries.
+    pending_lock: Mutex<()>,
 }
 
 impl VaultSlot {
@@ -52,6 +54,7 @@ impl VaultSlot {
             path,
             kdf,
             open: Mutex::new(None),
+            pending_lock: Mutex::new(()),
         }
     }
 

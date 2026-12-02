@@ -66,7 +66,7 @@ impl Vault {
             .enumerate()
             .map(|(at, record)| (record.record_id, at))
             .collect();
-        let outcomes: Vec<_> = batch
+        let mut outcomes: Vec<_> = batch
             .iter()
             .map(|bytes| self.accept_one(bytes.as_ref(), &mut candidate, &mut index))
             .collect();
@@ -74,16 +74,47 @@ impl Vault {
             return Ok(outcomes);
         }
 
-        let entries = index_records(&self.vault_key, &self.header.vault_id, &candidate)?;
+        let (records, entries) =
+            match index_records(&self.vault_key, &self.header.vault_id, &candidate) {
+                Ok(built) => (candidate, built),
+                // A record that verifies on its own can still break the structure of its item, and then the index of the whole
+                // batch fails. The records are taken one at a time instead, and the one that breaks the index is refused.
+                Err(_) => self.accept_one_by_one(batch, &mut outcomes)?,
+            };
+        if records.len() == self.records.len() {
+            return Ok(outcomes);
+        }
         let mut header = self.header.clone();
-        seal_header(&self.vault_key, &mut header, candidate.len())?;
-        let refs: Vec<&RecordEnvelope> = candidate.iter().collect();
+        seal_header(&self.vault_key, &mut header, records.len())?;
+        let refs: Vec<&RecordEnvelope> = records.iter().collect();
         file::write_atomic(&self.path, &file::encode(&header, &refs)?)?;
         self.header = header;
-        self.records = candidate;
+        self.records = records;
         self.entries = entries;
         self.settle_identical_forks()?;
         Ok(outcomes)
+    }
+
+    /// Rebuilds the record set from the held records and the accepted records of the batch, one at a time. A record whose
+    /// addition breaks the index is refused in `outcomes`, and the others stay as they are.
+    fn accept_one_by_one<B: AsRef<[u8]>>(
+        &self,
+        batch: &[B],
+        outcomes: &mut [Result<AcceptOutcome, VaultError>],
+    ) -> Result<(Vec<RecordEnvelope>, Vec<Entry>), VaultError> {
+        let mut kept = self.records.clone();
+        for (bytes, outcome) in batch.iter().zip(outcomes.iter_mut()) {
+            if !matches!(outcome, Ok(AcceptOutcome::Accepted)) {
+                continue;
+            }
+            kept.push(file::decode_record_bytes(bytes.as_ref())?);
+            if index_records(&self.vault_key, &self.header.vault_id, &kept).is_err() {
+                kept.pop();
+                *outcome = Err(VaultError::Integrity);
+            }
+        }
+        let entries = index_records(&self.vault_key, &self.header.vault_id, &kept)?;
+        Ok((kept, entries))
     }
 
     /// Checks one record against the candidate set, and adds it when it is new and its parents are present.

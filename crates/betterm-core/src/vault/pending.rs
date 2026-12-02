@@ -1,8 +1,7 @@
-//! Headers this device replaced without publishing them (ADR 0011, D3). A plain restore names the header it replaces as a
-//! parent. That header may never have reached the folder, and then no device could fetch the parent, so the successor
-//! would wait for ever. The restore keeps a copy of the replaced header in `<vault file>.pending`, and the next folder
-//! pass publishes every kept header before it publishes anything that names one. One line per header: its id and its
-//! bytes, as lowercase hex.
+//! The header store of this vault (ADR 0011, D3 and D13). `<vault file>.pending` holds one line per header, its id and its
+//! bytes as lowercase hex. It keeps the headers this device replaced, and the headers that a folder pass verified, so that
+//! a folder this device switches to gets the chain it needs. Entries are never removed: the store is the chain of this vault
+//! as this device has seen it. A damaged line is skipped, and the next write drops it.
 
 use std::fmt::Write as _;
 
@@ -14,67 +13,64 @@ use super::state_file::{read_text, write_replace};
 use super::*;
 
 impl VaultSlot {
-    /// Keeps a copy of a header that this device replaced. A header that is kept already is not kept twice.
+    /// Stores a header that this device replaced, or that it must make sure the folder holds. A header stored already is not
+    /// stored twice.
     ///
     /// # Errors
     ///
-    /// Returns `vault-io` when the file cannot be read or written, and `vault-integrity` when it holds a malformed line.
+    /// Returns `vault-io` when the file cannot be read or written.
     pub(crate) fn queue_pending(&self, id: HeaderId, bytes: &[u8]) -> Result<(), CoreError> {
-        let mut entries = self.pending_headers()?;
-        if entries.iter().any(|(known, _)| *known == id) {
-            return Ok(());
-        }
-        entries.push((id, bytes.to_vec()));
-        self.store_pending(&entries)
+        self.store_headers(&[(id, bytes.to_vec())])
     }
 
-    /// The kept headers, oldest first.
+    /// Stores the headers that a folder pass verified, so that a folder this device switches to gets them as well.
     ///
     /// # Errors
     ///
-    /// Returns `vault-integrity` when a line does not hold a header of this layout, and `vault-io` when the file cannot be read.
+    /// Returns `vault-io` when the file cannot be read or written.
+    pub(crate) fn observe_headers(&self, headers: &[(HeaderId, Vec<u8>)]) -> Result<(), CoreError> {
+        self.store_headers(headers)
+    }
+
+    /// The stored headers, oldest first. A line that does not hold a header of this vault is skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns `vault-io` when the file cannot be read.
     pub(crate) fn pending_headers(&self) -> Result<Vec<(HeaderId, Vec<u8>)>, CoreError> {
         let path = beside_vault(self.path.as_deref(), ".pending")?;
-        let Some(text) = read_text(&path)? else {
-            return Ok(Vec::new());
-        };
-        text.lines().map(parse_line).collect()
+        Ok(read_text(&path)?
+            .map(|text| text.lines().filter_map(parse_line).collect())
+            .unwrap_or_default())
     }
 
-    /// Forgets the kept header `id`, after it was published or when the folder holds another file under its name.
-    ///
-    /// # Errors
-    ///
-    /// Returns `vault-io` when the file cannot be written, and the errors of [`VaultSlot::pending_headers`].
-    pub(crate) fn clear_pending(&self, id: HeaderId) -> Result<(), CoreError> {
+    /// Adds the headers that are not stored yet. The file is written only when one was added, under the store lock, so two
+    /// callers do not drop each other's entries.
+    fn store_headers(&self, headers: &[(HeaderId, Vec<u8>)]) -> Result<(), CoreError> {
+        let _guard = locked(&self.pending_lock);
         let mut entries = self.pending_headers()?;
         let before = entries.len();
-        entries.retain(|(known, _)| *known != id);
+        for (id, bytes) in headers {
+            if !entries.iter().any(|(known, _)| known == id) {
+                entries.push((*id, bytes.clone()));
+            }
+        }
         if entries.len() == before {
             return Ok(());
         }
-        self.store_pending(&entries)
-    }
-
-    fn store_pending(&self, entries: &[(HeaderId, Vec<u8>)]) -> Result<(), CoreError> {
         let path = beside_vault(self.path.as_deref(), ".pending")?;
         let mut text = String::new();
-        for (id, bytes) in entries {
+        for (id, bytes) in &entries {
             let _ = writeln!(text, "{} {}", to_hex(&id.0), to_hex(bytes));
         }
         write_replace(&path, &text)
     }
 }
 
-/// One kept header. The bytes must be a header of the id on the line, so a damaged line is an integrity error and is
-/// not published.
-fn parse_line(line: &str) -> Result<(HeaderId, Vec<u8>), CoreError> {
-    let integrity = || CoreError::of(ErrorCode::VaultIntegrity);
-    let (id, bytes) = line.split_once(' ').ok_or_else(integrity)?;
-    let id = HeaderId(from_hex16(id).ok_or_else(integrity)?);
-    let bytes = from_hex_bytes(bytes).ok_or_else(integrity)?;
-    if betterm_vault::Vault::folder_header_id(&bytes) != Some(id) {
-        return Err(integrity());
-    }
-    Ok((id, bytes))
+/// One stored header. The bytes must be a header of the id on the line.
+fn parse_line(line: &str) -> Option<(HeaderId, Vec<u8>)> {
+    let (id, bytes) = line.split_once(' ')?;
+    let id = HeaderId(from_hex16(id)?);
+    let bytes = from_hex_bytes(bytes)?;
+    (betterm_vault::Vault::folder_header_id(&bytes) == Some(id)).then_some((id, bytes))
 }
