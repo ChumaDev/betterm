@@ -1397,3 +1397,91 @@ async fn a_stalled_share_cuts_a_join_before_the_vault_file_is_written() {
         "a cut join writes no file"
     );
 }
+
+#[tokio::test]
+async fn a_device_that_joins_and_switches_folder_gives_the_joined_chain_to_the_new_folder() {
+    // ADR 0011, D13: a device joins folder F1, then syncs with an empty folder F2. Its successor names the leaves it verified in
+    // F1, so F2 must get those leaves as well. A third device that joins F2 then selects a header.
+    let scratch_a = Scratch::new("join-switch-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.folder_sync_pass(&folder_as(&scratch_a, 0x31))
+        .await
+        .expect("a publishes its genesis header to F1");
+
+    let scratch_b = Scratch::new("join-switch-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.join_folder_vault(
+        &folder_as(&scratch_a, 0x32),
+        code_secret(&code),
+        joined_secret(),
+    )
+    .await
+    .expect("b joins F1");
+
+    std::fs::create_dir_all(scratch_b.path().join("second")).expect("the second folder");
+    let second_b = FileBackend::new(
+        scratch_b.path().join("second"),
+        WriterId::from_bytes([0x32; 16]),
+    );
+    b.folder_sync_pass(&second_b)
+        .await
+        .expect("b's pass in the second folder");
+
+    let scratch_c = Scratch::new("join-switch-c");
+    let c = Betterm::with_test_vault(scratch_c.path().join("vault.betterm"), test_kdf());
+    let second_c = FileBackend::new(
+        scratch_b.path().join("second"),
+        WriterId::from_bytes([0x33; 16]),
+    );
+    c.join_folder_vault(&second_c, code_secret(&code), joined_secret())
+        .await
+        .expect("c joins the second folder, which holds the chain");
+    let pass = c.folder_sync_pass(&second_c).await.expect("c's pass");
+    assert!(pass.header.selected.is_some(), "c selects a header");
+}
+
+#[test]
+fn a_stored_parent_comes_before_the_header_that_names_it() {
+    // ADR 0011, D13: the order of the store file does not decide the order of the puts. Each stored header comes after the
+    // stored headers it names as parents.
+    let scratch = Scratch::new("chain-order");
+    let (a, code) = unlocked_with_code(&scratch);
+    let path = scratch.path().join("vault.betterm");
+    let (genesis, genesis_bytes) =
+        betterm_vault::Vault::folder_header_of_file(&path, &code_secret(&code))
+            .expect("the genesis header");
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a restores in place");
+    let (successor, successor_bytes) =
+        betterm_vault::Vault::folder_header_of_file(&path, &code_secret(&code))
+            .expect("the successor header");
+
+    let ordered = super::folder_pending::chain_order(vec![
+        (successor, successor_bytes.clone()),
+        (genesis, genesis_bytes.clone()),
+    ]);
+    assert_eq!(
+        ordered,
+        vec![(genesis, genesis_bytes), (successor, successor_bytes)]
+    );
+}
+
+#[test]
+fn a_damaged_store_line_is_kept_when_the_store_is_written() {
+    // ADR 0011, D13: a line that does not hold a header of this vault is not used, and a write keeps it in the file.
+    let scratch = Scratch::new("damaged-store-line");
+    let (a, code) = unlocked_with_code(&scratch);
+    let store = scratch.path().join("vault.betterm.pending");
+    let damaged = "00112233445566778899aabbccddeeff not-a-header";
+    std::fs::write(&store, format!("{damaged}\n")).expect("a damaged line");
+
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a restores in place, which stores the replaced header");
+
+    let text = std::fs::read_to_string(&store).expect("the store");
+    assert!(text.contains(damaged), "the damaged line is kept");
+    assert!(
+        text.lines().count() >= 2,
+        "the replaced header is stored too"
+    );
+}

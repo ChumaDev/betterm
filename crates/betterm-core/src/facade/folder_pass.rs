@@ -56,11 +56,32 @@ impl Betterm {
         })
     }
 
-    /// Takes the folder gate for at most the pass deadline (ADR 0011, D12). A caller that waits past it gets `unreachable`.
-    pub(super) async fn gate_within(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, CoreError> {
-        tokio::time::timeout(self.pass_deadline, self.folder_gate.lock())
+    /// The instant at which the pass deadline of a call that starts now runs out (ADR 0011, D12). A call with two folder
+    /// steps, such as the gate and then the folder reads, shares this one deadline.
+    pub(super) fn deadline(&self) -> tokio::time::Instant {
+        tokio::time::Instant::now() + self.pass_deadline
+    }
+
+    /// Takes the folder gate, for as long as `deadline` allows.
+    pub(super) async fn gate_until(
+        &self,
+        deadline: tokio::time::Instant,
+    ) -> Result<tokio::sync::MutexGuard<'_, ()>, CoreError> {
+        tokio::time::timeout_at(deadline, self.folder_gate.lock())
             .await
             .map_err(|_elapsed| CoreError::of(ErrorCode::Unreachable))
+    }
+
+    /// Runs `work` until `deadline`. A call that the deadline cuts is not stopped (ARCHITECTURE section 10).
+    pub(super) async fn until<T>(
+        &self,
+        deadline: tokio::time::Instant,
+        work: impl Future<Output = Result<T, CoreError>>,
+    ) -> Result<T, CoreError> {
+        match tokio::time::timeout_at(deadline, work).await {
+            Ok(outcome) => outcome,
+            Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
+        }
     }
 
     /// Runs `work` for at most the pass deadline. A call that the deadline cuts is not stopped (ARCHITECTURE section 10).

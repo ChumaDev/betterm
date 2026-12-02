@@ -15,6 +15,13 @@ impl Vault {
             .map(|header| header.header_id)
     }
 
+    /// The headers that a folder header file names as its parents, or `None` when the bytes do not have the header layout.
+    /// A caller orders the headers it publishes by these, so that a parent is published before the header that names it.
+    #[must_use]
+    pub fn folder_header_parents(bytes: &[u8]) -> Option<Vec<HeaderId>> {
+        file::parse_header(bytes).ok().map(|header| header.parents)
+    }
+
     /// The current header as a folder header file holds it, with the id that names the file (ADR 0011, D4).
     ///
     /// # Errors

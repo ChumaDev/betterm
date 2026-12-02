@@ -34,4 +34,24 @@ impl VaultSlot {
         let path = beside_vault(self.path.as_deref(), ".published")?;
         write_replace(&path, &format!("{}\n", to_hex(&id.0)))
     }
+
+    /// Sets `.published` back to `previous`, which is what it held before a header was recorded and then refused by the
+    /// folder. `None` removes the record.
+    ///
+    /// # Errors
+    ///
+    /// Returns `vault-io` when the file cannot be written or removed.
+    pub(crate) fn restore_published(&self, previous: Option<HeaderId>) -> Result<(), CoreError> {
+        match previous {
+            Some(id) => self.record_published(id),
+            None => {
+                let path = beside_vault(self.path.as_deref(), ".published")?;
+                match std::fs::remove_file(&path) {
+                    Ok(()) => Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                    Err(_) => Err(CoreError::of(ErrorCode::VaultIo)),
+                }
+            }
+        }
+    }
 }

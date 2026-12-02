@@ -40,13 +40,16 @@ impl Betterm {
 
     /// The body of [`Betterm::folder_header_sync`]. The caller holds the folder gate.
     ///
-    /// The order matters. The stored headers that the folder lacks go first, oldest first. Then this device's header is stored
-    /// and recorded as published before it is put, so a put that a deadline cuts leaves a record that the next pass completes
-    /// (ARCHITECTURE section 5.4; ADR 0011, D13).
+    /// The vault's header is read first, without a change. Its parents were stored before it was written, so the stored
+    /// headers that the folder lacks are put before it. This device's header is recorded in `.published` only after the
+    /// folder has answered the listing (see [`Betterm::put_own_header`]).
     pub(super) async fn header_pass(
         &self,
         backend: &impl SyncBackend,
     ) -> Result<FolderHeaderSync, CoreError> {
+        let (id, bytes) = self
+            .vault
+            .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
         let listed: HashSet<HeaderId> = backend
             .list_headers()
             .await
@@ -54,17 +57,7 @@ impl Betterm {
             .into_iter()
             .collect();
         self.publish_stored(backend, &listed).await?;
-
-        let (id, bytes) = self
-            .vault
-            .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
-        self.vault.queue_pending(id, &bytes)?;
-        self.vault.record_published(id)?;
-        match backend.put_header(id, &bytes, 0).await {
-            // A different file under our own name is refused by the listing below, not by this write.
-            Ok(_) | Err(SyncError::Integrity) => {}
-            Err(error) => return Err(folder_error(error)),
-        }
+        self.put_own_header(backend, id, &bytes).await?;
 
         let mut metas = Vec::new();
         let mut refused = Vec::new();
@@ -97,6 +90,32 @@ impl Betterm {
             Selection::None => None,
         };
         Ok(FolderHeaderSync { selected, refused })
+    }
+
+    /// Stores and records this device's header, then puts it (ADR 0011, D13). `.published` names the header before the put, so
+    /// that a put which a deadline cuts is completed by the next pass: the header is in the store, and the next pass puts it
+    /// before anything that names it. A folder that already holds another file under this name refuses the put, and then
+    /// `.published` goes back to what it was, so that a plain restore never names a header the folder refuses.
+    ///
+    /// Returns whether the folder took the header. `false` means it holds another file under this name.
+    pub(super) async fn put_own_header(
+        &self,
+        backend: &impl SyncBackend,
+        id: HeaderId,
+        bytes: &[u8],
+    ) -> Result<bool, CoreError> {
+        let previous = self.vault.published_header()?;
+        self.vault.queue_pending(id, bytes)?;
+        self.vault.record_published(id)?;
+        match backend.put_header(id, bytes, 0).await {
+            Ok(_) => Ok(true),
+            // A different file under our own name is refused by the listing of the pass, which shows it as refused.
+            Err(SyncError::Integrity) => {
+                self.vault.restore_published(previous)?;
+                Ok(false)
+            }
+            Err(error) => Err(folder_error(error)),
+        }
     }
 }
 
