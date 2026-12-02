@@ -60,6 +60,15 @@ export type CoreErrorCode =
 /** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */
 export type VaultStatus = 'absent' | 'locked' | 'unlocked';
 
+/** What one sync pass did, as the sync screen shows it. No record or host name is in it. */
+export interface SyncPassView {
+  recordsPushed: number;
+  recordsPulled: number;
+  recordsRefused: number;
+  recordsPending: number;
+  headerSelected: boolean;
+}
+
 /**
  * The recovery code, returned once by create_vault. The UI shows it, keeps it only while the create screen is open,
  * and drops it when the user continues. Nothing else in the UI holds it.
@@ -168,6 +177,14 @@ export interface BettermApi {
   lockVault(): Promise<void>;
   /** Opens the vault with a recovery code and sets a new master password. The code is not changed. */
   restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
+  /** The sync folder of this device, or `null` when none is set. The path is local state and is not logged. */
+  getSyncFolder(): Promise<string | null>;
+  /** Sets the sync folder of this device. The folder need not be reachable now. */
+  setSyncFolder(path: string): Promise<void>;
+  /** Runs one sync pass against the sync folder. Fails with `unreachable` when no folder is set or it cannot be read. */
+  syncNow(): Promise<SyncPassView>;
+  /** Joins the vault from the sync folder with the recovery code, and sets a new master password. */
+  joinFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
   /** Lists the stored host keys, current and replaced. The list is empty while the vault is locked or absent. */
   listKnownHosts(): Promise<KnownHostView[]>;
   /** Archives the current key of a stored record, so the next connection to its host asks for the key again. */

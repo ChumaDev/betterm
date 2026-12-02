@@ -14,6 +14,7 @@ import { sessionsMethods } from './mock/sessions';
 import { sftpMethods } from './mock/sftp';
 import { activityMethods } from './mock/activity';
 import { createMockState } from './mock/state';
+import { syncMethods } from './mock/sync';
 import type { MockOptions } from './mock/types';
 import { vaultMethods } from './mock/vault';
 
@@ -30,6 +31,7 @@ export function createMockBackend(options: MockOptions = {}): BettermApi {
     ...sftpMethods(state, helpers),
     ...vaultMethods(state, helpers),
     ...knownHostsMethods(state, helpers),
+    ...syncMethods(state, helpers),
     ...activityMethods(),
   };
 }

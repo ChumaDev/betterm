@@ -3,6 +3,7 @@
 // are not errors. The SFTP panel is its own component (SftpPanel.tsx).
 import { useI18n } from '../i18n/loader';
 import { KnownHostsScreen } from './KnownHostsScreen';
+import { SyncSettings } from './SyncSettings';
 import { Icon } from './primitives';
 import type { MainView } from './Sidebar';
 
@@ -40,14 +41,6 @@ export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> })
     case 'known-hosts':
       return <KnownHostsScreen />;
     case 'settings':
-      return (
-        <div className="panel-empty">
-          <Icon name="settings" className="panel-icon" />
-          <h1 className="panel-title">{t('planned-settings-title')}</h1>
-          {tag}
-          <p className="muted">{t('planned-settings-body')}</p>
-          <p className="muted small">{t('settings-language-stub')}</p>
-        </div>
-      );
+      return <SyncSettings />;
   }
 }

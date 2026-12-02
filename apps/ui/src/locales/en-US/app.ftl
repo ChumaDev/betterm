@@ -70,8 +70,31 @@ empty-body = Pick a host in the sidebar, or press Ctrl K to search hosts and act
 
 planned-keychain-title = Keychain
 planned-keychain-body = Keys and identities are stored in the encrypted vault. The vault arrives in M1.
-planned-settings-title = Settings
-planned-settings-body = Settings are saved with the vault, so they arrive in M1.
+settings-sync-title = Sync folder
+settings-sync-body = Betterm syncs this vault through a folder that a sync service keeps in step, such as Syncthing, iCloud Drive or Dropbox. Each device sets its own folder. The path is kept on this device and is never part of the vault.
+sync-folder-label = Folder path
+sync-folder-none = No sync folder is set on this device.
+sync-folder-save = Save folder
+sync-folder-saved = The sync folder is saved.
+sync-now = Sync now
+sync-busy = Working…
+sync-result = Sent { $sent }, received { $received }, refused { $refused }, waiting { $waiting }.
+sync-result-no-header = The folder holds no header that this vault can use yet.
+sync-join-title = Join from the folder
+sync-join-body = On a new device, enter the recovery code of this vault and a new master password. The records arrive with the next sync.
+sync-join-code = Recovery code
+sync-join-password = New master password
+sync-join-submit = Join
+sync-joined = Joined. Sync now to receive the records.
+sync-error-unreachable = The folder cannot be read or written right now. Nothing changed.
+sync-error-integrity = The folder holds data that does not match this vault. Nothing was applied.
+sync-error-recovery-invalid = The recovery code does not open this vault.
+sync-error-vault-exists = A vault already exists on this device, so nothing was joined.
+sync-error-vault-locked = Unlock the vault first.
+sync-error-vault-absent = There is no vault on this device yet.
+sync-error-invalid-input = Enter a folder path.
+sync-error-not-implemented = Joining from a folder is not available in this build.
+sync-error-unknown = Something went wrong. Nothing changed.
 settings-language-stub = Language override (Planned, M1)
 
 ## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)

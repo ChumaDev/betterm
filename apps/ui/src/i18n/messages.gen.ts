@@ -177,8 +177,6 @@ export const MESSAGE_IDS = [
   "palette-suggest-new-host",
   "planned-keychain-body",
   "planned-keychain-title",
-  "planned-settings-body",
-  "planned-settings-title",
   "quick-connect-field",
   "quick-connect-hint",
   "quick-connect-note",
@@ -205,6 +203,8 @@ export const MESSAGE_IDS = [
   "search-hosts-label",
   "search-hosts-placeholder",
   "settings-language-stub",
+  "settings-sync-body",
+  "settings-sync-title",
   "sftp-action-new-folder",
   "sftp-action-upload",
   "sftp-breadcrumb-label",
@@ -249,7 +249,30 @@ export const MESSAGE_IDS = [
   "status-session-time-label",
   "status-size",
   "status-size-label",
+  "sync-busy",
+  "sync-error-integrity",
+  "sync-error-invalid-input",
+  "sync-error-not-implemented",
+  "sync-error-recovery-invalid",
+  "sync-error-unknown",
+  "sync-error-unreachable",
+  "sync-error-vault-absent",
+  "sync-error-vault-exists",
+  "sync-error-vault-locked",
+  "sync-folder-label",
+  "sync-folder-none",
+  "sync-folder-save",
+  "sync-folder-saved",
+  "sync-join-body",
+  "sync-join-code",
+  "sync-join-password",
+  "sync-join-submit",
+  "sync-join-title",
+  "sync-joined",
+  "sync-now",
   "sync-pending-count",
+  "sync-result",
+  "sync-result-no-header",
   "tab-close-label",
   "tab-new-output",
   "tabs-label",
@@ -448,8 +471,6 @@ export interface MessageVariables {
   "palette-suggest-new-host": { query: string };
   "planned-keychain-body": Record<never, never>;
   "planned-keychain-title": Record<never, never>;
-  "planned-settings-body": Record<never, never>;
-  "planned-settings-title": Record<never, never>;
   "quick-connect-field": Record<never, never>;
   "quick-connect-hint": Record<never, never>;
   "quick-connect-note": Record<never, never>;
@@ -476,6 +497,8 @@ export interface MessageVariables {
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
   "settings-language-stub": Record<never, never>;
+  "settings-sync-body": Record<never, never>;
+  "settings-sync-title": Record<never, never>;
   "sftp-action-new-folder": Record<never, never>;
   "sftp-action-upload": Record<never, never>;
   "sftp-breadcrumb-label": Record<never, never>;
@@ -520,7 +543,30 @@ export interface MessageVariables {
   "status-session-time-label": Record<never, never>;
   "status-size": { cols: string; rows: string };
   "status-size-label": Record<never, never>;
+  "sync-busy": Record<never, never>;
+  "sync-error-integrity": Record<never, never>;
+  "sync-error-invalid-input": Record<never, never>;
+  "sync-error-not-implemented": Record<never, never>;
+  "sync-error-recovery-invalid": Record<never, never>;
+  "sync-error-unknown": Record<never, never>;
+  "sync-error-unreachable": Record<never, never>;
+  "sync-error-vault-absent": Record<never, never>;
+  "sync-error-vault-exists": Record<never, never>;
+  "sync-error-vault-locked": Record<never, never>;
+  "sync-folder-label": Record<never, never>;
+  "sync-folder-none": Record<never, never>;
+  "sync-folder-save": Record<never, never>;
+  "sync-folder-saved": Record<never, never>;
+  "sync-join-body": Record<never, never>;
+  "sync-join-code": Record<never, never>;
+  "sync-join-password": Record<never, never>;
+  "sync-join-submit": Record<never, never>;
+  "sync-join-title": Record<never, never>;
+  "sync-joined": Record<never, never>;
+  "sync-now": Record<never, never>;
   "sync-pending-count": { count: number };
+  "sync-result": { received: string; refused: string; sent: string; waiting: string };
+  "sync-result-no-header": Record<never, never>;
   "tab-close-label": { host: string };
   "tab-new-output": Record<never, never>;
   "tabs-label": Record<never, never>;

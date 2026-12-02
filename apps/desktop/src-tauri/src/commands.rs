@@ -1,11 +1,10 @@
 //! The IPC commands of the contract that the shell registers, grouped by area: the vault, the hosts, the
-//! sessions, SFTP, and the Known hosts. Each one is a thin wrapper: it calls [`betterm_core::Betterm`] and returns
-//! its result, which Tauri serializes to JSON. Argument names are snake_case here and camelCase in JavaScript,
-//! which is how Tauri maps them.
+//! sessions, SFTP, the Known hosts, and the sync folder. Each one is a thin wrapper: it calls [`betterm_core::Betterm`]
+//! and returns its result, which Tauri serializes to JSON. Argument names are snake_case here and camelCase in
+//! JavaScript, which is how Tauri maps them.
 //!
-//! `create_vault`, `unlock_vault` and `restore_vault` take a password, and the core takes it as a `SecretString`.
-//! The shell may depend on betterm-core only (ADR 0001), and betterm-core does not yet re-export that type, so those
-//! three commands are not registered in this module.
+//! `create_vault`, `unlock_vault` and `restore_vault` take a password, and the core takes it as a `SecretString`. The
+//! shell uses the one that betterm-core re-exports, so it depends on betterm-core only (ADR 0001).
 //!
 //! The commands hold no secrets and log nothing. Their arguments can carry a password, a key, a host name or a path,
 //! so they are passed on and never printed.
@@ -18,6 +17,7 @@ mod hosts;
 mod known;
 mod sessions;
 mod sftp;
+mod sync;
 mod vault_cmds;
 
 use tauri::{Runtime, ipc::Invoke};
@@ -54,6 +54,10 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         known::list_known_hosts,
         known::reset_known_host,
         known::remove_known_host,
+        sync::get_sync_folder,
+        sync::set_sync_folder,
+        sync::sync_now,
+        sync::join_from_sync_folder,
         activity::report_activity
     ]
 }

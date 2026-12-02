@@ -21,7 +21,7 @@ export function SidebarNav({ view, onSelectView }: SidebarNavProps) {
   const entries: NavEntry[] = [
     { target: 'keychain', icon: 'key', label: t('nav-keychain'), planned: true },
     { target: 'known-hosts', icon: 'known-hosts', label: t('nav-known-hosts'), planned: false },
-    { target: 'settings', icon: 'settings', label: t('nav-settings'), planned: true },
+    { target: 'settings', icon: 'settings', label: t('nav-settings'), planned: false },
   ];
   return (
     <ul className="nav-list">

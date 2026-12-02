@@ -526,3 +526,31 @@ fn known_host_commands_use_the_contract_names_and_arguments() {
         Err(json!({ "code": "not-found", "detail": null }))
     );
 }
+
+#[test]
+fn sync_commands_use_the_contract_names_and_arguments() {
+    // ADR 0011, D13: the sync folder is local state. Without one a pass is unreachable, and once one is set it is kept.
+    let (_app, window) = test_window();
+    assert_eq!(call(&window, "get_sync_folder", json!({})), Ok(Value::Null));
+    assert_eq!(
+        call(&window, "sync_now", json!({})),
+        Err(json!({ "code": "unreachable", "detail": null }))
+    );
+    assert_eq!(
+        call(
+            &window,
+            "set_sync_folder",
+            json!({ "path": "/shared/betterm" })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        call(&window, "get_sync_folder", json!({})),
+        Ok(json!("/shared/betterm"))
+    );
+    assert!(is_argument_error(&call(
+        &window,
+        "set_sync_folder",
+        json!({})
+    )));
+}
