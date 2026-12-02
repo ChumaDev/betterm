@@ -989,3 +989,41 @@ async fn a_head_still_missing_is_retried_sooner_than_the_idle_interval() {
         "with nothing missing the timer idles again"
     );
 }
+
+#[tokio::test]
+async fn a_configured_sync_folder_serves_the_sync_join_and_restore_without_naming_it_again() {
+    // The folder path is local state, kept beside the vault file, and the backend is built with the device's writer.
+    let scratch_a = Scratch::new("configured-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    let folder = scratch_a.path().join("folder");
+    std::fs::create_dir_all(&folder).expect("the folder");
+    assert_eq!(a.sync_folder().expect("read"), None);
+    a.set_sync_folder(&folder).expect("set");
+    assert_eq!(a.sync_folder().expect("read"), Some(folder.clone()));
+
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let pass = a.sync_now().await.expect("a syncs");
+    assert_eq!(pass.records.pushed, 1);
+
+    let scratch_b = Scratch::new("configured-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.set_sync_folder(&folder).expect("b sets the same folder");
+    b.join_from_sync_folder(
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+    )
+    .await
+    .expect("b joins");
+    let pulled = b.sync_now().await.expect("b pulls");
+    assert_eq!(pulled.records.pulled, 1);
+    assert_eq!(b.list_hosts().len(), 1);
+
+    let scratch_c = Scratch::new("configured-c");
+    let c = Betterm::with_test_vault(scratch_c.path().join("vault.betterm"), test_kdf());
+    let error = c.sync_now().await.err().map(|e| e.code());
+    assert_eq!(
+        error,
+        Some(ErrorCode::Unreachable),
+        "no folder set: nothing can be reached"
+    );
+}

@@ -7,6 +7,7 @@
 //! The vault path is set at construction. It is never logged, and no error or view carries it (CLAUDE.md rule 5).
 
 mod device;
+mod folder_path;
 mod join;
 pub(crate) mod missing;
 

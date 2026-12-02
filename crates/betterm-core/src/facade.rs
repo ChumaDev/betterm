@@ -22,6 +22,7 @@ mod folder;
 mod folder_join;
 mod folder_manifest;
 mod folder_pass;
+mod folder_sync;
 mod folder_timer;
 mod sync_retry;
 
