@@ -84,8 +84,7 @@ impl FolderSyncTimer {
         // The deadline cuts the awaiting task. A call it had started may still finish after the cut, and then it overlaps the
         // next pass at the storage level, which is safe to repeat (ARCHITECTURE section 10).
         let outcome =
-            match tokio::time::timeout(self.pass_deadline, betterm.folder_sync_pass(backend)).await
-            {
+            match tokio::time::timeout(self.pass_deadline, betterm.sync_pass(backend)).await {
                 Ok(outcome) => outcome,
                 Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
             };

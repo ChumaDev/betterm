@@ -39,8 +39,14 @@ use crate::{
 
 /// The recovery code, shown once when the vault is created. It has no `Clone` and no `Display`
 /// (CLAUDE.md rule 4). The caller displays it once and drops it.
-#[derive(Debug)]
 pub struct RecoveryCode(SecretString);
+
+impl fmt::Debug for RecoveryCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The code is a secret, and the struct has no other field, so nothing of it is printed (CLAUDE.md rule 11).
+        f.write_str("RecoveryCode")
+    }
+}
 
 impl RecoveryCode {
     /// Borrows the code text for the one display. Never log or persist it.

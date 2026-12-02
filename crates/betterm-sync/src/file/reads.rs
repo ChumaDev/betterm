@@ -45,8 +45,8 @@ impl FolderLayout {
         )
     }
 
-    /// The names of the regular files in `subdir`, sorted by name as text. That is not revision order: revision 10 sorts
-    /// before revision 9. Folders, symbolic links, names that are not UTF-8, and temporary names are skipped.
+    /// The names of the regular files in `subdir`, sorted by name as text. Folders, symbolic links, names that are not
+    /// UTF-8, and temporary names are skipped.
     ///
     /// # Errors
     ///

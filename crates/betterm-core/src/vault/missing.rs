@@ -3,14 +3,13 @@
 //! restart does not restart the 24-hour count. The state is local: it is not part of the vault file.
 
 use std::fmt::Write as _;
-use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use betterm_sync::RecordId;
 
 use super::device::{from_hex16, to_hex};
+use super::state_file::{read_text, write_replace};
 use super::*;
 
 /// How long a head may be missing before it is reported as an integrity error (ADR 0007, item 21): 24 hours.
@@ -78,10 +77,8 @@ fn missing_path(vault: Option<&Path>) -> Result<PathBuf, CoreError> {
 /// Reads the state. A missing file is an empty state. A line that does not parse is dropped, so its count restarts, which
 /// only delays a report.
 fn read_entries(path: &Path) -> Result<Vec<(RecordId, u64)>, CoreError> {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(_) => return Err(CoreError::of(ErrorCode::VaultIo)),
+    let Some(text) = read_text(path)? else {
+        return Ok(Vec::new());
     };
     Ok(text
         .lines()
@@ -94,16 +91,11 @@ fn read_entries(path: &Path) -> Result<Vec<(RecordId, u64)>, CoreError> {
         .collect())
 }
 
-/// Writes the state through a temporary file and a rename, so an interrupted write leaves the old state.
+/// Writes the state whole, synced before its name is moved, so an interrupted write leaves the old state.
 fn write_entries(path: &Path, entries: &[(RecordId, u64)]) -> Result<(), CoreError> {
     let mut text = String::new();
     for (id, since) in entries {
         let _ = writeln!(text, "{} {since}", to_hex(&id.0));
     }
-    let mut temp_name = path.as_os_str().to_owned();
-    temp_name.push(".tmp");
-    let temp = PathBuf::from(temp_name);
-    fs::write(&temp, text.as_bytes())
-        .and_then(|()| fs::rename(&temp, path))
-        .map_err(|_| CoreError::of(ErrorCode::VaultIo))
+    write_replace(path, &text)
 }

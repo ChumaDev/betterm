@@ -4,7 +4,7 @@ use core::fmt;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use betterm_crypto::constants::DESKTOP_KDF_DEFAULTS;
 use betterm_sftp::SftpClient;
@@ -22,6 +22,8 @@ mod folder;
 mod folder_join;
 mod folder_manifest;
 mod folder_pass;
+mod folder_pending;
+mod folder_records;
 mod folder_sync;
 mod folder_timer;
 mod sync_retry;
@@ -70,6 +72,8 @@ pub struct Betterm {
     /// Held while a folder operation starts, so two operations of this vault do not start together. A call that a deadline
     /// cut may still finish (ARCHITECTURE section 10).
     folder_gate: tokio::sync::Mutex<()>,
+    /// The longest a folder operation of this vault runs before it counts as unreachable (ADR 0011, D12).
+    pass_deadline: Duration,
 }
 
 impl fmt::Debug for Betterm {
@@ -106,6 +110,13 @@ impl Betterm {
         Self::with_slot(VaultSlot::new(Some(path), kdf))
     }
 
+    /// Sets the deadline of the public folder operations. The tests use a short one.
+    #[cfg(test)]
+    pub(crate) fn with_pass_deadline(mut self, deadline: Duration) -> Self {
+        self.pass_deadline = deadline;
+        self
+    }
+
     fn with_slot(vault: VaultSlot) -> Self {
         let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
         Self {
@@ -117,6 +128,7 @@ impl Betterm {
             events_rx: Mutex::new(Some(events_rx)),
             idle: Mutex::new(IdleTimer::new(Some(DEFAULT_AUTO_LOCK), Instant::now())),
             folder_gate: tokio::sync::Mutex::new(()),
+            pass_deadline: folder_timer::PASS_DEADLINE,
         }
     }
 

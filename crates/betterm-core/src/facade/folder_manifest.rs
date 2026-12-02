@@ -1,7 +1,7 @@
 //! Manifest sync against a folder (ADR 0007, Manifest and Missing references; ADR 0011, D8). The open vault reads every
 //! manifest the folder holds, and it reports the heads that a current-epoch manifest lists and the vault lacks. When
-//! the vault's heads are not the ones the newest manifest lists, it writes one manifest at the next sequence. No
-//! rollback mark is kept (ADR 0011, D8).
+//! one of the vault's heads is listed by no current-epoch manifest, it writes one manifest at the next sequence (the union
+//! rule of ADR 0011, D11). No rollback mark is kept (ADR 0011, D8).
 
 use betterm_sync::{RecordId, SyncBackend, SyncError};
 
@@ -17,7 +17,8 @@ const MANIFEST_TRIES: u64 = 3;
 /// The outcome of one folder manifest sync.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FolderManifestSync {
-    /// The sequence of the manifest this sync wrote, or `None` when the newest manifest already lists these heads.
+    /// The sequence of the manifest this sync wrote, or `None` when every head of this vault is already listed by a
+    /// current-epoch manifest (ADR 0011, D11).
     pub written: Option<u64>,
     /// Manifests of a later key epoch. They are PENDING and are not decrypted (ADR 0007).
     pub pending: usize,
@@ -31,8 +32,8 @@ pub struct FolderManifestSync {
 }
 
 impl Betterm {
-    /// Reads the folder's manifests, then writes one manifest when this vault's heads differ from the newest manifest's
-    /// (ADR 0007, Manifest). The sequence is the highest sequence in the folder plus one.
+    /// Reads the folder's manifests, then writes one manifest when a head of this vault is listed by none of them (ADR 0011,
+    /// D11). The sequence is the highest verified sequence plus one.
     ///
     /// # Errors
     ///
@@ -52,8 +53,11 @@ impl Betterm {
         backend: &impl SyncBackend,
         now: u64,
     ) -> Result<FolderManifestSync, CoreError> {
-        let _gate = self.folder_gate.lock().await;
-        self.manifest_pass(backend, now).await
+        self.within_deadline(async {
+            let _gate = self.folder_gate.lock().await;
+            self.manifest_pass(backend, now).await
+        })
+        .await
     }
 
     /// The body of [`Betterm::folder_manifest_sync`]. The caller holds the folder gate.

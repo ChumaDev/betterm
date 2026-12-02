@@ -68,6 +68,9 @@ impl Vault {
             &file.header.recovery_wrap,
         )
         .map_err(|_| VaultError::RecoveryInvalid)?;
+        // The header is published only when its MAC verifies under the vault key, as the sync cycle requires (ARCHITECTURE
+        // section 5.4, step 1). A header that fails here is not sent to the folder.
+        verify_header(&vault_key, &file.header, file.records.len())?;
         let mut header = file.header;
         seal_header(&vault_key, &mut header, 0)?;
         Ok((header.header_id, file::encode_header(&header)?))

@@ -75,9 +75,9 @@ pub enum Next {
 /// Decides the next step after a pass. `failure` is the code of the pass's error, or `None` when the pass succeeded.
 /// `retries` counts the retries already made in this run of failures. The result is the step and the new count.
 ///
-/// Only an unreachable folder is retried. An integrity failure fails closed: the timer does not retry it (ADR 0007, Fail
-/// closed). A locked vault waits too. When the bound is used up, the count starts again, so the next failure after the
-/// idle interval gets the first retry.
+/// Only an unreachable folder is retried on the backoff. An integrity failure fails closed without a backoff: the next
+/// pass runs after the idle interval, so a repaired folder is seen (ADR 0007, Fail closed). A locked vault waits too. When
+/// the bound is used up, the count starts again, so the next failure after the idle interval gets the first retry.
 #[must_use]
 pub fn decide(
     policy: RetryPolicy,

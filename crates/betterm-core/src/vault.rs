@@ -10,7 +10,10 @@ mod device;
 mod folder_path;
 mod join;
 pub(crate) mod missing;
+mod pending;
 mod published;
+mod restore;
+mod state_file;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -101,31 +104,6 @@ impl VaultSlot {
     /// Closes the vault. Dropping it drops the Vault Key, which zeroizes. Open sessions stay open.
     pub(crate) fn lock(&self) {
         drop(locked(&self.open).take());
-    }
-
-    /// Opens the vault with its recovery code and sets a new password (ADR 0006). On error the state does not change.
-    ///
-    /// # Errors
-    ///
-    /// Returns `recovery-invalid` for a code that is malformed or does not open this vault, `vault-absent` when
-    /// there is no file, and the other codes of [`VaultSlot::unlock`] for the rest.
-    pub(crate) fn restore(
-        &self,
-        recovery_code: SecretString,
-        new_password: SecretString,
-    ) -> Result<(), CoreError> {
-        let path = self.existing_path()?;
-        if !path.exists() {
-            return Err(CoreError::of(ErrorCode::VaultAbsent));
-        }
-        let writer = self.device_writer()?;
-        let published = self.published_header()?;
-        let mut open = locked(&self.open);
-        *open = Some(
-            Vault::restore_naming(path, recovery_code, new_password, writer, published)
-                .map_err(open_error)?,
-        );
-        Ok(())
     }
 
     /// Runs `action` on the open vault. While the vault is locked or absent, `action` does not run, and the error

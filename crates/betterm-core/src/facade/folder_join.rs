@@ -18,17 +18,22 @@ impl Betterm {
     ///
     /// Returns `vault-exists` when a file is already at the path, `recovery-invalid` when the code opens no verified header
     /// of the folder, `vault-integrity` when the verified headers do not select one, and `unreachable` when the folder cannot
-    /// be read. A failed join leaves no file, so the device can try again.
+    /// be read, or the call runs past the pass deadline. A failed join leaves no file, so the device can try again.
     pub async fn join_folder_vault(
         &self,
         backend: &impl SyncBackend,
         recovery_code: SecretString,
         new_password: SecretString,
     ) -> Result<(), CoreError> {
-        let _gate = self.folder_gate.lock().await;
-        let headers = self.folder_headers(backend).await?;
-        self.vault
-            .join_folder(&headers, recovery_code, new_password)
+        self.within_deadline(async {
+            let _gate = self.folder_gate.lock().await;
+            let headers = self.folder_headers(backend).await?;
+            self.on_vault_blocking(move |vault| {
+                vault.join_folder(&headers, recovery_code, new_password)
+            })
+            .await
+        })
+        .await
     }
 
     /// Restores the vault at the configured path with the recovery code, in the context of the folder. The successor names every
@@ -37,29 +42,37 @@ impl Betterm {
     ///
     /// # Errors
     ///
-    /// As [`Betterm::restore_vault`], and `unreachable` when the folder cannot be read.
+    /// As [`Betterm::restore_vault`], and `unreachable` when the folder cannot be read, or the call runs past the pass deadline.
     pub async fn restore_vault_in_folder(
         &self,
         backend: &impl SyncBackend,
         recovery_code: SecretString,
         new_password: SecretString,
     ) -> Result<(), CoreError> {
-        let _gate = self.folder_gate.lock().await;
-        // This device's header goes to the folder first, so that the successor never names a header the folder lacks.
-        let (id, bytes) = self.vault.folder_header_of_file(&recovery_code)?;
-        let mut headers = self.folder_headers(backend).await?;
-        if !headers
-            .iter()
-            .any(|known| betterm_vault::Vault::folder_header_id(known) == Some(id))
-        {
-            backend
-                .put_header(id, &bytes, 0)
-                .await
-                .map_err(folder_error)?;
-            headers.push(bytes);
-        }
-        self.vault
-            .restore_in_folder(&headers, recovery_code, new_password)
+        self.within_deadline(async {
+            let _gate = self.folder_gate.lock().await;
+            // The kept headers go first, then this device's header, so the successor never names a header the folder lacks.
+            let (id, bytes) = self.vault.folder_header_of_file(&recovery_code)?;
+            self.publish_pending(backend).await?;
+            let mut headers = self.folder_headers(backend).await?;
+            if !headers
+                .iter()
+                .any(|known| betterm_vault::Vault::folder_header_id(known) == Some(id))
+            {
+                backend
+                    .put_header(id, &bytes, 0)
+                    .await
+                    .map_err(folder_error)?;
+                headers.push(bytes);
+            }
+            // The folder holds this header now, so it is the last header this device published (ADR 0011, D3).
+            self.vault.record_published(id)?;
+            self.on_vault_blocking(move |vault| {
+                vault.restore_in_folder(&headers, recovery_code, new_password)
+            })
+            .await
+        })
+        .await
     }
 
     /// The bytes of the folder's header files, each under its own name only: a copy under another name is not offered (ADR 0011,

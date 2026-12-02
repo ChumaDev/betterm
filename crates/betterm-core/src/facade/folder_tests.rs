@@ -652,8 +652,10 @@ async fn a_copy_of_a_header_under_another_name_is_refused_and_the_pass_goes_on()
 }
 
 #[tokio::test]
-async fn a_record_file_another_writer_overwrote_is_refused_and_the_other_records_still_move() {
-    let scratch = Scratch::new("conflict-record");
+async fn a_record_the_folder_lists_is_not_sent_again_and_the_file_under_its_name_is_not_replaced() {
+    // ADR 0011, D15: a record the folder lists is not sent again, so a file another writer put under its name stays as it is.
+    // The new record still moves.
+    let scratch = Scratch::new("listed-record");
     let a = unlocked(&scratch);
     a.add_host(host("first", 22)).expect("a adds a host");
     a.add_host(host("second", 2222))
@@ -676,12 +678,16 @@ async fn a_record_file_another_writer_overwrote_is_refused_and_the_other_records
         .folder_sync_pass(&backend)
         .await
         .expect("the pass goes on");
-    assert_eq!(
-        pass.records.refused.len(),
-        1,
-        "the overwritten file is refused"
+    assert!(
+        pass.records.refused.is_empty(),
+        "nothing listed is sent again"
     );
     assert_eq!(pass.records.pushed, 1, "the new record still moves");
+    assert_eq!(
+        std::fs::read(&victim).expect("read"),
+        b"overwritten by another writer",
+        "the file under the name is not replaced"
+    );
 }
 
 #[tokio::test]
@@ -1139,4 +1145,189 @@ async fn a_plain_restore_names_the_header_this_device_published_so_the_folder_ke
         !before.contains(&selected),
         "the restored header is the one selected"
     );
+}
+
+fn code_secret(code: &RecoveryCode) -> SecretString {
+    SecretString::new(code.expose_secret().to_owned())
+}
+
+fn joined_secret() -> SecretString {
+    SecretString::new(JOINED_PASSWORD.to_owned())
+}
+
+#[tokio::test]
+async fn a_plain_restore_before_any_publish_still_lets_a_device_join_the_folder() {
+    // ADR 0011, D3: device A restores in place before any folder pass, so the header it replaces was never published. The
+    // copy kept in the pending file is published first. Without it, the successor would name a parent that no device can
+    // fetch, and a joining device would stop with vault-integrity.
+    let scratch_a = Scratch::new("pending-join-a");
+    let (a, code) = unlocked_with_code(&scratch_a);
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a restores before any pass");
+    a.folder_sync_pass(&folder_as(&scratch_a, 0x31))
+        .await
+        .expect("a publishes");
+
+    let scratch_b = Scratch::new("pending-join-b");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.join_folder_vault(
+        &folder_as(&scratch_a, 0x32),
+        code_secret(&code),
+        joined_secret(),
+    )
+    .await
+    .expect("b joins from the folder");
+    let pass = b
+        .folder_sync_pass(&folder_as(&scratch_a, 0x32))
+        .await
+        .expect("b's pass");
+    assert!(pass.header.refused.is_empty(), "every header verifies");
+    assert!(pass.header.selected.is_some(), "b selects a header");
+}
+
+#[tokio::test]
+async fn a_restore_in_the_folder_is_recorded_so_a_later_plain_restore_keeps_one_leaf() {
+    // ADR 0011, D3: the device restores in the folder, which publishes the header it replaces. It then puts its backup back
+    // and restores plainly before any pass. The plain restore names the header published last, so the folder keeps one
+    // leaf of this writer. Without the record, the plain restore would name an older header, and the folder would hold two
+    // leaves of this writer.
+    let scratch = Scratch::new("restore-in-folder-record");
+    let (a, code) = unlocked_with_code(&scratch);
+    let backend = folder(&scratch);
+    let backup = scratch.path().join("backup.betterm");
+    std::fs::copy(scratch.path().join("vault.betterm"), &backup).expect("the backup");
+    a.folder_sync_pass(&backend)
+        .await
+        .expect("the backup's header is published");
+
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a restore in place");
+    a.restore_vault_in_folder(&backend, code_secret(&code), joined_secret())
+        .await
+        .expect("a restore in the folder");
+
+    a.lock_vault();
+    std::fs::copy(&backup, scratch.path().join("vault.betterm")).expect("the backup is put back");
+    a.restore_vault(code_secret(&code), joined_secret())
+        .expect("a plain restore of the backup");
+
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the folder shows one leaf of this writer");
+    assert!(pass.header.refused.is_empty(), "every header verifies");
+}
+
+/// The sequence of a manifest file, from its name `manifest-<sequence>-<writer>`.
+fn manifest_sequence(path: &std::path::Path) -> u64 {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.split('-').nth(1))
+        .and_then(|sequence| sequence.parse().ok())
+        .unwrap_or(0)
+}
+
+#[tokio::test]
+async fn a_folder_that_lost_its_newest_manifest_still_syncs() {
+    // ADR 0011, D8: no rollback mark. A folder that no longer shows the newest manifest is read as it is. The device writes
+    // at the sequence the folder shows, and the pass goes on.
+    let scratch = Scratch::new("manifest-rollback");
+    let a = unlocked(&scratch);
+    let backend = folder(&scratch);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    a.folder_sync_pass(&backend).await.expect("the first pass");
+    a.add_host(host("second", 2222)).expect("a adds a host");
+    a.folder_sync_pass(&backend).await.expect("the second pass");
+
+    let manifests = scratch.path().join("folder").join("manifests");
+    let newest = std::fs::read_dir(&manifests)
+        .expect("the manifests folder")
+        .map(|entry| entry.expect("the entry").path())
+        .max_by_key(|path| manifest_sequence(path))
+        .expect("a manifest");
+    std::fs::remove_file(&newest).expect("the newest manifest is removed");
+
+    a.add_host(host("third", 2223)).expect("a adds a host");
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the pass goes on");
+    assert_eq!(pass.manifest.refused, 0, "the remaining manifests verify");
+    assert!(
+        pass.manifest.written.is_some(),
+        "the device writes its manifest"
+    );
+}
+
+#[tokio::test]
+async fn a_stalled_share_fails_a_public_call_at_the_deadline_and_frees_the_gate() {
+    // ADR 0011, D12: a folder that stops answering cannot hold the folder gate. A public call gives up at the deadline, and
+    // the next call runs.
+    let scratch = Scratch::new("deadline-public");
+    let betterm = unlocked(&scratch).with_pass_deadline(Duration::from_millis(150));
+    let error = betterm
+        .folder_sync_pass(&Stalled)
+        .await
+        .expect_err("the stalled share is cut");
+    assert_eq!(error.code(), ErrorCode::Unreachable);
+
+    betterm
+        .folder_sync_pass(&folder(&scratch))
+        .await
+        .expect("the gate is free after the cut");
+}
+
+#[tokio::test]
+async fn a_missing_count_survives_a_restart_of_the_device() {
+    // ADR 0011, D14 and ADR 0007, item 21: the first-missing time is kept beside the vault file, so a device that restarts
+    // keeps the count it had. The 24-hour limit is then reached on the same clock as before the restart.
+    const DAY: u64 = 86_400;
+    let t0: u64 = 2_000_000;
+    let scratch_a = Scratch::new("missing-restart-a");
+    let a = unlocked(&scratch_a);
+    a.add_host(host("first", 22)).expect("a adds a host");
+    let backend_a = folder_as(&scratch_a, 0x31);
+    a.folder_sync_pass(&backend_a)
+        .await
+        .expect("a's first pass");
+
+    let scratch_b = Scratch::new("missing-restart-b");
+    std::fs::copy(
+        scratch_a.path().join("vault.betterm"),
+        scratch_b.path().join("vault.betterm"),
+    )
+    .expect("copy the vault");
+    let b = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    b.unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b unlocks the copy");
+    let backend_b = folder_as(&scratch_a, 0x32);
+
+    a.add_host(host("second", 2222))
+        .expect("a adds a second host");
+    a.folder_manifest_sync(&backend_a)
+        .await
+        .expect("the manifest reaches the folder, the record does not");
+
+    let first = b
+        .folder_manifest_sync_at(&backend_b, t0)
+        .await
+        .expect("b checks");
+    assert_eq!((first.missing, first.expired.len()), (1, 0));
+    drop(b);
+
+    let restarted = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
+    restarted
+        .unlock_vault(SecretString::new(PASSWORD.to_owned()))
+        .expect("b restarts and unlocks");
+    let day = restarted
+        .folder_manifest_sync_at(&backend_b, t0 + DAY)
+        .await
+        .expect("b checks after a day, after the restart");
+    assert_eq!(day.expired.len(), 1, "the count started before the restart");
+}
+
+#[test]
+fn the_pass_deadline_is_the_value_adr_0011_d12_names() {
+    // A change of the deadline is a change of D12 and of ARCHITECTURE section 10, so this test fails with it.
+    assert_eq!(super::folder_timer::PASS_DEADLINE, Duration::from_secs(120));
 }

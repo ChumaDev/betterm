@@ -7,10 +7,11 @@
 //! When the call returns `Unavailable` after the link was made, the state is unknown: the file may be stored under its
 //! final name. A retry with the same bytes then returns `Created::Existing`, and the caller compares the bytes.
 //!
-//! The hard link is the implementer's choice for open question Q6. The maintainer has not decided it.
+//! The hard link is the implementer's choice for open question Q6. The maintainer has not decided it. Where a file system
+//! has no hard links, the name is given by a rename after an existence check (see `write_linked`).
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::{self, ErrorKind, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -62,16 +63,41 @@ fn write_link_sync(
     name: &str,
     bytes: &[u8],
 ) -> Result<Created, SyncError> {
+    write_linked(file, temp, dir, name, bytes, |from, to| {
+        fs::hard_link(from, to)
+    })
+}
+
+/// Writes the bytes, then gives them the final name through `link`. Where `link` fails for a reason other than an existing
+/// name, such as a file system without hard links (FAT, some network mounts), the name is given by a rename after an
+/// existence check. That is the fallback the vault file uses (ARCHITECTURE section 5.5), and its check leaves a window of
+/// the width of the check.
+fn write_linked(
+    file: &mut File,
+    temp: &Path,
+    dir: &Path,
+    name: &str,
+    bytes: &[u8],
+    link: impl Fn(&Path, &Path) -> io::Result<()>,
+) -> Result<Created, SyncError> {
     file.write_all(bytes)
         .and_then(|()| file.sync_all())
         .map_err(|_| SyncError::Unavailable)?;
-    match fs::hard_link(temp, dir.join(name)) {
+    let target = dir.join(name);
+    match link(temp, &target) {
         Ok(()) => {
             sync_dir(dir)?;
             Ok(Created::New)
         }
         Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(Created::Existing),
-        Err(_) => Err(SyncError::Unavailable),
+        Err(_) => {
+            if target.symlink_metadata().is_ok() {
+                return Ok(Created::Existing);
+            }
+            fs::rename(temp, &target).map_err(|_| SyncError::Unavailable)?;
+            sync_dir(dir)?;
+            Ok(Created::New)
+        }
     }
 }
 
@@ -96,3 +122,6 @@ fn temp_name() -> String {
     let count = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     format!("{TEMP_PREFIX}{}-{nanos}-{count}", std::process::id())
 }
+
+#[cfg(test)]
+mod tests;

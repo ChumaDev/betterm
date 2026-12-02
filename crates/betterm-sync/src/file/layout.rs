@@ -15,7 +15,7 @@ use crate::{HeaderId, RecordId, SyncError};
 pub enum Subdir {
     /// `records`: one file per record, never modified.
     Records,
-    /// `headers`: header files, one per header revision and writer.
+    /// `headers`: header files, one per header id (ADR 0011, D10).
     Headers,
     /// `headers/archive`: headers that a fork moved out of the way.
     Archive,
@@ -60,13 +60,12 @@ impl FolderLayout {
         &self.root
     }
 
-    /// Creates the four folders when they are missing. Existing folders and the files in them are left alone.
+    /// Checks that the folder itself exists. Nothing is created here: a folder that is not there is `Unavailable`, not an
+    /// empty folder, and a folder on a share that is not mounted must not be filled in locally.
     ///
     /// # Errors
     ///
-    /// Returns `Unavailable` when a folder cannot be created.
-    /// Checks that the folder itself exists. Nothing is created here: a folder that is not there is `Unavailable`, not an
-    /// empty folder, and a folder on a share that is not mounted must not be filled in locally.
+    /// Returns `Unavailable` when the folder does not exist.
     pub fn require_root(&self) -> Result<(), SyncError> {
         match fs::metadata(&self.root) {
             Ok(metadata) if metadata.is_dir() => Ok(()),

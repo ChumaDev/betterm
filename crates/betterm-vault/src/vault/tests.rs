@@ -1476,6 +1476,67 @@ fn a_record_whose_parent_is_missing_waits_and_then_applies() {
 }
 
 #[test]
+fn a_batch_gives_each_record_the_outcome_it_gets_alone_and_writes_only_when_one_is_accepted() {
+    // ADR 0011, D4: a batch is one round of a pull. The outcome of each record is the outcome it would get one at a time, in the
+    // same order, and the file is written only when a record was accepted.
+    let dir = TestDir::new("accept-batch");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let path_c = dir.other_path("c.bmv");
+    fs::copy(&path_a, &path_c).expect("copy before the item");
+    let mut c = Vault::open(&path_c, secret(PASSWORD)).expect("open c");
+
+    a.put_host(host_with(1, 22)).expect("a creates the item");
+    let path_b = dir.other_path("b.bmv");
+    fs::copy(&path_a, &path_b).expect("copy after the item");
+    let mut b = Vault::open(&path_b, secret(PASSWORD)).expect("open b");
+    b.put_host(host_with(1, 2222)).expect("b edits the item");
+    let records = b.record_bytes().expect("bytes");
+    let (_, parent) = records[0].clone();
+    let (_, child) = records[1].clone();
+    let mut damaged = parent.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0x01;
+
+    let before_refused = fs::read(&path_c).expect("the file before");
+    let refused_only = c
+        .accept_records(std::slice::from_ref(&damaged))
+        .expect("a batch of one refused record");
+    assert_eq!(refused_only, vec![Err(VaultError::Integrity)]);
+    assert_eq!(
+        fs::read(&path_c).expect("the file after"),
+        before_refused,
+        "a batch that accepts nothing does not write"
+    );
+
+    let outcomes = c
+        .accept_records(&[child.clone(), parent.clone(), damaged, parent.clone()])
+        .expect("the batch");
+    assert_eq!(
+        outcomes,
+        vec![
+            Ok(AcceptOutcome::Pending),
+            Ok(AcceptOutcome::Accepted),
+            Err(VaultError::Integrity),
+            Ok(AcceptOutcome::Identical),
+        ]
+    );
+    assert_eq!(
+        c.accept_records(std::slice::from_ref(&child))
+            .expect("the child, now that its parent is held"),
+        vec![Ok(AcceptOutcome::Accepted)]
+    );
+    let hosts = c.hosts().expect("hosts");
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(summary(&hosts[0]), summary(&host_with(1, 2222)));
+
+    // The file on disk holds what memory holds, so a reopened vault shows the same host.
+    let reopened = Vault::open(&path_c, secret(PASSWORD)).expect("reopen c");
+    assert_eq!(reopened.hosts().expect("hosts").len(), 1);
+}
+
+#[test]
 fn a_record_that_does_not_verify_is_an_integrity_error_and_is_not_applied() {
     let dir = TestDir::new("accept-tamper");
     let path_a = dir.vault_path();
