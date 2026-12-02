@@ -57,10 +57,6 @@ fn create_writer(path: &Path) -> Result<WriterId, CoreError> {
 }
 
 fn parse_writer(text: &str) -> Result<WriterId, CoreError> {
-    // `from_str_radix` accepts a sign, so every character is checked as a hex digit first.
-    if !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(CoreError::of(ErrorCode::VaultIntegrity));
-    }
     from_hex16(text)
         .map(WriterId::from_bytes)
         .ok_or_else(|| CoreError::of(ErrorCode::VaultIntegrity))
@@ -75,9 +71,14 @@ pub(crate) fn to_hex(bytes: &[u8]) -> String {
     text
 }
 
-/// The 16 bytes of 32 lowercase hex digits, or `None` for anything else.
+/// The 16 bytes of 32 lowercase hex digits, or `None` for anything else. Capitals are refused, because the device writes
+/// lowercase and a file in another form is not one it wrote. Every character is checked before `from_str_radix`, which
+/// would otherwise accept a sign.
 pub(crate) fn from_hex16(text: &str) -> Option<[u8; 16]> {
-    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    let lowercase = text
+        .bytes()
+        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
+    if text.len() != 32 || !lowercase {
         return None;
     }
     let mut bytes = [0u8; 16];

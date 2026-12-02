@@ -46,8 +46,10 @@ impl Betterm {
             .vault
             .with_open(|vault| vault.folder_header().map_err(CoreError::from))?;
         match backend.put_header(id, &bytes, 0).await {
+            // The folder holds this header now, so a plain restore may name it (ADR 0011, D3).
+            Ok(_) => self.vault.record_published(id)?,
             // A different file under our own name is refused by the listing below, not by this write.
-            Ok(_) | Err(SyncError::Integrity) => {}
+            Err(SyncError::Integrity) => {}
             Err(error) => return Err(folder_error(error)),
         }
 

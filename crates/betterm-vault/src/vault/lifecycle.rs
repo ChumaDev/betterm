@@ -94,38 +94,6 @@ impl Vault {
         Ok((vault, RecoveryCode(code)))
     }
 
-    /// Restores access with the recovery code and sets a new password (ADR 0006, Restore on a new
-    /// device). The Vault Key and the recovery wrap do not change. The KDF salt and costs are kept. The
-    /// header revision increases by one, and the password slot is rewritten.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`VaultError::RecoveryInvalid`] for a malformed code or a code that does not open this
-    /// vault, and the errors of [`Vault::open`] for the rest.
-    pub fn restore(
-        path: &Path,
-        recovery_code: SecretString,
-        new_password: SecretString,
-        writer: WriterId,
-    ) -> Result<Self, VaultError> {
-        let file = file::parse(&file::read(path)?)?;
-        let recovery_key =
-            decode_recovery_key(&recovery_code).map_err(|_| VaultError::RecoveryInvalid)?;
-        drop(recovery_code);
-        // The successor is written by the restoring device, as `writer`. It names the header it changes as its only
-        // parent (ADR 0011, D2 and D3). A copy of the vault file must never keep the writer of the device that made it.
-        let parents = vec![file.header.header_id];
-        Self::restore_with_key(
-            path,
-            file,
-            recovery_key,
-            new_password,
-            writer,
-            parents,
-            false,
-        )
-    }
-
     /// Opens a parsed file with its recovery key and sets a new password. The new header is a successor: `parents` are
     /// the headers it names (ADR 0011, D3), `writer` is the device that writes it, and `create_new` writes the file only
     /// if nothing is at `path` (a joining device, ADR 0011, D2 and D3).

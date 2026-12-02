@@ -10,6 +10,7 @@ mod device;
 mod folder_path;
 mod join;
 pub(crate) mod missing;
+mod published;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -118,9 +119,12 @@ impl VaultSlot {
             return Err(CoreError::of(ErrorCode::VaultAbsent));
         }
         let writer = self.device_writer()?;
+        let published = self.published_header()?;
         let mut open = locked(&self.open);
-        *open =
-            Some(Vault::restore(path, recovery_code, new_password, writer).map_err(open_error)?);
+        *open = Some(
+            Vault::restore_naming(path, recovery_code, new_password, writer, published)
+                .map_err(open_error)?,
+        );
         Ok(())
     }
 

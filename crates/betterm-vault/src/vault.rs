@@ -100,6 +100,7 @@ mod items;
 mod lifecycle;
 mod queries;
 mod records;
+mod restore;
 mod settle;
 mod slots;
 

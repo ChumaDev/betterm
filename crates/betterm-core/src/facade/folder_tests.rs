@@ -835,6 +835,21 @@ fn the_device_writer_is_created_once_beside_the_vault_and_differs_between_device
     assert_ne!(b.device_writer().expect("created"), first);
 }
 
+#[test]
+fn a_writer_file_with_uppercase_hex_is_refused() {
+    // ADR 0011, D13: the writer file holds lowercase hex, as the device writes it. The same bytes in capitals are another text.
+    let scratch = Scratch::new("device-writer-uppercase");
+    let a = unlocked(&scratch);
+    a.device_writer().expect("created");
+    std::fs::write(
+        scratch.path().join("vault.betterm.writer"),
+        format!("{}\n", "AB".repeat(16)),
+    )
+    .expect("the writer file is replaced");
+    let error = a.device_writer().expect_err("uppercase is refused");
+    assert_eq!(error.code(), ErrorCode::VaultIntegrity);
+}
+
 #[tokio::test]
 async fn a_device_restores_in_the_folder_and_its_pass_publishes_a_verified_successor() {
     let scratch_a = Scratch::new("restore-folder-a");
@@ -1076,4 +1091,52 @@ async fn a_restore_in_the_folder_publishes_the_local_header_it_names() {
         "both devices select the same header"
     );
     assert!(seen_by_a.refused.is_empty());
+}
+
+#[tokio::test]
+async fn a_plain_restore_names_the_header_this_device_published_so_the_folder_keeps_one_leaf() {
+    // ADR 0011, D3: the device publishes a header newer than its backup, then restores from that backup. The restored
+    // header names the published header too. Without that, the folder would hold two leaves of this device's writer,
+    // and every device would refuse to sync until someone restored in the folder.
+    let scratch = Scratch::new("plain-restore-one-leaf");
+    let (a, code) = unlocked_with_code(&scratch);
+    let backend = folder(&scratch);
+    let backup = scratch.path().join("backup.betterm");
+    std::fs::copy(scratch.path().join("vault.betterm"), &backup).expect("the backup");
+    a.folder_header_sync(&backend)
+        .await
+        .expect("the backup's header is published");
+
+    // A restore in place makes a successor of the backup's header. The device publishes it, so it is newer than the backup.
+    a.restore_vault(
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+    )
+    .expect("the restore in place runs");
+    a.folder_header_sync(&backend)
+        .await
+        .expect("the newer header is published");
+    let before = backend.list_headers().await.expect("list");
+    assert_eq!(before.len(), 2);
+
+    a.lock_vault();
+    std::fs::copy(&backup, scratch.path().join("vault.betterm")).expect("the backup is put back");
+    a.restore_vault(
+        SecretString::new(code.expose_secret().to_owned()),
+        SecretString::new(JOINED_PASSWORD.to_owned()),
+    )
+    .expect("the plain restore runs");
+
+    let pass = a
+        .folder_sync_pass(&backend)
+        .await
+        .expect("the folder shows one leaf of this writer, so the pass does not refuse it");
+    assert!(pass.header.refused.is_empty(), "every header verifies");
+    let after = backend.list_headers().await.expect("list");
+    assert_eq!(after.len(), 3, "the restored header is published");
+    let selected = pass.header.selected.expect("a header is selected");
+    assert!(
+        !before.contains(&selected),
+        "the restored header is the one selected"
+    );
 }
