@@ -58,6 +58,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         sync::set_sync_folder,
         sync::sync_now,
         sync::join_from_sync_folder,
+        sync::restore_from_sync_folder,
         activity::report_activity
     ]
 }

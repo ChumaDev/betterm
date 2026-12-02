@@ -9,7 +9,7 @@ import type { MockState } from './state';
 export function syncMethods(
   _state: MockState,
   helpers: MockHelpers,
-): Pick<BettermApi, 'getSyncFolder' | 'setSyncFolder' | 'syncNow' | 'joinFromSyncFolder'> {
+): Pick<BettermApi, 'getSyncFolder' | 'setSyncFolder' | 'syncNow' | 'joinFromSyncFolder' | 'restoreFromSyncFolder'> {
   const { requireUnlocked } = helpers;
   let folder: string | null = null;
   return {
@@ -35,6 +35,11 @@ export function syncMethods(
     },
     async joinFromSyncFolder() {
       // A join is for a profile with no vault yet, so it does not require one.
+      throw new CoreErrorException('not-implemented', null);
+    },
+    async restoreFromSyncFolder() {
+      // The core reads the folder before it looks at the code, so a missing folder is unreachable first.
+      if (folder === null) throw new CoreErrorException('unreachable', null);
       throw new CoreErrorException('not-implemented', null);
     },
   };

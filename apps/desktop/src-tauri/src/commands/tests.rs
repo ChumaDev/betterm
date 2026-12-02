@@ -553,4 +553,14 @@ fn sync_commands_use_the_contract_names_and_arguments() {
         "set_sync_folder",
         json!({})
     )));
+    // The recovery code is checked before the folder is read, so a wrong code is refused even though the folder set above
+    // does not exist on this machine.
+    assert_eq!(
+        call(
+            &window,
+            "restore_from_sync_folder",
+            json!({ "recoveryCode": "ABCD", "newPassword": "a new password" })
+        ),
+        Err(json!({ "code": "recovery-invalid", "detail": null }))
+    );
 }

@@ -185,6 +185,8 @@ export interface BettermApi {
   syncNow(): Promise<SyncPassView>;
   /** Joins the vault from the sync folder with the recovery code, and sets a new master password. */
   joinFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Restores this device's vault from the sync folder with the recovery code, and sets a new master password. */
+  restoreFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
   /** Lists the stored host keys, current and replaced. The list is empty while the vault is locked or absent. */
   listKnownHosts(): Promise<KnownHostView[]>;
   /** Archives the current key of a stored record, so the next connection to its host asks for the key again. */

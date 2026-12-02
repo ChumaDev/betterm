@@ -82,6 +82,8 @@ export function createTauriBackend(): BettermApi {
     syncNow: () => call<SyncPassView>('sync_now'),
     joinFromSyncFolder: (recoveryCode, newPassword) =>
       call<void>('join_from_sync_folder', { recoveryCode, newPassword }),
+    restoreFromSyncFolder: (recoveryCode, newPassword) =>
+      call<void>('restore_from_sync_folder', { recoveryCode, newPassword }),
     listKnownHosts: () => call<KnownHostView[]>('list_known_hosts'),
     resetKnownHost: (knownId) => call<void>('reset_known_host', { knownId }),
     removeKnownHost: (knownId) => call<void>('remove_known_host', { knownId }),

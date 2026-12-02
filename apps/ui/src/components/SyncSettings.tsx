@@ -1,11 +1,13 @@
-// The sync settings: the sync folder of this device, one sync pass, and joining the vault from the folder (ADR 0011). The
-// screen names what happened and what Betterm did, and it never blames the user. The folder path is local to this device.
+// The sync settings: the sync folder of this device, and one sync pass (ADR 0011). The forms that take the vault from the
+// folder are in SyncRecoveryForms. The screen names what happened and what Betterm did, and it never blames the user. The
+// folder path is local to this device.
 import { useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
-import { toCoreError } from '../api/errors';
 import type { SyncPassView } from '../api/types';
 import { useI18n } from '../i18n/loader';
 import { Icon } from './primitives';
+import { SyncRecoveryForms } from './SyncRecoveryForms';
+import { syncFailureText } from './syncMessages';
 
 export function SyncSettings() {
   const api = useApi();
@@ -13,8 +15,6 @@ export function SyncSettings() {
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [pass, setPass] = useState<SyncPassView | null>(null);
-  const [joinCode, setJoinCode] = useState('');
-  const [joinPassword, setJoinPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,30 +30,6 @@ export function SyncSettings() {
     // The folder is read once when the screen opens. `t` is not a dependency, so a language change keeps the text shown.
   }, [api]);
 
-  /** The sentence for a failed call. Each code has its own line, and an unknown code gets the general one. */
-  function messageFor(thrown: unknown): string {
-    switch (toCoreError(thrown).code) {
-      case 'unreachable':
-        return t('sync-error-unreachable');
-      case 'vault-integrity':
-        return t('sync-error-integrity');
-      case 'recovery-invalid':
-        return t('sync-error-recovery-invalid');
-      case 'vault-exists':
-        return t('sync-error-vault-exists');
-      case 'vault-locked':
-        return t('sync-error-vault-locked');
-      case 'vault-absent':
-        return t('sync-error-vault-absent');
-      case 'invalid-input':
-        return t('sync-error-invalid-input');
-      case 'not-implemented':
-        return t('sync-error-not-implemented');
-      default:
-        return t('sync-error-unknown');
-    }
-  }
-
   async function saveFolder(event: FormEvent) {
     event.preventDefault();
     const path = draft.trim();
@@ -65,7 +41,7 @@ export function SyncSettings() {
       setFolder(path);
       setNotice(t('sync-folder-saved'));
     } catch (thrown) {
-      setError(messageFor(thrown));
+      setError(syncFailureText(t, thrown));
     }
     setBusy(false);
   }
@@ -77,23 +53,7 @@ export function SyncSettings() {
     try {
       setPass(await api.syncNow());
     } catch (thrown) {
-      setError(messageFor(thrown));
-    }
-    setBusy(false);
-  }
-
-  async function join(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    setNotice(null);
-    try {
-      await api.joinFromSyncFolder(joinCode, joinPassword);
-      setJoinCode('');
-      setJoinPassword('');
-      setNotice(t('sync-joined'));
-    } catch (thrown) {
-      setError(messageFor(thrown));
+      setError(syncFailureText(t, thrown));
     }
     setBusy(false);
   }
@@ -141,41 +101,7 @@ export function SyncSettings() {
         )}
       </div>
 
-      <h2 className="panel-subtitle">{t('sync-join-title')}</h2>
-      <p className="muted">{t('sync-join-body')}</p>
-      <form className="vault-form" onSubmit={join}>
-        <div className="field">
-          <label htmlFor="sync-join-code">{t('sync-join-code')}</label>
-          <input
-            id="sync-join-code"
-            type="text"
-            value={joinCode}
-            onChange={(event) => setJoinCode(event.target.value)}
-            spellCheck={false}
-            autoComplete="off"
-            className="mono"
-            disabled={busy}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor="sync-join-password">{t('sync-join-password')}</label>
-          <input
-            id="sync-join-password"
-            type="password"
-            value={joinPassword}
-            onChange={(event) => setJoinPassword(event.target.value)}
-            autoComplete="new-password"
-            disabled={busy}
-          />
-        </div>
-        <button
-          type="submit"
-          className="btn btn-ghost"
-          disabled={busy || joinCode.trim() === '' || joinPassword === ''}
-        >
-          {t('sync-join-submit')}
-        </button>
-      </form>
+      <SyncRecoveryForms />
 
       {notice && <p className="muted small">{notice}</p>}
       <p className="muted small">{t('settings-language-stub')}</p>

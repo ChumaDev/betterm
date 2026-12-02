@@ -63,3 +63,18 @@ pub async fn join_from_sync_folder(
     )
     .await
 }
+
+/// Restores the vault from the sync folder with the recovery code, and sets a new master password. The records stay; the
+/// password changes. A device that has no vault joins with `join_from_sync_folder` instead.
+#[tauri::command]
+pub async fn restore_from_sync_folder(
+    core: State<'_, Betterm>,
+    recovery_code: String,
+    new_password: String,
+) -> Result<(), CoreError> {
+    core.restore_from_sync_folder(
+        SecretString::new(recovery_code),
+        SecretString::new(new_password),
+    )
+    .await
+}

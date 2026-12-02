@@ -1537,6 +1537,57 @@ fn a_batch_gives_each_record_the_outcome_it_gets_alone_and_writes_only_when_one_
 }
 
 #[test]
+fn a_record_that_breaks_its_item_is_refused_alone_and_the_rest_of_the_batch_is_kept() {
+    // ADR 0007, Record format: a record's parents are records of its own item. A record that verifies on its own, and names
+    // a parent of another item, breaks the index of the whole batch. The batch is then taken one record at a time, so that
+    // record is refused, and the other records are accepted.
+    let dir = TestDir::new("accept-broken-item");
+    let path_a = dir.vault_path();
+    let (mut a, _code) =
+        Vault::create_with_kdf(&path_a, secret(PASSWORD), floor()).expect("create");
+    let path_c = dir.other_path("c.bmv");
+    fs::copy(&path_a, &path_c).expect("copy before the items");
+    let mut c = Vault::open(&path_c, secret(PASSWORD)).expect("open c");
+
+    a.put_host(host_with(1, 22)).expect("item one");
+    a.put_host(host_with(2, 22)).expect("item two");
+    let records = a.record_bytes().expect("bytes");
+    let (_, first) = records[0].clone();
+    let (_, second) = records[1].clone();
+    let other_item_head = a.records[1].record_id;
+
+    // A record of item one whose parent is the record of item two. It seals and verifies, and its item is broken.
+    let payload = Payload {
+        record_id: RecordId(random_array::<16>().expect("random")),
+        item_id: Item::Host(host_with(1, 22)).id(),
+        item_type: ItemType::Host,
+        parents: vec![other_item_head],
+        revision: 2,
+        body: Body::Item(Item::Host(host_with(1, 2222))),
+    };
+    let sealed = a.seal_payload(&payload).expect("sealed");
+    let broken = file::encode_record_bytes(&sealed).expect("bytes");
+
+    let outcomes = c
+        .accept_records(&[first, second, broken])
+        .expect("the batch is kept");
+    assert_eq!(
+        outcomes,
+        vec![
+            Ok(AcceptOutcome::Accepted),
+            Ok(AcceptOutcome::Accepted),
+            Err(VaultError::Integrity),
+        ]
+    );
+    assert_eq!(c.hosts().expect("hosts").len(), 2, "both items are held");
+    assert_eq!(
+        c.records.len(),
+        2,
+        "the record that broke its item is not stored"
+    );
+}
+
+#[test]
 fn a_record_that_does_not_verify_is_an_integrity_error_and_is_not_applied() {
     let dir = TestDir::new("accept-tamper");
     let path_a = dir.vault_path();

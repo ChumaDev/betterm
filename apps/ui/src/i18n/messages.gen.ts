@@ -271,6 +271,10 @@ export const MESSAGE_IDS = [
   "sync-joined",
   "sync-now",
   "sync-pending-count",
+  "sync-restore-body",
+  "sync-restore-submit",
+  "sync-restore-title",
+  "sync-restored",
   "sync-result",
   "sync-result-no-header",
   "tab-close-label",
@@ -565,6 +569,10 @@ export interface MessageVariables {
   "sync-joined": Record<never, never>;
   "sync-now": Record<never, never>;
   "sync-pending-count": { count: number };
+  "sync-restore-body": Record<never, never>;
+  "sync-restore-submit": Record<never, never>;
+  "sync-restore-title": Record<never, never>;
+  "sync-restored": Record<never, never>;
   "sync-result": { received: string; refused: string; sent: string; waiting: string };
   "sync-result-no-header": Record<never, never>;
   "tab-close-label": { host: string };

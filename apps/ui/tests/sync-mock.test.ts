@@ -44,6 +44,13 @@ describe('sync methods of the mock backend', () => {
     expect(await codeOf(api.syncNow())).toBe('vault-locked');
   });
 
+  it('cannot restore without a folder, and does not restore from one in the browser', async () => {
+    const api = createMockBackend({ vault: 'unlocked' });
+    expect(await codeOf(api.restoreFromSyncFolder('ABCD-EFGH', MOCK_VAULT_PASSWORD))).toBe('unreachable');
+    await api.setSyncFolder('/shared/betterm');
+    expect(await codeOf(api.restoreFromSyncFolder('ABCD-EFGH', MOCK_VAULT_PASSWORD))).toBe('not-implemented');
+  });
+
   it('does not join from a folder in the browser, and a join needs no vault', async () => {
     const api = createMockBackend({ vault: 'absent' });
     expect(await codeOf(api.joinFromSyncFolder('ABCD-EFGH', MOCK_VAULT_PASSWORD))).toBe('not-implemented');
