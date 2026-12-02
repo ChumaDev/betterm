@@ -117,6 +117,13 @@ impl Betterm {
         self
     }
 
+    /// Changes the deadline of the public folder operations in place. A test uses it for a call that must run on a real folder,
+    /// which a short deadline could cut on a slow machine.
+    #[cfg(test)]
+    pub(crate) fn set_pass_deadline(&mut self, deadline: Duration) {
+        self.pass_deadline = deadline;
+    }
+
     fn with_slot(vault: VaultSlot) -> Self {
         let (events_tx, events_rx) = mpsc::channel(EVENT_BUFFER);
         Self {

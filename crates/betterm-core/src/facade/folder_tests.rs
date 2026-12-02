@@ -989,13 +989,16 @@ async fn a_head_still_missing_is_retried_sooner_than_the_idle_interval() {
         .await
         .expect("the manifest reaches the folder, the record does not");
 
-    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
+    // The idle interval is long here, so the pass itself, which reads a real folder, cannot make the wait look like the idle one
+    // on a slow machine. The retry for a missing head is the short one, far below it.
+    let long_idle = Duration::from_secs(5);
+    let mut timer = FolderSyncTimer::new(FAST, long_idle, 7);
     let started = Instant::now();
     let pass = timer.cycle(&b, &backend_b).await.expect("the pass runs");
     assert_eq!(pass.manifest.missing, 1);
     let waited = started.elapsed();
     assert!(
-        waited >= Duration::from_millis(100) && waited < IDLE,
+        waited >= Duration::from_millis(100) && waited < long_idle,
         "the retry for a missing head is sooner than the idle interval, not {waited:?}"
     );
 
@@ -1264,13 +1267,15 @@ async fn a_stalled_share_fails_a_public_call_at_the_deadline_and_frees_the_gate(
     // ADR 0011, D12: a folder that stops answering cannot hold the folder gate. A public call gives up at the deadline, and
     // the next call runs.
     let scratch = Scratch::new("deadline-public");
-    let betterm = unlocked(&scratch).with_pass_deadline(Duration::from_millis(150));
+    let mut betterm = unlocked(&scratch).with_pass_deadline(Duration::from_millis(150));
     let error = betterm
         .folder_sync_pass(&Stalled)
         .await
         .expect_err("the stalled share is cut");
     assert_eq!(error.code(), ErrorCode::Unreachable);
 
+    // The real folder is read after the cut, and a slow machine can need longer than the short deadline for that read.
+    betterm.set_pass_deadline(Duration::from_secs(60));
     betterm
         .folder_sync_pass(&folder(&scratch))
         .await
