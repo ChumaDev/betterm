@@ -26,7 +26,18 @@ impl Betterm {
     /// Returns `vault-exists` when a file is at the path, and `vault-io` when the file cannot be written or no path
     /// is configured. Nothing changes on error.
     pub fn create_vault(&self, password: SecretString) -> Result<RecoveryCode, CoreError> {
-        self.vault.create(password)
+        self.create_vault_at(password, Instant::now())
+    }
+
+    /// Creates the vault as [`Betterm::create_vault`] does, and starts the auto-lock count at `now`.
+    pub(super) fn create_vault_at(
+        &self,
+        password: SecretString,
+        now: Instant,
+    ) -> Result<RecoveryCode, CoreError> {
+        let code = self.vault.create(password)?;
+        locked(&self.idle).touch(now);
+        Ok(code)
     }
 
     /// Opens the vault with `password`. An open vault stays open, and its password is not checked again.
@@ -36,7 +47,19 @@ impl Betterm {
     /// Returns `wrong-password` when the password does not open the vault, `vault-absent` when there is no vault,
     /// `vault-integrity` when the file fails its check, and `vault-io` when it cannot be read.
     pub fn unlock_vault(&self, password: SecretString) -> Result<(), CoreError> {
-        self.vault.unlock(password)
+        self.unlock_vault_at(password, Instant::now())
+    }
+
+    /// Opens the vault as [`Betterm::unlock_vault`] does, and starts the auto-lock count at `now`. Without this, a vault
+    /// unlocked after a long lock would be locked again on the next check.
+    pub(super) fn unlock_vault_at(
+        &self,
+        password: SecretString,
+        now: Instant,
+    ) -> Result<(), CoreError> {
+        self.vault.unlock(password)?;
+        locked(&self.idle).touch(now);
+        Ok(())
     }
 
     /// Closes the vault and drops its key, which zeroizes. It leaves the open shells and SFTP sessions alone. Callers
@@ -103,6 +126,18 @@ impl Betterm {
         recovery_code: SecretString,
         new_password: SecretString,
     ) -> Result<(), CoreError> {
-        self.vault.restore(recovery_code, new_password)
+        self.restore_vault_at(recovery_code, new_password, Instant::now())
+    }
+
+    /// Restores the vault as [`Betterm::restore_vault`] does, and starts the auto-lock count at `now`.
+    pub(super) fn restore_vault_at(
+        &self,
+        recovery_code: SecretString,
+        new_password: SecretString,
+        now: Instant,
+    ) -> Result<(), CoreError> {
+        self.vault.restore(recovery_code, new_password)?;
+        locked(&self.idle).touch(now);
+        Ok(())
     }
 }

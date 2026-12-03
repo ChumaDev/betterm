@@ -12,8 +12,8 @@ Betterm is an open-source, self-hostable SSH client. The design target is native
 |---|---|
 | Cargo workspace, dependency-rule check, sync server bind rules, `GET /v1/health` | Implemented (M0) |
 | Secret value types (`betterm-secret`) | Implemented (M0) |
-| Vault, SSH and session operations in `betterm-core` | Implemented (M1): local vault, password, key and Unix agent logins, host-key verification, known-host list, reset and removal. Planned (M1): Windows agent logins |
-| Cryptographic primitives | Implemented (M1). Betterm known-answer vectors: Planned (M1) |
+| Vault, SSH and session operations in `betterm-core` | Implemented (M1): local vault, password and key logins, host-key verification, known-host list, reset and removal. Unix agent logins exist in the SSH layer, with no app path yet. Planned (M1): Windows agent logins |
+| Cryptographic primitives | Implemented (M1). Known-answer vectors for the key derivations, the header MAC and the vault file header: Implemented (M1) |
 | Local vault: create, unlock, lock, recovery code | Implemented (M1) |
 | SSH sessions, host-key verification and known hosts | Implemented (M1). Planned (M1): Windows agent logins |
 | Folder sync: sync folder, automatic and manual passes, join and restore from a folder | Implemented (M1). Two real devices: not tested |

@@ -81,3 +81,36 @@ async fn a_manual_lock_locks_the_vault_with_no_sessions_open() {
     betterm.lock_closing_sessions().await;
     assert_eq!(betterm.vault_status(), VaultStatus::Locked);
 }
+
+#[tokio::test]
+async fn an_unlock_after_a_long_lock_starts_the_idle_count_again() {
+    let scratch = Scratch::new("auto-lock-unlock-after-lock");
+    let betterm = unlocked(&scratch);
+    betterm.lock_vault();
+    let unlocked_at = Instant::now() + DEFAULT_AUTO_LOCK + Duration::from_secs(600);
+    betterm
+        .unlock_vault_at(SecretString::new(PASSWORD.to_owned()), unlocked_at)
+        .expect("the vault unlocks");
+    let minute_later = unlocked_at + Duration::from_secs(60);
+    assert!(
+        !betterm.auto_lock_at(minute_later).await,
+        "a vault unlocked after a long lock is not locked again a minute later"
+    );
+    assert_eq!(betterm.vault_status(), VaultStatus::Unlocked);
+}
+
+#[tokio::test]
+async fn a_vault_created_long_after_launch_starts_the_idle_count_again() {
+    let scratch = Scratch::new("auto-lock-create-late");
+    let betterm = Betterm::with_test_vault(scratch.path().join("vault.betterm"), test_kdf());
+    let created_at = Instant::now() + DEFAULT_AUTO_LOCK + Duration::from_secs(600);
+    betterm
+        .create_vault_at(SecretString::new(PASSWORD.to_owned()), created_at)
+        .expect("the vault is created");
+    let minute_later = created_at + Duration::from_secs(60);
+    assert!(
+        !betterm.auto_lock_at(minute_later).await,
+        "a vault created long after launch is not locked again a minute later"
+    );
+    assert_eq!(betterm.vault_status(), VaultStatus::Unlocked);
+}
