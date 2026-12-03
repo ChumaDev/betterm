@@ -25,7 +25,14 @@ export function EmptySession({ onNewTab }: { onNewTab: () => void }) {
  * The main area for a view other than the terminal. The name predates the Known hosts screen: that case now shows the
  * built screen, not a planned notice. Rename it when App.tsx is split (App.tsx is over 200 lines and not touched here).
  */
-export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> }) {
+export function PlannedScreen({
+  view,
+  onModalChange,
+}: {
+  view: Exclude<MainView, 'sessions'>;
+  /** Reports when the Known hosts screen opens a confirmation, so the global shortcuts wait for it. */
+  onModalChange?: (open: boolean) => void;
+}) {
   const { t } = useI18n();
   const tag = <span className="tag">{t('tag-planned')}</span>;
 
@@ -40,13 +47,14 @@ export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> })
         </div>
       );
     case 'known-hosts':
-      return <KnownHostsScreen />;
+      return <KnownHostsScreen onModalChange={onModalChange} />;
     case 'settings':
+      // One scrolling body for both sections, so a tall screen scrolls instead of squeezing one section.
       return (
-        <>
+        <div className="panel-body">
           <SyncSettings />
           <LanguageChooser />
-        </>
+        </div>
       );
   }
 }

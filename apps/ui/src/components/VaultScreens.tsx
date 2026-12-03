@@ -395,6 +395,8 @@ export function UnlockVault({ onUnlocked, onRestore, onStatusChanged }: UnlockVa
 interface RestoreVaultProps {
   onRestored: () => void;
   onBack: () => void;
+  /** Opens the restore from the sync folder, for a vault whose local copy cannot be restored here. */
+  onRestoreFromFolder: () => void;
   /** Called when the vault no longer exists, so the gate reads the status again. */
   onStatusChanged: () => void;
 }
@@ -403,7 +405,7 @@ interface RestoreVaultProps {
  * Restores the vault with a recovery code and a new master password. The code is checked for its form before any
  * request. A code that does not match the vault shows the recovery-invalid message on the code field.
  */
-export function RestoreVault({ onRestored, onBack, onStatusChanged }: RestoreVaultProps) {
+export function RestoreVault({ onRestored, onBack, onRestoreFromFolder, onStatusChanged }: RestoreVaultProps) {
   const { t } = useI18n();
   const api = useApi();
   const ids = useId();
@@ -518,6 +520,9 @@ export function RestoreVault({ onRestored, onBack, onStatusChanged }: RestoreVau
         {failure !== null && <VaultBanner message={failure} />}
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t('action-restoring') : t('action-restore-vault')}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onRestoreFromFolder}>
+          {t('action-restore-from-folder')}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onBack}>
           {t('action-back-to-unlock')}

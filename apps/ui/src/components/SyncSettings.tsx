@@ -1,12 +1,11 @@
-// The sync settings: the sync folder of this device, and one sync pass (ADR 0011). The forms that take the vault from the
-// folder are in SyncRecoveryForms. The screen names what happened and what Betterm did, and it never blames the user. The
-// folder path is local to this device.
+// The sync settings: the sync folder of this device, and one sync pass (ADR 0011). Taking a vault from the folder is on the
+// vault screens, because it needs no unlocked app. The screen names what happened and what Betterm did, and it never blames
+// the user. The folder path is local to this device.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
 import type { SyncPassView } from '../api/types';
 import { useI18n } from '../i18n/loader';
 import { Icon } from './primitives';
-import { SyncRecoveryForms } from './SyncRecoveryForms';
 import { syncFailureText } from './syncMessages';
 
 export function SyncSettings() {
@@ -66,7 +65,7 @@ export function SyncSettings() {
   }
 
   return (
-    <div className="panel-body sync-settings">
+    <div className="sync-settings">
       <h1 className="panel-title">
         <Icon name="settings" className="panel-icon" /> {t('settings-sync-title')}
       </h1>
@@ -117,8 +116,6 @@ export function SyncSettings() {
           </p>
         )}
       </div>
-
-      <SyncRecoveryForms />
 
       {notice && <p className="muted small">{notice}</p>}
       {error && (

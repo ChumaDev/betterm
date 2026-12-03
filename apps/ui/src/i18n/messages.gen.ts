@@ -18,6 +18,7 @@ export const MESSAGE_IDS = [
   "action-delete",
   "action-discard-changes",
   "action-edit-host",
+  "action-hide-sidebar",
   "action-import-ssh-config",
   "action-join-existing-vault",
   "action-joining",
@@ -32,11 +33,13 @@ export const MESSAGE_IDS = [
   "action-refresh",
   "action-remove-host",
   "action-rename",
+  "action-restore-from-folder",
   "action-restore-vault",
   "action-restore-with-code",
   "action-restoring",
   "action-retry",
   "action-save-host",
+  "action-show-sidebar",
   "action-trust-and-connect",
   "action-unlocking",
   "add-host-discard-body",
@@ -287,7 +290,6 @@ export const MESSAGE_IDS = [
   "sync-restore-body",
   "sync-restore-submit",
   "sync-restore-title",
-  "sync-restored",
   "sync-result",
   "sync-result-no-header",
   "tab-close-label",
@@ -329,6 +331,7 @@ export interface MessageVariables {
   "action-delete": Record<never, never>;
   "action-discard-changes": Record<never, never>;
   "action-edit-host": Record<never, never>;
+  "action-hide-sidebar": Record<never, never>;
   "action-import-ssh-config": Record<never, never>;
   "action-join-existing-vault": Record<never, never>;
   "action-joining": Record<never, never>;
@@ -343,11 +346,13 @@ export interface MessageVariables {
   "action-refresh": Record<never, never>;
   "action-remove-host": Record<never, never>;
   "action-rename": Record<never, never>;
+  "action-restore-from-folder": Record<never, never>;
   "action-restore-vault": Record<never, never>;
   "action-restore-with-code": Record<never, never>;
   "action-restoring": Record<never, never>;
   "action-retry": Record<never, never>;
   "action-save-host": Record<never, never>;
+  "action-show-sidebar": Record<never, never>;
   "action-trust-and-connect": Record<never, never>;
   "action-unlocking": Record<never, never>;
   "add-host-discard-body": Record<never, never>;
@@ -598,7 +603,6 @@ export interface MessageVariables {
   "sync-restore-body": Record<never, never>;
   "sync-restore-submit": Record<never, never>;
   "sync-restore-title": Record<never, never>;
-  "sync-restored": Record<never, never>;
   "sync-result": { received: string; refused: string; sent: string; waiting: string };
   "sync-result-no-header": Record<never, never>;
   "tab-close-label": { host: string };

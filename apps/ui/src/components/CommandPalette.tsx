@@ -1,7 +1,7 @@
 // The command palette (docs/DESIGN.md section 5.11, Ctrl K). The input is a combobox that drives a listbox through
 // aria-activedescendant, so the focus stays in the input. Arrow keys move, Enter runs, Shift Enter runs in a new tab,
 // and Escape closes. Focus is trapped while the palette is open and restored when it closes.
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/loader';
 import { filterPaletteItems, highlightSegments, parseQuery, type PaletteItem } from '../state/palette';
 import { Dialog } from './Dialog';
@@ -37,6 +37,11 @@ export function CommandPalette({ items, onRun, onClose }: CommandPaletteProps) {
   const current = Math.min(active, Math.max(results.length - 1, 0));
   const activeItem = results[current];
   const optionId = (index: number) => `palette-option-${index}`;
+
+  // The list scrolls, so the selected row is brought into view when the arrow keys move past its edge.
+  useEffect(() => {
+    document.getElementById(optionId(current))?.scrollIntoView?.({ block: 'nearest' });
+  }, [current]);
 
   function changeQuery(value: string) {
     setQuery(value);

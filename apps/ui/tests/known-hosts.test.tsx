@@ -3,7 +3,7 @@
 // typed out (section 5.8), the remove confirmation, the empty state while the vault is locked, the notice for a key that
 // is already gone, and the sidebar item that opens the screen.
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
 import { CoreErrorException } from '../src/api/errors';
 import { createMockBackend } from '../src/api/mock';
@@ -111,5 +111,20 @@ describe('Known hosts screen', () => {
     render(withProviders(api, <App />));
     fireEvent.click(await screen.findByRole('button', { name: 'Known hosts' }));
     expect(await screen.findByRole('table', { name: 'Known hosts' })).toBeTruthy();
+  });
+});
+
+describe('Known hosts confirmation and the app shortcuts', () => {
+  it('tells the app while a confirmation is open, and clears it when the confirmation closes', async () => {
+    const api = createMockBackend({ latencyMs: 0, vault: 'unlocked' });
+    const onModalChange = vi.fn();
+    render(withProviders(api, <KnownHostsScreen onModalChange={onModalChange} />));
+    const record = await currentRecord(api);
+
+    fireEvent.click(await screen.findByRole('button', { name: `Reset saved key for ${record.hostname}` }));
+    expect(onModalChange).toHaveBeenLastCalledWith(true);
+
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onModalChange).toHaveBeenLastCalledWith(false);
   });
 });

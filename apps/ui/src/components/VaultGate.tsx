@@ -19,6 +19,7 @@ type Phase =
   | { kind: 'failed'; code: string }
   | { kind: 'create' }
   | { kind: 'join' }
+  | { kind: 'restore-folder' }
   | { kind: 'unlock' }
   | { kind: 'restore' }
   | { kind: 'app' };
@@ -102,7 +103,8 @@ export function VaultGate() {
     case 'join':
       return (
         <JoinFromFolderScreen
-          onJoined={unlocked}
+          mode="join"
+          onDone={unlocked}
           onBack={() => setPhase({ kind: 'create' })}
           onStatusChanged={recheck}
         />
@@ -120,6 +122,16 @@ export function VaultGate() {
         <RestoreVault
           onRestored={unlocked}
           onBack={() => setPhase({ kind: 'unlock' })}
+          onRestoreFromFolder={() => setPhase({ kind: 'restore-folder' })}
+          onStatusChanged={recheck}
+        />
+      );
+    case 'restore-folder':
+      return (
+        <JoinFromFolderScreen
+          mode="restore"
+          onDone={unlocked}
+          onBack={() => setPhase({ kind: 'restore' })}
           onStatusChanged={recheck}
         />
       );

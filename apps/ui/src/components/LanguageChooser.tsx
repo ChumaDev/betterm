@@ -11,7 +11,7 @@ export function LanguageChooser() {
   const selectId = `${ids}-select`;
 
   return (
-    <section className="panel-body" aria-labelledby={headingId}>
+    <section className="settings-section" aria-labelledby={headingId}>
       <h2 id={headingId} className="panel-subtitle">
         {t('settings-language-title')}
       </h2>

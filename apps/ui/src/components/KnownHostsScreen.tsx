@@ -25,7 +25,7 @@ function noticeFor(code: string): Notice {
   return 'error-unknown';
 }
 
-export function KnownHostsScreen() {
+export function KnownHostsScreen({ onModalChange }: { onModalChange?: (open: boolean) => void } = {}) {
   const api = useApi();
   const { t } = useI18n();
   const [records, setRecords] = useState<KnownHostView[] | null>(null);
@@ -46,6 +46,12 @@ export function KnownHostsScreen() {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  // The confirmation is a modal, so the app's shortcuts stay off while it is open.
+  useEffect(() => {
+    onModalChange?.(pending !== null);
+  }, [pending, onModalChange]);
+  useEffect(() => () => onModalChange?.(false), [onModalChange]);
 
   async function confirm() {
     if (!pending) return;

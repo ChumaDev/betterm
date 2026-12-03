@@ -1,6 +1,8 @@
-// The join screen for a device that has no vault yet (ADR 0011). The user gives the sync folder that holds the vault, its
-// recovery code and a new master password. The folder is saved on this device first, because the join reads it from
-// there. It sits on the create screen, because a new device has no unlocked app where Settings could hold it.
+// The screen that takes a vault from the sync folder with its recovery code (ADR 0011). In `join` mode it is for a device
+// that has no vault yet, and it opens from the create screen. In `restore` mode it is for a device whose vault is there but
+// whose master password is lost, and it opens from the restore screen: the vault is locked then, so Settings is out of
+// reach. The user gives the folder, the code and a new master password. The folder is saved on this device first, because
+// the call reads it from there.
 import { useId, useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
 import { toCoreError } from '../api/errors';
@@ -10,15 +12,18 @@ import { checkNewPassword, checkRecoveryCodeForm, normalizeRecoveryCode } from '
 import { VaultBanner, VaultField, VaultShell } from './VaultScreens';
 import { syncFailureText } from './syncMessages';
 
+export type FolderVaultMode = 'join' | 'restore';
+
 interface JoinFromFolderScreenProps {
-  /** Called once the vault is joined and open. */
-  onJoined: () => void;
+  mode: FolderVaultMode;
+  /** Called once the vault is in place and open. */
+  onDone: () => void;
   onBack: () => void;
-  /** Called when the vault exists already, so the gate reads the status again and shows Unlock. */
+  /** Called when the vault status changed under the screen (it now exists, or it is gone), so the gate reads it again. */
   onStatusChanged: () => void;
 }
 
-export function JoinFromFolderScreen({ onJoined, onBack, onStatusChanged }: JoinFromFolderScreenProps) {
+export function JoinFromFolderScreen({ mode, onDone, onBack, onStatusChanged }: JoinFromFolderScreenProps) {
   const { t } = useI18n();
   const api = useApi();
   const ids = useId();
@@ -77,15 +82,18 @@ export function JoinFromFolderScreen({ onJoined, onBack, onStatusChanged }: Join
     setBusy(true);
     try {
       await api.setSyncFolder(folder.trim());
-      await api.joinFromSyncFolder(normalizeRecoveryCode(codeInput), password);
+      const code = normalizeRecoveryCode(codeInput);
+      if (mode === 'join') await api.joinFromSyncFolder(code, password);
+      else await api.restoreFromSyncFolder(code, password);
       setCodeInput('');
       setPassword('');
       setConfirmation('');
-      onJoined();
+      onDone();
     } catch (thrown) {
       setBusy(false);
       const code = toCoreError(thrown).code;
-      if (code === 'vault-exists') {
+      // The vault now exists (join) or no longer does (restore): either way the gate reads the status again.
+      if (code === 'vault-exists' || code === 'vault-absent') {
         onStatusChanged();
       } else if (code === 'recovery-invalid') {
         setCodeRejected(true);
@@ -99,8 +107,8 @@ export function JoinFromFolderScreen({ onJoined, onBack, onStatusChanged }: Join
   return (
     <VaultShell>
       <form className="vault-form" onSubmit={submit} noValidate>
-        <h1 className="vault-title">{t('sync-join-title')}</h1>
-        <p className="muted">{t('sync-join-body')}</p>
+        <h1 className="vault-title">{t(mode === 'join' ? 'sync-join-title' : 'sync-restore-title')}</h1>
+        <p className="muted">{t(mode === 'join' ? 'sync-join-body' : 'sync-restore-body')}</p>
         <VaultField
           id={folderId}
           label={t('join-folder-label')}
@@ -151,10 +159,10 @@ export function JoinFromFolderScreen({ onJoined, onBack, onStatusChanged }: Join
         />
         {failure !== null && <VaultBanner message={failure} />}
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? t('action-joining') : t('sync-join-submit')}
+          {busy ? t(mode === 'join' ? 'action-joining' : 'action-restoring') : t(mode === 'join' ? 'sync-join-submit' : 'sync-restore-submit')}
         </button>
         <button type="button" className="btn btn-ghost" onClick={onBack}>
-          {t('action-back')}
+          {t(mode === 'join' ? 'action-back' : 'action-back-to-unlock')}
         </button>
       </form>
     </VaultShell>

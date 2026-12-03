@@ -87,10 +87,12 @@ export function Menu({ label, items, placement, except, onClose }: MenuProps) {
     onClose(false);
   }
 
+  // A menu taller than the room below it scrolls instead of running off the bottom of the window.
   const style = {
     top: placement.top,
     left: placement.left,
     right: placement.right,
+    maxHeight: Math.max(120, window.innerHeight - placement.top - 12),
   };
 
   return (

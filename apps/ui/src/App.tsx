@@ -83,7 +83,8 @@ export function App({ onLock }: AppProps = {}) {
   const lockingRef = useRef(false);
 
   const current = activeTab(tabs);
-  const modalOpen = dialog !== null || paletteOpen || panelModal;
+  const [knownModal, setKnownModal] = useState(false);
+  const modalOpen = dialog !== null || paletteOpen || panelModal || knownModal;
 
   // Hosts load once. The list then changes only through add and remove, which this component performs itself.
   useEffect(() => {
@@ -433,6 +434,7 @@ export function App({ onLock }: AppProps = {}) {
           'close-tab': t('action-close-tab'),
           reconnect: t('action-reconnect'),
           settings: t('nav-settings'),
+          'toggle-sidebar': t(sidebarHidden ? 'action-show-sidebar' : 'action-hide-sidebar'),
         },
         hasTab: current !== null,
         tabFailed: current !== null && (current.status === 'closed' || current.status === 'error'),
@@ -441,7 +443,7 @@ export function App({ onLock }: AppProps = {}) {
       }),
     );
     return items;
-  }, [hosts, current, editableHost, t]);
+  }, [hosts, current, editableHost, sidebarHidden, t]);
 
   function runPaletteItem(item: PaletteItem) {
     setPaletteOpen(false);
@@ -471,6 +473,9 @@ export function App({ onLock }: AppProps = {}) {
         break;
       case 'settings':
         setView('settings');
+        break;
+      case 'toggle-sidebar':
+        setSidebarHidden((hidden) => !hidden);
         break;
     }
   }
@@ -541,7 +546,7 @@ export function App({ onLock }: AppProps = {}) {
             </div>
           )}
 
-          {view !== 'sessions' && <PlannedScreen view={view} />}
+          {view !== 'sessions' && <PlannedScreen view={view} onModalChange={setKnownModal} />}
           {view === 'sessions' && tabs.tabs.length === 0 && (
             <EmptySession onNewTab={() => setDialog({ kind: 'host-picker' })} />
           )}

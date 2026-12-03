@@ -148,7 +148,9 @@ export function TerminalPane({
     >
       <div className="term-toolbar">
         <div className="term-title">
-          <span className="term-host">{tab.hostName}</span>
+          <span className="term-host" title={tab.hostName}>
+            {tab.hostName}
+          </span>
           {address !== tab.hostName && <span className="term-address mono">{address}</span>}
         </div>
         <span className="spacer" />

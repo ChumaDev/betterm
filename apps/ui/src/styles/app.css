@@ -1293,6 +1293,14 @@ mark.match {
   color: var(--color-text-primary);
 }
 
+/* The address shrinks with the host name, so a long pair never pushes the header's buttons out of the window. */
+.term-address {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* The main body holds the terminal stack and, when it is open, the SFTP side panel beside it. */
 
 .main-body {
@@ -1715,6 +1723,12 @@ mark.match {
 
 /* The sync settings (ADR 0011): the sync folder, one pass, and joining the vault from the folder. */
 .sync-settings {
+  display: grid;
+  gap: 16px;
+  max-width: 520px;
+}
+
+.settings-section {
   display: grid;
   gap: 16px;
   max-width: 520px;
