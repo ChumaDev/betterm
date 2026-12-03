@@ -2,7 +2,7 @@
 // camelCase JSON. The Rust side is the other writer of this contract, so change it in both places or not at all.
 
 export * from './syncTypes';
-import type { SyncPassView, SyncStatusView } from './syncTypes';
+import type { BettermSyncApi } from './syncTypes';
 
 export type AuthKind = 'password' | 'key';
 
@@ -139,12 +139,16 @@ export const SESSION_EVENT = 'betterm://session-event';
 export const VAULT_LOCKED_EVENT = 'betterm://vault-locked';
 
 /** The backend commands, with the JavaScript names the UI calls them by. */
-export interface BettermApi {
+export interface BettermApi extends BettermSyncApi {
   listHosts(): Promise<HostView[]>;
   addHost(input: HostInput): Promise<HostView>;
   /** Changes a saved host. With input.auth null the stored secret is kept. */
   updateHost(hostId: string, input: HostInput): Promise<HostView>;
   removeHost(hostId: string): Promise<void>;
+  /** Stages a Quick connect target: it is checked as a host and kept in memory, and nothing is saved. Its view's id connects it. */
+  stageQuickConnect(input: HostInput): Promise<HostView>;
+  /** Forgets a staged Quick connect target. Forgetting one that is not staged does nothing. */
+  discardQuickConnect(hostId: string): Promise<void>;
   /** Adds the hosts of an OpenSSH config file that are new. A null path means ~/.ssh/config of the local user. */
   importSshConfig(path: string | null): Promise<ImportResult>;
   connect(hostId: string, trustHostKey: boolean, cols: number, rows: number): Promise<string>;
@@ -171,18 +175,6 @@ export interface BettermApi {
   lockVault(): Promise<void>;
   /** Opens the vault with a recovery code and sets a new master password. The code is not changed. */
   restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
-  /** The sync folder of this device, or `null` when none is set. The path is local state and is not logged. */
-  getSyncFolder(): Promise<string | null>;
-  /** The outcome of the last automatic sync pass, or `null` when none has run since the app started. */
-  getSyncStatus(): Promise<SyncStatusView | null>;
-  /** Sets the sync folder of this device. The folder need not be reachable now. */
-  setSyncFolder(path: string): Promise<void>;
-  /** Runs one sync pass against the sync folder. Fails with `unreachable` when no folder is set or it cannot be read. */
-  syncNow(): Promise<SyncPassView>;
-  /** Joins the vault from the sync folder with the recovery code, and sets a new master password. */
-  joinFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
-  /** Restores this device's vault from the sync folder with the recovery code, and sets a new master password. */
-  restoreFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
   /** Lists the stored host keys, current and replaced. The list is empty while the vault is locked or absent. */
   listKnownHosts(): Promise<KnownHostView[]>;
   /** Archives the current key of a stored record, so the next connection to its host asks for the key again. */
@@ -195,6 +187,4 @@ export interface BettermApi {
   onVaultLocked(handler: () => void): () => void;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
-  /** Subscribes to the outcome of each automatic sync pass. Returns the function that unsubscribes. */
-  onSyncStatus(handler: (status: SyncStatusView) => void): () => void;
 }

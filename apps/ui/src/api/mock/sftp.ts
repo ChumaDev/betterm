@@ -7,11 +7,12 @@ import type { MockState } from './state';
 
 export function sftpMethods(state: MockState, helpers: MockHelpers): Pick<BettermApi, 'sftpOpen' | 'sftpHome' | 'sftpList' | 'sftpDownload' | 'sftpUpload' | 'sftpMkdir' | 'sftpRemove' | 'sftpRename' | 'sftpClose'> {
   const { sftpSessions, tree, failAuth } = state;
-  const { requireUnlocked, requireHost, checkHostKey, record, requireSftp, requireNode, requireParentDir } = helpers;
+  const { requireUnlocked, requireStoredHost, checkHostKey, record, requireSftp, requireNode, requireParentDir } = helpers;
   return {
     async sftpOpen(hostId, trustHostKey) {
       requireUnlocked();
-      const host = requireHost(hostId);
+      // A staged Quick connect target has no SFTP session, as the core refuses it.
+      const host = requireStoredHost(hostId);
       checkHostKey(host, trustHostKey);
       if (!host.hasCredential || failAuth.has(hostId)) {
         throw new CoreErrorException('auth-failed', null);

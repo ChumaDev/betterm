@@ -31,7 +31,7 @@ export function useTabActions(shell: ShellState): TabActions {
     const hostId = temporaryHosts.current.get(tabId);
     if (hostId === undefined) return;
     temporaryHosts.current.delete(tabId);
-    void api.removeHost(hostId).catch((thrown: unknown) => {
+    void api.discardQuickConnect(hostId).catch((thrown: unknown) => {
       setNotice(failureText(t, toCoreError(thrown).code, ''));
     });
   }

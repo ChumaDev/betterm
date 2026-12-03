@@ -1,6 +1,6 @@
 // The Quick connect dialog (docs/DESIGN.md section 5.1). One field takes the address as user@host or user@host:port, and an
-// optional password follows it. The dialog checks the format and passes both up. The app then creates a temporary host
-// for the connection and removes it once the connection opens, so the dialog never says a host was saved when it was not.
+// optional password follows it. The dialog checks the format and passes both up. The app then stages the target in memory
+// for the connection and forgets it once the connection opens or fails, so the dialog never says a host was saved.
 import { useId, useState, type FormEvent } from 'react';
 import { useI18n } from '../i18n/loader';
 import { parseQuickConnect, type QuickConnectError, type QuickTarget } from '../state/quickConnect';

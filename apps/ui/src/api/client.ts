@@ -58,6 +58,8 @@ export function createTauriBackend(): BettermApi {
     addHost: (input: HostInput) => call<HostView>('add_host', { input }),
     updateHost: (hostId, input) => call<HostView>('update_host', { hostId, input }),
     removeHost: (hostId) => call<void>('remove_host', { hostId }),
+    stageQuickConnect: (input: HostInput) => call<HostView>('stage_quick_connect', { input }),
+    discardQuickConnect: (hostId) => call<void>('discard_quick_connect', { hostId }),
     importSshConfig: (path) => call<ImportResult>('import_ssh_config', { path }),
     connect: (hostId, trustHostKey, cols, rows) =>
       call<string>('connect', { hostId, trustHostKey, cols, rows }),

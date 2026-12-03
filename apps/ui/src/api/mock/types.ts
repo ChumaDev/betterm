@@ -7,11 +7,15 @@ export interface MockHost {
   hasCredential: boolean;
   /** The key the server presents. A stand-in for a real fingerprint, labelled as a mock. */
   presentedKey: string;
+  /** A Quick connect target. It is not in the host list, and a lock forgets it. */
+  temporary?: boolean;
 }
 
 export interface MockSession {
   id: string;
   hostId: string;
+  /** The host the session was opened with. It stays usable after a staged target is forgotten, as the core keeps it. */
+  host: MockHost;
   state: SessionState;
   cols: number;
   rows: number;

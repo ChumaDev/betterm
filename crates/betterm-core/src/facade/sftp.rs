@@ -17,18 +17,25 @@ impl Betterm {
     ///
     /// # Errors
     ///
-    /// Returns `vault-locked` or `vault-absent` when the vault is not open, `not-found` for an unknown host, and the
-    /// host key and authentication codes of connect. A failure of the SSH connection maps as it does for connect. A
+    /// Returns `vault-locked` or `vault-absent` when the vault is not open, `not-found` for an unknown host or a staged
+    /// Quick connect target, and `vault-locked` when a lock cancels the open. The host key and authentication codes are
+    /// those of connect. A failure of the SSH connection maps as it does for connect. A
     /// failed SFTP handshake is `sftp-failed` or `sftp-closed`.
     pub async fn sftp_open(
         &self,
         host_id: &str,
         trust_host_key: bool,
     ) -> Result<String, CoreError> {
-        let (host, options) = self.login(host_id, None)?;
+        // A staged Quick connect target has no SFTP session. The UI offers none, and a target is not a saved host.
+        self.refuse_staged(host_id)?;
+        let (host, options, _) = self.login(host_id, None)?;
+        // A lock cancels this handshake too, so the password is not sent after it.
+        let mut attempt = self.attempts.begin(host, false);
+        self.may_go_on(host, false).map_err(CoreError::of)?;
         let verifier = self.verifier_for(host, trust_host_key);
-        match SftpClient::connect(options, verifier).await {
-            Ok(client) => match self.sftp.insert_while(client, || self.vault_is_open()) {
+        match attempt.run(SftpClient::connect(options, verifier)).await {
+            Err(code) => Err(CoreError::of(code)),
+            Ok(Ok(client)) => match self.sftp.insert_while(client, || self.vault_is_open()) {
                 Ok(id) => Ok(id),
                 Err(client) => {
                     // The vault locked while the client connected. The client is closed, not stored.
@@ -38,9 +45,9 @@ impl Betterm {
                     Err(CoreError::of(ErrorCode::VaultLocked))
                 }
             },
-            Err(error) => {
+            Ok(Err(error)) => {
                 if let SftpError::Ssh(SshError::HostKeyUnknown { fingerprint }) = &error {
-                    self.remember_fingerprint(host, fingerprint);
+                    self.remember_fingerprint(host, false, fingerprint);
                 }
                 Err(CoreError::from(error))
             }

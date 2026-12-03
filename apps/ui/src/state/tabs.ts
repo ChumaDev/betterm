@@ -20,8 +20,8 @@ export interface Tab {
   /** The terminal size the pane reported, in columns and rows. Null before the first fit. */
   size: TermSize | null;
   /**
-   * True for a Quick connect tab. Its host record is temporary: the app removes it once the connection opens, so the
-   * tab keeps its address for a reconnect but the host is never kept.
+   * True for a Quick connect tab. Its target is staged in memory only: the core forgets it once the connection opens or
+   * fails, so the tab keeps its address for a reconnect but no host is kept.
    */
   temporary?: boolean;
 }

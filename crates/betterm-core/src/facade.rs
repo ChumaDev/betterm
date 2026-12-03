@@ -17,6 +17,7 @@ use crate::session::{SessionEventView, Sessions, locked};
 use crate::sftp::SftpSessions;
 use crate::vault::VaultSlot;
 
+mod attempts;
 mod connect;
 mod folder;
 mod folder_join;
@@ -35,6 +36,8 @@ mod hosts;
 mod import;
 mod known;
 mod login;
+mod quick;
+mod session_io;
 mod sftp;
 mod vault_cmds;
 
@@ -63,6 +66,10 @@ pub struct Betterm {
     /// The fingerprint from the last `host-key-unknown` error for each host. A `trust_host_key` connect or SFTP open
     /// uses it.
     pending_trust: Mutex<HashMap<Uuid, String>>,
+    /// The Quick connect targets that are staged now. They are held in memory only, and a lock forgets them all.
+    quick: Mutex<HashMap<Uuid, quick::QuickHost>>,
+    /// The connection attempts in progress. A discard cancels the attempts of its target, and a lock cancels them all.
+    attempts: attempts::Attempts,
     sessions: Sessions,
     sftp: SftpSessions<SftpClient>,
     events_tx: mpsc::Sender<SessionEventView>,
@@ -129,6 +136,8 @@ impl Betterm {
         Self {
             vault: Arc::new(vault),
             pending_trust: Mutex::new(HashMap::new()),
+            quick: Mutex::new(HashMap::new()),
+            attempts: attempts::Attempts::default(),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             sftp: SftpSessions::default(),
             events_tx,

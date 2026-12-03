@@ -246,7 +246,7 @@ action-new-tab-menu = New tab options
 tag-planned-m2 = Planned (M2)
 
 quick-connect-title = Quick connect
-quick-connect-note = Quick connect does not save the host. Betterm creates a temporary record for this connection, with the password you type, and removes it once the connection opens.
+quick-connect-note = Quick connect does not save the host. Betterm keeps the address and the password you type in memory for this connection only, and forgets them once the connection opens or fails.
 quick-connect-field = Address
 quick-connect-hint = Format: user@host, or user@host:port. For example deploy@10.0.4.11.
 quick-connect-password = Password (optional)

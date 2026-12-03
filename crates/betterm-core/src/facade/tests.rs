@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::connect::live_shell;
+use super::session_io::live_shell;
 use super::*;
 use crate::host::{self, HostInput};
 use crate::host::{AuthKind, HostAuth};
@@ -96,9 +96,12 @@ fn a_host_round_trips_through_the_api() {
     let scratch = Scratch::new("facade-round");
     let betterm = unlocked(&scratch);
     let view = betterm.add_host(input_for(22)).expect("valid input");
-    assert_eq!(betterm.list_hosts(), vec![view.clone()]);
+    assert_eq!(
+        betterm.list_hosts().expect("the vault is open"),
+        vec![view.clone()]
+    );
     betterm.remove_host(&view.id).expect("the host exists");
-    assert!(betterm.list_hosts().is_empty());
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -110,7 +113,7 @@ fn add_host_with_a_null_secret_is_invalid_input() {
     let error = betterm.add_host(input).expect_err("add needs a secret");
     assert_eq!(error.code(), ErrorCode::InvalidInput);
     assert_eq!(error.detail(), None);
-    assert!(betterm.list_hosts().is_empty());
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -127,7 +130,10 @@ fn update_host_replaces_the_fields_and_keeps_the_stored_secret() {
     assert_eq!(updated.id, view.id);
     assert_eq!(updated.name, "renamed");
     assert_eq!(updated.port, 2022);
-    assert_eq!(betterm.list_hosts(), vec![updated]);
+    assert_eq!(
+        betterm.list_hosts().expect("the vault is open"),
+        vec![updated]
+    );
 }
 
 #[test]
@@ -175,7 +181,10 @@ fn debug_output_names_no_host() {
 fn without_a_vault_path_every_vault_command_is_absent() {
     let betterm = Betterm::new();
     assert_eq!(betterm.vault_status(), VaultStatus::Absent);
-    assert!(betterm.list_hosts().is_empty());
+    assert_eq!(
+        betterm.list_hosts().expect_err("no vault").code(),
+        ErrorCode::VaultAbsent
+    );
     let add = betterm.add_host(input_for(22)).expect_err("no vault");
     assert_eq!(add.code(), ErrorCode::VaultAbsent);
     assert_eq!(add.detail(), None);
@@ -234,7 +243,10 @@ async fn locking_makes_every_host_command_report_vault_locked() {
     let view = betterm.add_host(input_for(22)).expect("valid input");
     betterm.lock_vault();
     assert_eq!(betterm.vault_status(), VaultStatus::Locked);
-    assert!(betterm.list_hosts().is_empty());
+    assert_eq!(
+        betterm.list_hosts().expect_err("locked").code(),
+        ErrorCode::VaultLocked
+    );
 
     let id = view.id.clone();
     let locked_code = |error: CoreError| {
@@ -279,7 +291,7 @@ async fn locking_makes_every_host_command_report_vault_locked() {
     betterm
         .unlock_vault(password(PASSWORD))
         .expect("the password unlocks");
-    assert_eq!(betterm.list_hosts(), vec![view]);
+    assert_eq!(betterm.list_hosts().expect("the vault is open"), vec![view]);
 }
 
 #[test]
@@ -309,11 +321,17 @@ fn hosts_persist_through_a_new_instance_on_the_same_file() {
 
     let second = Betterm::with_test_vault(vault_path(&scratch), test_kdf());
     assert_eq!(second.vault_status(), VaultStatus::Locked);
-    assert!(second.list_hosts().is_empty());
+    assert_eq!(
+        second.list_hosts().expect_err("locked").code(),
+        ErrorCode::VaultLocked
+    );
     second
         .unlock_vault(password(PASSWORD))
         .expect("the password unlocks");
-    assert_eq!(second.list_hosts(), vec![added.clone()]);
+    assert_eq!(
+        second.list_hosts().expect("the vault is open"),
+        vec![added.clone()]
+    );
 
     let mut renamed = input_for(2022);
     renamed.name = "renamed".to_owned();
@@ -327,7 +345,10 @@ fn hosts_persist_through_a_new_instance_on_the_same_file() {
     third
         .unlock_vault(password(PASSWORD))
         .expect("the password unlocks");
-    assert_eq!(third.list_hosts(), vec![updated]);
+    assert_eq!(
+        third.list_hosts().expect("the vault is open"),
+        vec![updated]
+    );
     third.remove_host(&added.id).expect("the host exists");
     drop(third);
 
@@ -335,7 +356,7 @@ fn hosts_persist_through_a_new_instance_on_the_same_file() {
     fourth
         .unlock_vault(password(PASSWORD))
         .expect("the password unlocks");
-    assert!(fourth.list_hosts().is_empty());
+    assert!(fourth.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -358,7 +379,7 @@ fn restore_with_the_recovery_code_sets_a_new_password() {
         .restore_vault(password(&code), password(NEW_PASSWORD))
         .expect("the code opens the vault");
     assert_eq!(betterm.vault_status(), VaultStatus::Unlocked);
-    assert_eq!(betterm.list_hosts().len(), 1);
+    assert_eq!(betterm.list_hosts().expect("the vault is open").len(), 1);
 
     betterm.lock_vault();
     let old = betterm
@@ -368,7 +389,7 @@ fn restore_with_the_recovery_code_sets_a_new_password() {
     betterm
         .unlock_vault(password(NEW_PASSWORD))
         .expect("the new password opens the vault");
-    assert_eq!(betterm.list_hosts().len(), 1);
+    assert_eq!(betterm.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[test]
@@ -431,8 +452,11 @@ fn a_key_login_and_a_group_name_are_stored_and_listed() {
         .expect("a key login and a group are stored");
     assert_eq!(view.auth_kind, AuthKind::Key);
     assert_eq!(view.group.as_deref(), Some("lab"));
-    assert_eq!(betterm.list_hosts(), vec![view]);
-    assert!(!format!("{:?}", betterm.list_hosts()).contains("not-a-real-key"));
+    assert_eq!(betterm.list_hosts().expect("the vault is open"), vec![view]);
+    assert!(
+        !format!("{:?}", betterm.list_hosts().expect("the vault is open"))
+            .contains("not-a-real-key")
+    );
 }
 
 #[test]
@@ -465,6 +489,7 @@ fn hosts_share_one_group_record_for_one_exact_name() {
     );
     let in_lab = betterm
         .list_hosts()
+        .expect("the vault is open")
         .iter()
         .filter(|view| view.group.as_deref() == Some("lab"))
         .count();
@@ -497,7 +522,7 @@ fn a_refused_key_or_group_input_writes_nothing() {
         before,
         "nothing was written"
     );
-    assert!(betterm.list_hosts().is_empty());
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -608,7 +633,11 @@ async fn a_key_host_whose_key_record_is_missing_is_not_found() {
         .expect_err("the key record is missing");
     assert_eq!(sftp.code(), ErrorCode::NotFound);
     assert_eq!(
-        betterm.list_hosts().first().map(|view| view.auth_kind),
+        betterm
+            .list_hosts()
+            .expect("the vault is open")
+            .first()
+            .map(|view| view.auth_kind),
         Some(AuthKind::Key)
     );
 }
@@ -856,7 +885,7 @@ fn an_import_of_key_logins_stores_each_key_and_skips_it_the_next_time() {
         .import_ssh_config(Some(as_text(&config)))
         .expect("the second import runs");
     assert!(again.imported.is_empty(), "a stored alias is skipped");
-    assert_eq!(betterm.list_hosts().len(), 1);
+    assert_eq!(betterm.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[test]
@@ -877,7 +906,7 @@ fn an_import_whose_every_alias_is_skipped_adds_nothing_and_lists_them() {
     assert!(result.imported.is_empty());
     assert_eq!(result.skipped.len(), 1);
     assert_eq!(result.skipped[0].reason.as_str(), "key-unreadable");
-    assert!(betterm.list_hosts().is_empty());
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -895,7 +924,7 @@ fn an_import_of_a_missing_file_is_not_found_and_of_a_bad_port_adds_nothing() {
         .import_ssh_config(Some(as_text(&bad)))
         .expect_err("a zero port is refused");
     assert_eq!(error.code(), ErrorCode::InvalidInput);
-    assert!(betterm.list_hosts().is_empty());
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
 }
 
 #[test]
@@ -937,4 +966,332 @@ fn known_hosts_are_empty_and_refuse_their_actions_while_locked() {
         .remove_known_host(&Uuid::nil().to_string())
         .expect_err("the vault is locked");
     assert_eq!(removed.code(), ErrorCode::VaultLocked);
+}
+
+#[test]
+fn list_hosts_reports_a_fork_instead_of_an_empty_list() {
+    let scratch = Scratch::new("facade-fork-list");
+    let betterm = unlocked(&scratch);
+    let view = betterm.add_host(input_for(22)).expect("valid input");
+    let host_id = host::item_id(Uuid::parse_str(&view.id).expect("the view id is a UUID"));
+
+    // Device B takes a copy of the vault file and edits the host from the same record. Its record is then accepted
+    // here, next to the local edit, so the host has two versions with different bodies.
+    let copy = scratch.path().join("device-b.betterm");
+    std::fs::copy(vault_path(&scratch), &copy).expect("the vault file is copied");
+    let mut device_b = Vault::open(&copy, password(PASSWORD)).expect("the copy opens");
+    device_b
+        .put_host(VaultHost {
+            id: host_id,
+            name: "unit".to_owned(),
+            group: None,
+            hostname: "127.0.0.1".to_owned(),
+            port: 2201,
+            username: Some("unit-user".to_owned()),
+            tags: vec![],
+            auth: VaultAuth::Password(password("unit-password")),
+        })
+        .expect("device B edits the host");
+    let device_b_records = device_b.record_bytes().expect("the records are encoded");
+    drop(device_b);
+
+    betterm
+        .update_host(&view.id, input_for(2200))
+        .expect("device A edits the host");
+    drop(betterm);
+
+    let mut raw = raw_vault(&scratch);
+    for (_, bytes) in &device_b_records {
+        raw.accept_record_bytes(bytes)
+            .expect("device B's records are accepted");
+    }
+    drop(raw);
+
+    let reopened = Betterm::with_test_vault(vault_path(&scratch), test_kdf());
+    reopened
+        .unlock_vault(password(PASSWORD))
+        .expect("the password unlocks");
+    let error = reopened.list_hosts().expect_err("the host is forked");
+    assert_eq!(error.code(), ErrorCode::VaultFork);
+}
+
+#[test]
+fn a_staged_quick_connect_target_is_never_saved_to_the_vault() {
+    let scratch = Scratch::new("facade-quick-save");
+    let betterm = unlocked(&scratch);
+    let before = std::fs::read(vault_path(&scratch)).expect("the vault file is read");
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    assert!(betterm.list_hosts().expect("the vault is open").is_empty());
+    assert_eq!(
+        std::fs::read(vault_path(&scratch)).expect("the vault file is read"),
+        before,
+        "nothing was written"
+    );
+    assert_eq!(view.auth_kind, AuthKind::Password);
+}
+
+#[tokio::test]
+async fn a_staged_target_that_fails_to_connect_is_forgotten() {
+    let scratch = Scratch::new("facade-quick-failed");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let first = betterm
+        .connect(&view.id, false, 80, 24)
+        .await
+        .expect_err("nothing listens on the port");
+    assert_eq!(first.code(), ErrorCode::Unreachable);
+    let second = betterm
+        .connect(&view.id, false, 80, 24)
+        .await
+        .expect_err("the failed target is gone");
+    assert_eq!(second.code(), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn locking_forgets_the_staged_targets() {
+    let scratch = Scratch::new("facade-quick-lock");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    betterm.lock_vault();
+    betterm
+        .unlock_vault(password(PASSWORD))
+        .expect("the password unlocks");
+    let error = betterm
+        .connect(&view.id, false, 80, 24)
+        .await
+        .expect_err("the lock forgot the target");
+    assert_eq!(error.code(), ErrorCode::NotFound);
+}
+
+#[test]
+fn discarding_a_staged_target_is_safe_to_repeat_and_a_malformed_id_is_not_found() {
+    let scratch = Scratch::new("facade-quick-discard");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    betterm
+        .discard_quick_connect(&view.id)
+        .expect("the target is discarded");
+    betterm
+        .discard_quick_connect(&view.id)
+        .expect("a repeat does nothing");
+    let error = betterm
+        .discard_quick_connect("not-a-uuid")
+        .expect_err("a malformed id names nothing");
+    assert_eq!(error.code(), ErrorCode::NotFound);
+}
+
+#[test]
+fn a_staged_target_takes_a_password_login_with_no_group_and_no_tags() {
+    let scratch = Scratch::new("facade-quick-refuse");
+    let betterm = unlocked(&scratch);
+
+    let mut grouped = input_for(CLOSED_PORT);
+    grouped.group = Some("lab".to_owned());
+    let mut tagged = input_for(CLOSED_PORT);
+    tagged.tags = vec!["ops".to_owned()];
+    let mut without_secret = input_for(CLOSED_PORT);
+    without_secret.auth = None;
+    let cases = [
+        grouped,
+        tagged,
+        key_input_for(CLOSED_PORT),
+        without_secret,
+        input_for(0),
+    ];
+    for input in cases {
+        let error = betterm
+            .stage_quick_connect(input)
+            .expect_err("the target is refused");
+        assert_eq!(error.code(), ErrorCode::InvalidInput);
+    }
+}
+
+#[tokio::test]
+async fn a_forgotten_target_cancels_its_attempts_and_no_others() {
+    let scratch = Scratch::new("facade-quick-forget-attempts");
+    let betterm = unlocked(&scratch);
+    let gone = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let kept = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the other target is staged");
+    let gone_id = parse_id(&gone.id).expect("a view id is a UUID");
+    let kept_id = parse_id(&kept.id).expect("a view id is a UUID");
+    let mut cancelled = betterm.attempts.begin(gone_id, true);
+    let mut running = betterm.attempts.begin(kept_id, true);
+    betterm
+        .discard_quick_connect(&gone.id)
+        .expect("the target is discarded");
+    let stopped = cancelled.run(std::future::pending::<()>()).await;
+    assert!(matches!(stopped, Err(ErrorCode::NotFound)));
+    assert!(matches!(running.run(async { 7 }).await, Ok(7)));
+}
+
+#[test]
+fn a_fingerprint_is_kept_only_while_its_target_is_staged() {
+    let scratch = Scratch::new("facade-quick-fingerprint");
+    let betterm = unlocked(&scratch);
+    let target = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let id = parse_id(&target.id).expect("a view id is a UUID");
+    assert!(betterm.remember_fingerprint(id, true, "SHA256:staged"));
+    assert!(crate::session::locked(&betterm.pending_trust).contains_key(&id));
+    betterm
+        .discard_quick_connect(&target.id)
+        .expect("the target is discarded");
+    assert!(!betterm.remember_fingerprint(id, true, "SHA256:late"));
+    assert!(!crate::session::locked(&betterm.pending_trust).contains_key(&id));
+    // A saved host is not staged, so its fingerprint is always kept.
+    assert!(betterm.remember_fingerprint(Uuid::now_v7(), false, "SHA256:saved"));
+}
+
+#[test]
+fn staging_while_locked_is_vault_locked() {
+    let scratch = Scratch::new("facade-quick-locked");
+    let betterm = unlocked(&scratch);
+    betterm.lock_vault();
+    let error = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect_err("the vault is locked");
+    assert_eq!(error.code(), ErrorCode::VaultLocked);
+}
+
+#[tokio::test]
+async fn a_staged_target_refused_for_its_size_is_forgotten_too() {
+    let scratch = Scratch::new("facade-quick-size");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let refused = betterm
+        .connect(&view.id, false, 0, 24)
+        .await
+        .expect_err("zero columns");
+    assert_eq!(refused.code(), ErrorCode::InvalidInput);
+    let again = betterm
+        .connect(&view.id, false, 80, 24)
+        .await
+        .expect_err("the refused target is gone");
+    assert_eq!(again.code(), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_staged_target_has_no_sftp_session_and_stays_staged_for_connect() {
+    let scratch = Scratch::new("facade-quick-sftp");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let sftp = betterm
+        .sftp_open(&view.id, false)
+        .await
+        .expect_err("a staged target has no SFTP session");
+    assert_eq!(sftp.code(), ErrorCode::NotFound);
+    let connect = betterm
+        .connect(&view.id, false, 80, 24)
+        .await
+        .expect_err("nothing listens on the port");
+    assert_eq!(connect.code(), ErrorCode::Unreachable);
+}
+
+/// A loopback listener that never accepts and never sends a byte. A connect to it waits in its handshake until it is
+/// cancelled. The test keeps the listener open for as long as it runs.
+fn silent_port() -> (std::net::TcpListener, u16) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port");
+    let port = listener.local_addr().expect("the port is bound").port();
+    (listener, port)
+}
+
+#[tokio::test]
+async fn a_discard_cancels_a_staged_attempt_in_its_handshake() {
+    let scratch = Scratch::new("facade-quick-discard-handshake");
+    let betterm = unlocked(&scratch);
+    let (_listener, port) = silent_port();
+    let view = betterm
+        .stage_quick_connect(input_for(port))
+        .expect("the target is staged");
+    let pause = std::time::Duration::from_millis(100);
+    let (connected, ()) = tokio::join!(betterm.connect(&view.id, false, 80, 24), async {
+        tokio::time::sleep(pause).await;
+        betterm
+            .discard_quick_connect(&view.id)
+            .expect("the discard runs");
+    });
+    let error = connected.expect_err("the discard cancels the attempt");
+    assert_eq!(error.code(), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_lock_cancels_a_staged_attempt_in_its_handshake() {
+    let scratch = Scratch::new("facade-quick-lock-handshake");
+    let betterm = unlocked(&scratch);
+    let (_listener, port) = silent_port();
+    let view = betterm
+        .stage_quick_connect(input_for(port))
+        .expect("the target is staged");
+    let pause = std::time::Duration::from_millis(100);
+    let (connected, ()) = tokio::join!(betterm.connect(&view.id, false, 80, 24), async {
+        tokio::time::sleep(pause).await;
+        betterm.lock_vault();
+    });
+    let error = connected.expect_err("the lock cancels the attempt");
+    assert_eq!(error.code(), ErrorCode::VaultLocked);
+}
+
+#[tokio::test]
+async fn a_discard_leaves_an_attempt_to_a_saved_host_running() {
+    let scratch = Scratch::new("facade-discard-saved-attempt");
+    let betterm = unlocked(&scratch);
+    let (_listener, port) = silent_port();
+    let host = betterm
+        .add_host(input_for(port))
+        .expect("the host is added");
+    let attempt = betterm.connect(&host.id, false, 80, 24);
+    let discard = async {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        betterm
+            .discard_quick_connect(&host.id)
+            .expect("a discard of a saved id is not an error");
+    };
+    let (outcome, ()) = tokio::join!(
+        tokio::time::timeout(std::time::Duration::from_millis(900), attempt),
+        discard
+    );
+    assert!(
+        outcome.is_err(),
+        "the attempt to the saved host is still in its handshake"
+    );
+}
+
+#[test]
+fn an_attempt_checks_the_vault_and_its_target_after_it_registers() {
+    let scratch = Scratch::new("facade-attempt-check");
+    let betterm = unlocked(&scratch);
+    let view = betterm
+        .stage_quick_connect(input_for(CLOSED_PORT))
+        .expect("the target is staged");
+    let staged = parse_id(&view.id).expect("the view id is a UUID");
+    assert_eq!(betterm.may_go_on(staged, true), Ok(()));
+    betterm
+        .discard_quick_connect(&view.id)
+        .expect("the discard runs");
+    assert_eq!(betterm.may_go_on(staged, true), Err(ErrorCode::NotFound));
+
+    let saved = betterm
+        .add_host(input_for(CLOSED_PORT))
+        .expect("the host is added");
+    let saved = parse_id(&saved.id).expect("the view id is a UUID");
+    assert_eq!(betterm.may_go_on(saved, false), Ok(()));
+    betterm.lock_vault();
+    assert_eq!(betterm.may_go_on(saved, false), Err(ErrorCode::VaultLocked));
 }

@@ -5,7 +5,7 @@ use std::time::Instant;
 use betterm_secret::SecretString;
 use betterm_vault::RecoveryCode;
 
-use crate::error::CoreError;
+use crate::error::{CoreError, ErrorCode};
 use crate::session::locked;
 use crate::vault::VaultStatus;
 
@@ -62,10 +62,15 @@ impl Betterm {
         Ok(())
     }
 
-    /// Closes the vault and drops its key, which zeroizes. It leaves the open shells and SFTP sessions alone. Callers
-    /// that lock for the user go through [`Betterm::lock_closing_sessions`] instead.
+    /// Closes the vault and drops its key, which zeroizes. It cancels every connection attempt that is still connecting,
+    /// with `vault-locked`, and it forgets the staged Quick connect targets. It leaves the open shells and SFTP sessions
+    /// alone. Callers that lock for the user go through [`Betterm::lock_closing_sessions`] instead.
     pub fn lock_vault(&self) {
         self.vault.lock();
+        // A lock cancels every attempt that is still connecting, so no password is handed to the SSH layer after it, and
+        // it forgets the staged Quick connect targets with the vault's keys.
+        self.attempts.cancel_all(ErrorCode::VaultLocked);
+        self.forget_all_quick();
     }
 
     /// Whether the vault is open now. The session tables check it under their own locks.

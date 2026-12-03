@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/App';
+import { CoreErrorException } from '../src/api/errors';
 import { createMockBackend } from '../src/api/mock';
 import type { BettermApi, HostInput } from '../src/api/types';
 import { withProviders } from './helpers/providers';
@@ -111,15 +112,28 @@ describe('App', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('lists Quick connect in the palette and creates a temporary host that is removed once the connection opens', async () => {
+  it('shows the vault failure instead of an empty host list when the hosts cannot be read', async () => {
     const backend = createMockBackend({ latencyMs: 0 });
-    const removeHost = vi.fn(backend.removeHost);
-    // The mock refuses an empty password, which the core accepts. The stand-in below gives the mock a value to store, so
+    const api: BettermApi = {
+      ...backend,
+      listHosts: () => Promise.reject(new CoreErrorException('vault-fork', null)),
+    };
+    renderApp(api);
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText(/Two versions of this item differ/)).toBeTruthy();
+    expect(screen.queryByText('api-01')).toBeNull();
+  });
+
+  it('lists Quick connect in the palette and stages a target that is discarded once the connection opens', async () => {
+    const backend = createMockBackend({ latencyMs: 0 });
+    const discardQuickConnect = vi.fn(backend.discardQuickConnect);
+    const addHost = vi.fn(backend.addHost);
+    // The mock refuses an empty password, which the core accepts. The stand-in below gives the mock a value to stage, so
     // the test can reach the trust prompt and then the connection. The spy sees the input the App sent, which is asserted.
-    const addHost = vi.fn((input: HostInput) =>
-      backend.addHost({ ...input, auth: { kind: 'password', password: 'stand-in' } }),
+    const stageQuickConnect = vi.fn((input: HostInput) =>
+      backend.stageQuickConnect({ ...input, auth: { kind: 'password', password: 'stand-in' } }),
     );
-    const api: BettermApi = { ...backend, addHost, removeHost };
+    const api: BettermApi = { ...backend, addHost, stageQuickConnect, discardQuickConnect };
     renderApp(api);
     await screen.findByText('build-01');
     fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
@@ -133,8 +147,10 @@ describe('App', () => {
     fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: 'deploy@10.0.4.11' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Connect' }));
 
-    await waitFor(() => expect(addHost).toHaveBeenCalledTimes(1));
-    expect(addHost.mock.calls[0]?.[0]).toMatchObject({
+    await waitFor(() => expect(stageQuickConnect).toHaveBeenCalledTimes(1));
+    // The target is staged, not saved: the vault's host call is never used.
+    expect(addHost).not.toHaveBeenCalled();
+    expect(stageQuickConnect.mock.calls[0]?.[0]).toMatchObject({
       name: 'deploy@10.0.4.11',
       hostname: '10.0.4.11',
       port: 22,
@@ -142,13 +158,13 @@ describe('App', () => {
       auth: { kind: 'password', password: '' },
     });
     const prompt = await screen.findByRole('dialog', { name: 'Verify the host key for deploy@10.0.4.11.' });
-    expect(removeHost).not.toHaveBeenCalled();
+    expect(discardQuickConnect).not.toHaveBeenCalled();
     fireEvent.click(within(prompt).getByRole('button', { name: 'Trust and connect' }));
 
     const bar = screen.getByLabelText('Session status');
     await waitFor(() => expect(within(bar).getByText('Connected')).toBeTruthy());
-    await waitFor(() => expect(removeHost).toHaveBeenCalledTimes(1));
-    const created = await addHost.mock.results[0]?.value;
-    expect(removeHost).toHaveBeenCalledWith(created?.id);
+    await waitFor(() => expect(discardQuickConnect).toHaveBeenCalledTimes(1));
+    const staged = await stageQuickConnect.mock.results[0]?.value;
+    expect(discardQuickConnect).toHaveBeenCalledWith(staged?.id);
   });
 });

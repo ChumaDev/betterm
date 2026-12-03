@@ -1,12 +1,28 @@
-//! The host commands: list, add, update, remove, and the OpenSSH config import.
+//! The host commands: list, add, update, remove, the Quick connect targets, and the OpenSSH config import.
 
 use betterm_core::{Betterm, CoreError, HostInput, HostView, ImportResult};
 use tauri::State;
 
-/// Lists the stored hosts.
+/// Lists the stored hosts. A vault that cannot be read is an error, not an empty list.
 #[tauri::command]
-pub fn list_hosts(core: State<'_, Betterm>) -> Vec<HostView> {
+pub fn list_hosts(core: State<'_, Betterm>) -> Result<Vec<HostView>, CoreError> {
     core.list_hosts()
+}
+
+/// Stages a Quick connect target: it is checked as a host and kept in memory, and nothing is saved. Returns its view,
+/// whose id connects it.
+#[tauri::command]
+pub fn stage_quick_connect(
+    core: State<'_, Betterm>,
+    input: HostInput,
+) -> Result<HostView, CoreError> {
+    core.stage_quick_connect(input)
+}
+
+/// Forgets a staged Quick connect target. Forgetting one that is not staged does nothing.
+#[tauri::command]
+pub fn discard_quick_connect(core: State<'_, Betterm>, host_id: String) -> Result<(), CoreError> {
+    core.discard_quick_connect(&host_id)
 }
 
 /// Stores a host and returns its view.

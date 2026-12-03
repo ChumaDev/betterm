@@ -69,8 +69,9 @@ export function useConnectionActions(shell: ShellState, tabs: TabActions): Conne
   }
 
   /**
-   * Quick connect. It adds a temporary host with the address and no saved password, opens a tab for it and connects.
-   * The host is removed once the connection opens (see startConnection), so Quick connect does not save the host.
+   * Quick connect. It stages a temporary target with the address and the password in memory, opens a tab for it and
+   * connects. The core forgets the target once the connection opens, fails, or the vault locks, and the tab discards it
+   * too (see startConnection), so Quick connect does not save the host.
    */
   async function quickConnect(target: QuickTarget, password: string, replaceTabId: string | null) {
     setDialog(null);
@@ -78,7 +79,7 @@ export function useConnectionActions(shell: ShellState, tabs: TabActions): Conne
     const name = formatQuickTarget(target);
     let host: HostView;
     try {
-      host = await api.addHost({
+      host = await api.stageQuickConnect({
         name,
         group: null,
         hostname: target.hostname,

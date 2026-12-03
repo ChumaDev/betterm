@@ -2,6 +2,18 @@
 
 All notable changes to Betterm are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Before 1.0.0, any release can change behavior, and the vault format can change too.
 
+## [Unreleased]
+
+### Fixed
+
+- The host list shows the vault's error when the vault cannot be read, instead of an empty list. A host with two versions that differ shows the fork message. Choosing one version is not available yet.
+- Quick connect no longer saves the target to the vault. Its password stays in memory until the connection opens or fails, the target is discarded, or the vault locks. A discard or a lock also cancels a connection that is still connecting, before its password is handed to the SSH layer. When one connection to a staged target opens, the other connections to that target are cancelled. This removes the 0.1.0 limitation where a lock during an attempt could leave the temporary host, with its password, in the vault.
+
+### Known limitations (unreleased)
+
+- A password that a connection has already handed to the SSH layer is not recalled by a discard or a lock, and the SSH layer may still write it.
+- A host key you trust for a Quick connect target is saved as a known host. It outlives the discard and is listed on the Known hosts screen. A session that a connection opens after a lock is refused, and the app closes a session that opens after its tab closed.
+
 ## [0.1.0] - 2026-12-03
 
 First pre-release. The desktop app runs the local vault, SSH sessions, SFTP and folder sync on one device. There is no sync server, no keychain and no mobile app yet.

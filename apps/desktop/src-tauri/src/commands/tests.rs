@@ -175,6 +175,52 @@ fn host_commands_use_the_contract_names_and_camel_case_shapes() {
 }
 
 #[test]
+fn quick_connect_targets_are_staged_in_memory_and_discarded_by_id() {
+    let (_app, window) = test_window();
+    let mut target = password_host(1);
+    target["tags"] = json!([]);
+    let staged = call(&window, "stage_quick_connect", json!({ "input": target })).expect("staged");
+    assert_eq!(
+        keys_of(&staged),
+        [
+            "authKind", "group", "hostname", "id", "name", "port", "tags", "username"
+        ]
+    );
+    assert!(!staged.to_string().contains("unit-password"));
+    // A staged target is not a saved host.
+    assert_eq!(call(&window, "list_hosts", json!({})), Ok(json!([])));
+
+    let target_id = staged["id"].as_str().expect("an id").to_owned();
+    assert_eq!(
+        call(
+            &window,
+            "discard_quick_connect",
+            json!({ "hostId": target_id })
+        ),
+        Ok(Value::Null)
+    );
+    // A target with tags is refused, because a staged target is not in the host list.
+    assert_eq!(
+        call(
+            &window,
+            "stage_quick_connect",
+            json!({ "input": password_host(1) })
+        ),
+        Err(json!({ "code": "invalid-input", "detail": null }))
+    );
+}
+
+#[test]
+fn list_hosts_on_a_locked_vault_is_an_error_not_an_empty_list() {
+    let (_app, window) = test_window();
+    assert_eq!(call(&window, "lock_vault", json!({})), Ok(Value::Null));
+    assert_eq!(
+        call(&window, "list_hosts", json!({})),
+        Err(json!({ "code": "vault-locked", "detail": null }))
+    );
+}
+
+#[test]
 fn a_key_host_is_stored_with_the_key_kind() {
     let (_app, window) = test_window();
     let key_host = json!({

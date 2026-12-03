@@ -47,6 +47,35 @@ export function createHelpers(state: MockState) {
     return session;
   }
 
+  /** A saved host. A Quick connect target is not one, so it is not found here, as the core does. */
+  function requireStoredHost(hostId: string): MockHost {
+    const host = requireHost(hostId);
+    if (host.temporary === true) throw new CoreErrorException('not-found', null);
+    return host;
+  }
+
+  /**
+   * Forgets a staged Quick connect target. The core does this when the target's connection opens or fails for any
+   * reason but an unknown key, when the target is discarded, and when the vault locks. A saved host is left alone.
+   */
+  function forgetStaged(host: MockHost): void {
+    if (host.temporary !== true) return;
+    hosts.delete(host.view.id);
+    knownKeys.delete(host.view.id);
+  }
+
+  /**
+   * Ends the connections that are still connecting, with a code, so they never reach connected. A host id limits the
+   * ones that end to that host. Null ends every one. Each ends in the error state.
+   */
+  function cancelConnecting(hostId: string | null, code: string): void {
+    for (const session of [...sessions.values()]) {
+      if (session.state !== 'connecting') continue;
+      if (hostId !== null && session.hostId !== hostId) continue;
+      setState(session, 'error', code);
+    }
+  }
+
   /**
    * The host-key rule for connect and for SFTP. An unknown key needs the user's trust. A changed key is a hard block
    * with no trust override in this build. A trust stores the key as a current record, as the core does.
@@ -144,6 +173,9 @@ export function createHelpers(state: MockState) {
     requireUnlocked,
     requireVault,
     requireHost,
+    requireStoredHost,
+    forgetStaged,
+    cancelConnecting,
     requireSession,
     checkHostKey,
     record,

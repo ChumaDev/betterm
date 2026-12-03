@@ -153,7 +153,7 @@ async fn two_devices_exchange_records_through_the_folder() {
 
     let a_second = a.folder_record_sync(&backend).await.expect("a pulls");
     assert_eq!(a_second.pulled, 1);
-    assert_eq!(a.list_hosts().len(), 2);
+    assert_eq!(a.list_hosts().expect("the vault is open").len(), 2);
 }
 
 #[tokio::test]
@@ -181,8 +181,8 @@ async fn a_child_record_that_arrives_first_is_applied_in_the_same_sync() {
     let sync = c.folder_record_sync(&backend).await.expect("c syncs");
     assert_eq!(sync.pulled, 2);
     assert!(sync.pending.is_empty());
-    assert_eq!(c.list_hosts().len(), 1);
-    assert_eq!(c.list_hosts()[0].port, 2222);
+    assert_eq!(c.list_hosts().expect("the vault is open").len(), 1);
+    assert_eq!(c.list_hosts().expect("the vault is open")[0].port, 2222);
 }
 
 #[tokio::test]
@@ -200,7 +200,7 @@ async fn a_record_that_does_not_verify_is_refused_and_not_applied() {
     let sync = betterm.folder_record_sync(&backend).await.expect("sync");
     assert_eq!(sync.refused, vec![junk]);
     assert_eq!(sync.pulled, 0);
-    assert_eq!(betterm.list_hosts().len(), 1);
+    assert_eq!(betterm.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[tokio::test]
@@ -256,7 +256,7 @@ async fn a_second_device_pulls_the_records_and_finds_nothing_missing() {
     assert_eq!(b_pass.records.pulled, 1);
     assert_eq!(b_pass.manifest.missing, 0);
     assert_eq!(b_pass.manifest.written, None);
-    assert_eq!(b.list_hosts().len(), 2);
+    assert_eq!(b.list_hosts().expect("the vault is open").len(), 2);
 }
 
 #[tokio::test]
@@ -559,13 +559,13 @@ async fn a_clean_device_joins_with_the_recovery_code_and_pulls_every_record() {
         .await
         .expect("b pulls the records");
     assert_eq!(pass.records.pulled, 2);
-    assert_eq!(b.list_hosts().len(), 2);
+    assert_eq!(b.list_hosts().expect("the vault is open").len(), 2);
 
     let reopened = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
     reopened
         .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))
         .expect("the new password opens the joined file");
-    assert_eq!(reopened.list_hosts().len(), 2);
+    assert_eq!(reopened.list_hosts().expect("the vault is open").len(), 2);
 }
 
 #[tokio::test]
@@ -619,7 +619,7 @@ async fn a_junk_header_in_the_folder_is_refused_and_the_join_still_works() {
     b.folder_sync_pass(&folder_as(&scratch_a, 0x32))
         .await
         .expect("b pulls the records");
-    assert_eq!(b.list_hosts().len(), 1);
+    assert_eq!(b.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[tokio::test]
@@ -799,7 +799,7 @@ async fn a_join_ignores_a_copy_of_a_header_under_another_name() {
     b.folder_sync_pass(&folder_as(&scratch_a, 0x32))
         .await
         .expect("b pulls the records");
-    assert_eq!(b.list_hosts().len(), 1);
+    assert_eq!(b.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[tokio::test]
@@ -888,7 +888,7 @@ async fn a_device_restores_in_the_folder_and_its_pass_publishes_a_verified_succe
     reopened
         .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))
         .expect("the new password opens the restored file");
-    assert_eq!(reopened.list_hosts().len(), 1);
+    assert_eq!(reopened.list_hosts().expect("the vault is open").len(), 1);
 }
 
 #[tokio::test]
@@ -1040,7 +1040,7 @@ async fn a_configured_sync_folder_serves_the_sync_join_and_restore_without_namin
     .expect("b joins");
     let pulled = b.sync_now().await.expect("b pulls");
     assert_eq!(pulled.records.pulled, 1);
-    assert_eq!(b.list_hosts().len(), 1);
+    assert_eq!(b.list_hosts().expect("the vault is open").len(), 1);
 
     let scratch_c = Scratch::new("configured-c");
     let c = Betterm::with_test_vault(scratch_c.path().join("vault.betterm"), test_kdf());

@@ -21,3 +21,21 @@ export interface SyncStatusView {
   pass: SyncPassView | null;
   error: CoreError | null;
 }
+
+/** The sync methods of the backend. BettermApi includes them, and the IPC names are the same as before. */
+export interface BettermSyncApi {
+  /** The sync folder of this device, or `null` when none is set. The path is local state and is not logged. */
+  getSyncFolder(): Promise<string | null>;
+  /** The outcome of the last automatic sync pass, or `null` when none has run since the app started. */
+  getSyncStatus(): Promise<SyncStatusView | null>;
+  /** Sets the sync folder of this device. The folder need not be reachable now. */
+  setSyncFolder(path: string): Promise<void>;
+  /** Runs one sync pass against the sync folder. Fails with `unreachable` when no folder is set or it cannot be read. */
+  syncNow(): Promise<SyncPassView>;
+  /** Joins the vault from the sync folder with the recovery code, and sets a new master password. */
+  joinFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Restores this device's vault from the sync folder with the recovery code, and sets a new master password. */
+  restoreFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Subscribes to the outcome of each automatic sync pass. Returns the function that unsubscribes. */
+  onSyncStatus(handler: (status: SyncStatusView) => void): () => void;
+}

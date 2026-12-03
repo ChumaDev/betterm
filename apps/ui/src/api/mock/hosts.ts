@@ -5,13 +5,13 @@ import type { MockHelpers } from './helpers';
 import type { MockState } from './state';
 import { cloneView, invalid, normalizeGroup, normalizeTags, validateFields, validateSecret } from './validate';
 
-export function hostsMethods(state: MockState, helpers: MockHelpers): Pick<BettermApi, 'listHosts' | 'addHost' | 'updateHost' | 'removeHost' | 'importSshConfig'> {
+export function hostsMethods(state: MockState, helpers: MockHelpers): Pick<BettermApi, 'listHosts' | 'addHost' | 'updateHost' | 'removeHost' | 'stageQuickConnect' | 'discardQuickConnect' | 'importSshConfig'> {
   const { hosts, knownKeys } = state;
-  const { requireUnlocked, requireHost } = helpers;
+  const { requireUnlocked, requireStoredHost, forgetStaged, cancelConnecting } = helpers;
   return {
     async listHosts() {
       requireUnlocked();
-      return [...hosts.values()].map((host) => cloneView(host.view));
+      return [...hosts.values()].filter((host) => !host.temporary).map((host) => cloneView(host.view));
     },
     async addHost(input) {
       requireUnlocked();
@@ -36,7 +36,7 @@ export function hostsMethods(state: MockState, helpers: MockHelpers): Pick<Bette
     },
     async updateHost(hostId, input) {
       requireUnlocked();
-      const host = requireHost(hostId);
+      const host = requireStoredHost(hostId);
       validateFields(input);
       // A null credential keeps the stored secret. A given one replaces it and must be valid.
       if (input.auth !== null) validateSecret(input.auth);
@@ -55,9 +55,38 @@ export function hostsMethods(state: MockState, helpers: MockHelpers): Pick<Bette
     },
     async removeHost(hostId) {
       requireUnlocked();
-      requireHost(hostId);
+      requireStoredHost(hostId);
       hosts.delete(hostId);
       knownKeys.delete(hostId);
+    },
+    async stageQuickConnect(input) {
+      requireUnlocked();
+      validateFields(input);
+      // A staged target is a password login with no group and no tags, as the core accepts it.
+      if (input.auth === null || input.auth.kind !== 'password' || input.group !== null || input.tags.length > 0) invalid();
+      // The password may be empty here, as the core accepts it, so only the fields are checked.
+      state.counters.host += 1;
+      const id = `mock-quick-${state.counters.host}`;
+      const view: HostView = {
+        id,
+        name: input.name.trim(),
+        group: null,
+        hostname: input.hostname,
+        port: input.port,
+        username: input.username.trim(),
+        authKind: 'password',
+        tags: [],
+      };
+      hosts.set(id, { view, hasCredential: true, presentedKey: `SHA256:mock-${id}`, temporary: true });
+      return cloneView(view);
+    },
+    async discardQuickConnect(hostId) {
+      // Like the core, this needs no open vault. It forgets a staged target, and it ends a connection to it that is
+      // still connecting, so no password is sent after the discard.
+      const host = hosts.get(hostId);
+      if (!host || host.temporary !== true) return;
+      forgetStaged(host);
+      cancelConnecting(hostId, 'not-found');
     },
     async importSshConfig(_path) {
       requireUnlocked();

@@ -38,6 +38,8 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         hosts::update_host,
         hosts::remove_host,
         hosts::import_ssh_config,
+        hosts::stage_quick_connect,
+        hosts::discard_quick_connect,
         sessions::connect,
         sessions::session_write,
         sessions::session_resize,

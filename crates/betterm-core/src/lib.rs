@@ -5,7 +5,7 @@
 //! The Tauri shell calls [`Betterm`] and nothing below it. Its methods are the IPC commands of the contract: the
 //! vault commands (`vault_status`, `create_vault`, `unlock_vault`, `lock_vault`, `restore_vault`), the seven session
 //! and host commands (`list_hosts`, `add_host`, `remove_host`, `connect`, `session_write`, `session_resize`,
-//! `session_close`), `update_host`, `import_ssh_config`, and the nine SFTP commands (`sftp_open`, `sftp_home`,
+//! `session_close`), `update_host`, `stage_quick_connect`, `discard_quick_connect`, `import_ssh_config`, and the nine SFTP commands (`sftp_open`, `sftp_home`,
 //! `sftp_list`, `sftp_download`, `sftp_upload`, `sftp_mkdir`, `sftp_remove`, `sftp_rename`, `sftp_close`). Session
 //! events arrive on the receiver that [`Betterm::event_receiver`] returns. Errors are [`CoreError`] values, which
 //! serialize as `{ code, detail }`.

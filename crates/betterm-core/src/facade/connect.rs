@@ -1,17 +1,13 @@
-//! The session commands of the facade: connect, write, resize and close, and the events they emit.
+//! The connect command of the facade, and the events it emits. The commands that act on an open session are in
+//! session_io.rs.
 
 use std::sync::Arc;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
-use betterm_secret::SecretBytes;
 use betterm_ssh::{SshConnection, SshError};
 use uuid::Uuid;
 
 use crate::error::{CoreError, ErrorCode};
-use crate::session::{
-    SessionEntry, SessionEventView, SessionState, Sessions, forward, locked, state_event,
-};
+use crate::session::{SessionEntry, SessionEventView, SessionState, forward, locked, state_event};
 
 use super::{Betterm, parse_id};
 
@@ -23,13 +19,18 @@ impl Betterm {
     /// the key in the vault only when it has the fingerprint the failure named. A changed key is `host-key-changed`,
     /// a hard block.
     ///
+    /// A discard of a staged Quick connect target, or a lock, cancels the attempt while it is connecting. The attempt
+    /// then returns `not-found` for a discard and `vault-locked` for a lock, and it drops the password it holds before
+    /// the password is handed to the SSH layer. A password already handed over is not recalled, and the SSH layer may
+    /// still write it.
+    ///
     /// Session events for this connect can arrive before the returned id reaches the UI. The UI should hold an
     /// event whose session id it does not know yet.
     ///
     /// # Errors
     ///
-    /// Returns `vault-locked` or `vault-absent` when the vault is not open, `not-found` for an unknown host,
-    /// `invalid-input` for a zero size, and the code for the failure otherwise.
+    /// Returns `vault-locked` or `vault-absent` when the vault is not open, `not-found` for an unknown host or a
+    /// discarded target, `invalid-input` for a zero size, and the code for the failure otherwise.
     pub async fn connect(
         &self,
         host_id: &str,
@@ -37,7 +38,22 @@ impl Betterm {
         cols: u32,
         rows: u32,
     ) -> Result<String, CoreError> {
-        let (host, options) = self.login(host_id, Some((cols, rows)))?;
+        let (host, options, staged) = match self.login(host_id, Some((cols, rows))) {
+            Ok(login) => login,
+            Err(error) => {
+                // A staged target that fails before it connects (a zero size) ends its attempt too.
+                if let Ok(id) = parse_id(host_id) {
+                    self.forget_quick(id);
+                }
+                return Err(error);
+            }
+        };
+        // The attempt registers after the login has read the host. The check sees a discard or a lock that ran before
+        // the registration, and the registration gets any that runs after it.
+        let mut attempt = self.attempts.begin(host, staged);
+        if let Err(code) = self.may_go_on(host, staged) {
+            return Err(CoreError::of(code));
+        }
         let verifier = self.verifier_for(host, trust_host_key);
 
         let session = Uuid::now_v7();
@@ -45,20 +61,35 @@ impl Betterm {
         self.emit(state_event(&session_id, SessionState::Connecting, None))
             .await;
 
-        let connection = match SshConnection::connect(options, verifier).await {
-            Ok(connection) => connection,
-            Err(error) => {
+        let connection = match attempt.run(SshConnection::connect(options, verifier)).await {
+            Err(code) => return Err(self.cancelled(&session_id, code).await),
+            Ok(Ok(connection)) => connection,
+            Ok(Err(error)) => {
+                // An unknown key keeps a staged Quick connect target for the retry that the user confirms. A target that a
+                // discard forgot during the handshake keeps nothing, and the attempt ends as not-found. Any other failure
+                // ends the attempt, so the target goes too.
                 if let SshError::HostKeyUnknown { fingerprint } = &error {
-                    self.remember_fingerprint(host, fingerprint);
+                    if !self.remember_fingerprint(host, staged, fingerprint) {
+                        return Err(self.cancelled(&session_id, ErrorCode::NotFound).await);
+                    }
+                } else {
+                    self.forget_quick(host);
                 }
                 return Err(self.fail(&session_id, error).await);
             }
         };
 
-        let (shell, shell_events) = match connection.open_shell(cols, rows).await {
-            Ok(opened) => opened,
-            Err(error) => return Err(self.fail(&session_id, error).await),
+        let (shell, shell_events) = match attempt.run(connection.open_shell(cols, rows)).await {
+            Err(code) => return Err(self.cancelled(&session_id, code).await),
+            Ok(Ok(opened)) => opened,
+            Ok(Err(error)) => {
+                self.forget_quick(host);
+                return Err(self.fail(&session_id, error).await);
+            }
         };
+        // The connection is open, so a staged Quick connect target has done its job. Forgetting it also cancels any other
+        // attempt to the same target that is still connecting.
+        self.forget_quick(host);
         // The check and the insert share the session table lock, so a lock that drains the table either sees this
         // session or refuses it (ADR 0011, ruling 3A).
         let refused = {
@@ -94,60 +125,6 @@ impl Betterm {
         Ok(session_id)
     }
 
-    /// Writes input to a session's terminal. `data_b64` is the base64 of the bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns `not-found` for an unknown session, `session-closed` after the shell ended, and `invalid-input`
-    /// for bad base64.
-    pub async fn session_write(&self, session_id: &str, data_b64: &str) -> Result<(), CoreError> {
-        let session = parse_id(session_id)?;
-        // Typed input can hold a password, so it stays secret until it is sent.
-        let data = SecretBytes::new(
-            STANDARD
-                .decode(data_b64)
-                .map_err(|_| CoreError::of(ErrorCode::InvalidInput))?,
-        );
-        let shell = live_shell(&self.sessions, session)?;
-        shell
-            .write(data.expose_secret())
-            .await
-            .map_err(CoreError::from)
-    }
-
-    /// Resizes a session's terminal to `cols` by `rows` characters.
-    ///
-    /// # Errors
-    ///
-    /// Returns `not-found` for an unknown session, `session-closed` after the shell ended, and `invalid-input`
-    /// for a zero size.
-    pub async fn session_resize(
-        &self,
-        session_id: &str,
-        cols: u32,
-        rows: u32,
-    ) -> Result<(), CoreError> {
-        let session = parse_id(session_id)?;
-        let shell = live_shell(&self.sessions, session)?;
-        shell.resize(cols, rows).await.map_err(CoreError::from)
-    }
-
-    /// Closes a session and removes it. Closing a session whose shell already ended removes it too.
-    ///
-    /// # Errors
-    ///
-    /// Returns `not-found` for an unknown session.
-    pub async fn session_close(&self, session_id: &str) -> Result<(), CoreError> {
-        let session = parse_id(session_id)?;
-        let entry = locked(&self.sessions)
-            .remove(&session)
-            .ok_or_else(|| CoreError::of(ErrorCode::NotFound))?;
-        if let Some(shell) = entry.shell {
-            shell.close().await.map_err(CoreError::from)?;
-        }
-        Ok(())
-    }
-
     /// Sends one event. Without a receiver the event is dropped.
     async fn emit(&self, event: SessionEventView) {
         let _ = self.events_tx.send(event).await;
@@ -164,17 +141,11 @@ impl Betterm {
         .await;
         core
     }
-}
 
-/// The shell of a session that is still open. The lock is released before the caller awaits.
-pub(super) fn live_shell(
-    sessions: &Sessions,
-    session: Uuid,
-) -> Result<betterm_ssh::ShellSession, CoreError> {
-    let table = locked(sessions);
-    match table.get(&session) {
-        None => Err(CoreError::of(ErrorCode::NotFound)),
-        Some(SessionEntry { shell: None }) => Err(CoreError::of(ErrorCode::SessionClosed)),
-        Some(SessionEntry { shell: Some(shell) }) => Ok(shell.clone()),
+    /// Reports an attempt that a discard or a lock cancelled, and returns its error.
+    async fn cancelled(&self, session_id: &str, code: ErrorCode) -> CoreError {
+        self.emit(state_event(session_id, SessionState::Error, Some(code)))
+            .await;
+        CoreError::of(code)
     }
 }

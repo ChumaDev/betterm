@@ -10,16 +10,21 @@ use crate::session::locked;
 use super::{Betterm, not_implemented, parse_id};
 
 impl Betterm {
-    /// Lists the hosts in id order, each with the name of its group. The list is empty while the vault is locked or
-    /// absent. Its signature has no error, so a read that fails after the vault opened also gives an empty list.
-    #[must_use]
-    pub fn list_hosts(&self) -> Vec<HostView> {
-        self.vault
-            .with_open(|vault| {
-                let groups = host::group_names(vault.groups()?);
-                Ok(host::host_views(vault.hosts()?, &groups))
-            })
-            .unwrap_or_default()
+    /// Lists the hosts in id order, each with the name of its group.
+    ///
+    /// A host whose record cannot be read fails the whole list. A host with a prompt or an agent login has no view
+    /// yet, so it is left out. ARCHITECTURE section 7.3 says the same of an agent login.
+    ///
+    /// # Errors
+    ///
+    /// Returns `vault-locked` or `vault-absent` when the vault is not open. Returns `vault-fork` when a host has two
+    /// different versions that the user has not chosen between yet, and the code of the failure for any other record
+    /// that cannot be read.
+    pub fn list_hosts(&self) -> Result<Vec<HostView>, CoreError> {
+        self.vault.with_open(|vault| {
+            let groups = host::group_names(vault.groups()?);
+            Ok(host::host_views(vault.hosts()?, &groups))
+        })
     }
 
     /// Stores a host and returns its view. A key login is stored in its own key record, and a group name is found
