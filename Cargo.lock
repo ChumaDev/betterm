@@ -256,7 +256,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "betterm-crypto",
@@ -279,7 +279,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-crypto"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "argon2 0.5.3",
  "betterm-secret",
@@ -295,7 +295,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-desktop"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "betterm-core",
  "serde",
@@ -307,14 +307,14 @@ dependencies = [
 
 [[package]]
 name = "betterm-secret"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "zeroize",
 ]
 
 [[package]]
 name = "betterm-server"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "betterm-crypto",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-sftp"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "betterm-secret",
  "betterm-ssh",
@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-ssh"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "betterm-secret",
  "russh",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-sync"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -357,7 +357,7 @@ dependencies = [
 
 [[package]]
 name = "betterm-vault"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "betterm-crypto",
  "betterm-secret",

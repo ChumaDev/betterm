@@ -4,25 +4,25 @@
 
 # Betterm
 
-Betterm is an open-source, self-hostable SSH client. The design target is native desktop and mobile apps with end-to-end encrypted sync. In the design, hosts, identities, keys, snippets and port forwards live in a vault that the client encrypts before it is stored or synced, so the sync server holds only ciphertext. The design requires every SSH connection to verify the server's host key, and a changed key to block the connection (Planned, M1). The status table below shows what is built now.
+Betterm is an open-source, self-hostable SSH client. The design target is native desktop and mobile apps with end-to-end encrypted sync. In the design, hosts, identities, keys, snippets and port forwards live in a vault that the client encrypts before it is stored or synced, so the sync server holds only ciphertext. The design requires every SSH connection to verify the server's host key, and a changed key to block the connection (Implemented, SSH slice). The status table below shows what is built now.
 
-**Status: pre-alpha. Do not use it for real credentials yet.** The workspace is a skeleton.
+**Status: pre-release 0.1.0 (milestone M1). Do not use it for real credentials yet.** [CHANGELOG.md](CHANGELOG.md) lists what this release contains and what it leaves out.
 
 | Area | Status |
 |---|---|
 | Cargo workspace, dependency-rule check, sync server bind rules, `GET /v1/health` | Implemented (M0) |
 | Secret value types (`betterm-secret`) | Implemented (M0) |
-| Vault, SSH and session operations in `betterm-core` | Implemented (M1): local vault, password and key logins, host-key verification. Planned (M1): agent logins, known-host reset |
+| Vault, SSH and session operations in `betterm-core` | Implemented (M1): local vault, password, key and Unix agent logins, host-key verification, known-host list, reset and removal. Planned (M1): Windows agent logins |
 | Cryptographic primitives | Implemented (M1). Betterm known-answer vectors: Planned (M1) |
 | Local vault: create, unlock, lock, recovery code | Implemented (M1) |
-| SSH sessions, host-key verification and known hosts | Implemented (M1). Planned (M1): agent logins, known-host reset |
-| Folder sync | Planned (M1) |
+| SSH sessions, host-key verification and known hosts | Implemented (M1). Planned (M1): Windows agent logins |
+| Folder sync: sync folder, automatic and manual passes, join and restore from a folder | Implemented (M1). Two real devices: not tested |
 | Server sync, OPAQUE login, server storage of ciphertext only | Planned (M2) |
 | Snippets and port forwards | Planned (M2) |
 | Android app | Planned (M3) |
 | iOS app and Mosh | Planned (M4) |
 
-Until its milestone lands, every vault, SSH and session operation returns "not implemented". That stub behavior is Implemented (M0).
+The sync server, `betterm-server`, implements only the bind rules and the health route (Implemented, M0). Its account and sync routes are Planned (M2).
 
 ## Routes
 
