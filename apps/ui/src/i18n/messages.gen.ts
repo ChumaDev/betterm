@@ -72,6 +72,7 @@ export const MESSAGE_IDS = [
   "error-session-closed",
   "error-sftp-closed",
   "error-sftp-failed",
+  "error-sftp-folder-not-removed",
   "error-unknown",
   "error-unreachable",
   "error-username-required",
@@ -103,6 +104,7 @@ export const MESSAGE_IDS = [
   "host-key-changed-body",
   "host-key-changed-close",
   "host-key-changed-label-presented",
+  "host-key-changed-review",
   "host-key-changed-title",
   "host-key-label-fingerprint",
   "host-key-label-host",
@@ -368,6 +370,7 @@ export interface MessageVariables {
   "error-session-closed": Record<never, never>;
   "error-sftp-closed": Record<never, never>;
   "error-sftp-failed": Record<never, never>;
+  "error-sftp-folder-not-removed": Record<never, never>;
   "error-unknown": Record<never, never>;
   "error-unreachable": { host: string };
   "error-username-required": Record<never, never>;
@@ -399,6 +402,7 @@ export interface MessageVariables {
   "host-key-changed-body": Record<never, never>;
   "host-key-changed-close": Record<never, never>;
   "host-key-changed-label-presented": Record<never, never>;
+  "host-key-changed-review": Record<never, never>;
   "host-key-changed-title": { host: string };
   "host-key-label-fingerprint": Record<never, never>;
   "host-key-label-host": Record<never, never>;

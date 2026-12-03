@@ -23,6 +23,9 @@ export function failureText(t: TranslateFn, code: string, host: string): string 
       return t('error-not-implemented');
     case 'sftp-failed':
       return t('error-sftp-failed');
+    // A UI-only code: a folder that the server refuses to remove, which the server reports as sftp-failed.
+    case 'sftp-folder-not-removed':
+      return t('error-sftp-folder-not-removed');
     case 'path-exists':
       return t('error-path-exists');
     case 'permission-denied':

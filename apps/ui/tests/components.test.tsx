@@ -171,6 +171,28 @@ describe('HostKeyDialog', () => {
   });
 });
 
+describe('HostKeyDialog review action', () => {
+  it('opens Known hosts from a changed key, and offers no review when the caller gives none', () => {
+    const onReview = vi.fn();
+    const { unmount } = render(
+      withProviders(
+        backend(),
+        <HostKeyDialog mode="changed" host="router" address="10.0.0.1:22" fingerprint="SHA256:x" onReview={onReview} onClose={() => {}} />,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Review known host' }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+    unmount();
+    render(
+      withProviders(
+        backend(),
+        <HostKeyDialog mode="changed" host="router" address="10.0.0.1:22" fingerprint="SHA256:x" onClose={() => {}} />,
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Review known host' })).toBeNull();
+  });
+});
+
 describe('ConfirmDialog', () => {
   it('names the item and keeps the danger action an outline', () => {
     const onConfirm = vi.fn();
@@ -387,10 +409,12 @@ describe('TerminalPane', () => {
       tab: tab({ status: 'connected', sessionId: 's1' }),
       address: 'deploy@10.0.4.11',
       active: true,
+      modalOpen: false,
       io: new SessionIO(),
       onInput: vi.fn(),
       onSize: vi.fn(),
       onReconnect: vi.fn(),
+      onReviewKnownHosts: vi.fn(),
       onClose: vi.fn(),
       sftpOpen: false,
       sftpAvailable: true,
@@ -440,6 +464,13 @@ describe('TerminalPane', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
+  it('offers Review known host on a blocked tab, and the button calls the caller', () => {
+    const onReviewKnownHosts = vi.fn();
+    pane({ tab: tab({ status: 'blocked', errorCode: 'host-key-changed' }), onReviewKnownHosts });
+    fireEvent.click(screen.getByRole('button', { name: 'Review known host' }));
+    expect(onReviewKnownHosts).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a changed key as a blocked tab with no output and no retry', () => {
     pane({ tab: tab({ status: 'blocked', errorCode: 'host-key-changed' }) });
     expect(screen.getByRole('alert').textContent).toContain('The host key for api-01 changed.');
@@ -450,6 +481,16 @@ describe('TerminalPane', () => {
     pane({ active: false });
     const section = screen.getByLabelText('Terminal, api-01', { selector: 'section' });
     expect(section.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('keeps focus out of the terminal while a dialog or the palette is open', () => {
+    pane({ modalOpen: true });
+    expect(stubInstances.at(-1)?.focused).toBe(false);
+  });
+
+  it('gives the terminal focus when its tab is shown with no dialog open', () => {
+    pane({ modalOpen: false });
+    expect(stubInstances.at(-1)?.focused).toBe(true);
   });
 
   it('receives session events through the output buffer, not through the component', () => {

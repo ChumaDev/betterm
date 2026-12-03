@@ -13,10 +13,12 @@ interface HostKeyDialogProps {
   /** The fingerprint the server presented, when the backend sent one. */
   fingerprint: string | null;
   onTrust?: () => void;
+  /** Opens the Known hosts screen, where the saved key can be reset. Only the changed-key prompt offers it. */
+  onReview?: () => void;
   onClose: () => void;
 }
 
-export function HostKeyDialog({ mode, host, address, fingerprint, onTrust, onClose }: HostKeyDialogProps) {
+export function HostKeyDialog({ mode, host, address, fingerprint, onTrust, onReview, onClose }: HostKeyDialogProps) {
   const { t } = useI18n();
   const labelId = `hostkey-${mode}-title`;
 
@@ -43,6 +45,11 @@ export function HostKeyDialog({ mode, host, address, fingerprint, onTrust, onClo
           </dl>
         </div>
         <div className="dialog-actions">
+          {onReview !== undefined && (
+            <button type="button" className="btn btn-ghost" onClick={onReview}>
+              {t('host-key-changed-review')}
+            </button>
+          )}
           <button type="button" className="btn btn-primary" data-initial-focus onClick={onClose}>
             {t('host-key-changed-close')}
           </button>

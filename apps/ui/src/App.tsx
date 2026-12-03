@@ -236,6 +236,8 @@ export function App({ onLock }: AppProps = {}) {
   function reconnectTab(tabId: string) {
     const tab = tabsRef.current.tabs.find((item) => item.id === tabId);
     if (!tab) return;
+    // A live tab keeps its session. Connecting again would leave the current session open with no tab to show it.
+    if (tab.status === 'connected' || tab.status === 'connecting') return;
     if (tab.temporary) {
       // The Quick connect host is gone once its connection opened, so reconnecting asks for the address again.
       setView('sessions');
@@ -249,6 +251,11 @@ export function App({ onLock }: AppProps = {}) {
     }
     setView('sessions');
     void startConnection(tabId, host, false);
+  }
+
+  function reviewKnownHosts() {
+    setDialog(null);
+    setView('known-hosts');
   }
 
   function activateTab(tabId: string) {
@@ -547,10 +554,12 @@ export function App({ onLock }: AppProps = {}) {
                   tab={tab}
                   address={addressOf(tab.hostId, tab.hostName)}
                   active={view === 'sessions' && tab.id === tabs.activeId}
+                  modalOpen={modalOpen}
                   io={io}
                   onInput={sendInput}
                   onSize={reportSize}
                   onReconnect={reconnectTab}
+                  onReviewKnownHosts={reviewKnownHosts}
                   onClose={closeTab}
                   sftpOpen={sftpTabs.includes(tab.id)}
                   sftpAvailable={sftpAvailable(tab)}
@@ -564,6 +573,7 @@ export function App({ onLock }: AppProps = {}) {
                 host={panelHost}
                 onClose={() => closeSftp(current.id)}
                 onModalChange={setPanelModal}
+                onReviewKnownHosts={reviewKnownHosts}
               />
             )}
           </div>
@@ -611,6 +621,7 @@ export function App({ onLock }: AppProps = {}) {
           host={dialog.host.name}
           address={`${dialog.host.hostname}:${dialog.host.port}`}
           fingerprint={dialog.fingerprint}
+          onReview={reviewKnownHosts}
           onClose={() => setDialog(null)}
         />
       )}

@@ -60,3 +60,34 @@ describe('tabs reducer: terminal size', () => {
     expect(tabsReducer(state, { type: 'size', tabId: 'missing', cols: 80, rows: 24 })).toEqual(state);
   });
 });
+
+describe('tabs reducer: session clock', () => {
+  function connectedTab(at: number): TabsState {
+    let state = openTab(initialTabsState, 't1');
+    state = tabsReducer(state, { type: 'bind', tabId: 't1', sessionId: 's1', at });
+    return tabsReducer(state, { type: 'sessionState', sessionId: 's1', state: 'connected', code: null, at });
+  }
+
+  it('starts the clock when the session connects and keeps it while the session stays connected', () => {
+    const state = connectedTab(1000);
+    expect(state.tabs[0]?.connectedAt).toBe(1000);
+    const again = tabsReducer(state, { type: 'sessionState', sessionId: 's1', state: 'connected', code: null, at: 5000 });
+    expect(again.tabs[0]?.connectedAt).toBe(1000);
+  });
+
+  it('clears the clock when the session closes, so no elapsed time stays on a dead session', () => {
+    const state = tabsReducer(connectedTab(1000), { type: 'sessionState', sessionId: 's1', state: 'closed', code: null, at: 9000 });
+    expect(state.tabs[0]).toMatchObject({ status: 'closed', connectedAt: null });
+  });
+
+  it('clears the clock when the session fails', () => {
+    const state = tabsReducer(connectedTab(1000), { type: 'sessionState', sessionId: 's1', state: 'error', code: 'unreachable', at: 9000 });
+    expect(state.tabs[0]).toMatchObject({ status: 'error', connectedAt: null });
+  });
+
+  it('starts a new clock when a closed session connects again', () => {
+    let state = tabsReducer(connectedTab(1000), { type: 'sessionState', sessionId: 's1', state: 'closed', code: null, at: 2000 });
+    state = tabsReducer(state, { type: 'sessionState', sessionId: 's1', state: 'connected', code: null, at: 7000 });
+    expect(state.tabs[0]?.connectedAt).toBe(7000);
+  });
+});

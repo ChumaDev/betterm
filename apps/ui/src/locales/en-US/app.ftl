@@ -69,7 +69,7 @@ empty-body = Pick a host in the sidebar, or press Ctrl K to search hosts and act
 ## Planned screens (docs/DESIGN.md section 5.15)
 
 planned-keychain-title = Keychain
-planned-keychain-body = Keys and identities are stored in the encrypted vault. The vault arrives in M1.
+planned-keychain-body = Keys and identities will be stored in your encrypted vault. This screen is planned for M1 and does nothing yet.
 settings-sync-title = Sync folder
 settings-sync-body = Betterm syncs this vault through a folder that a sync service keeps in step, such as Syncthing, iCloud Drive or Dropbox. Each device sets its own folder. The path is kept on this device and is never part of the vault.
 sync-folder-label = Folder path
@@ -140,6 +140,7 @@ host-key-changed-title = Host key changed for { $host }.
 host-key-changed-body = The server presented a different key than the one Betterm saved for this host. A reinstall can cause this. It can also mean the connection is being intercepted. Betterm stopped the connection and sent no credentials.
 host-key-changed-label-presented = Presented fingerprint
 host-key-changed-close = Close
+host-key-changed-review = Review known host
 
 ## Add host (docs/DESIGN.md section 5.5)
 
@@ -310,7 +311,7 @@ sftp-rename-title = Rename { $name }
 sftp-name-label = Name
 sftp-name-required = Enter a name.
 sftp-delete-title = Delete { $name }?
-sftp-delete-folder-body = The folder and everything in it are removed from the server. This cannot be undone.
+sftp-delete-folder-body = Only an empty folder can be deleted. Remove its contents first. This cannot be undone.
 sftp-delete-file-body = The file is removed from the server. This cannot be undone.
 sftp-unavailable = The file panel needs a saved host.
 action-create-folder = Create folder
@@ -321,6 +322,7 @@ action-refresh = Refresh
 ## SFTP failures (docs/DESIGN.md section 5.10). The copy names no file, because the detail is null by contract.
 
 error-sftp-failed = The file operation did not finish on the server. Check the folder, then try again.
+error-sftp-folder-not-removed = The folder was not removed. Only an empty folder can be deleted. Empty it, then try again.
 error-path-exists = An item with this name already exists here. Choose another name.
 error-permission-denied = The server does not allow this for your account. Choose another folder.
 error-sftp-closed = The file connection is closed. Open the panel again to reconnect.

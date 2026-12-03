@@ -80,6 +80,9 @@ export function Menu({ label, items, placement, except, onClose }: MenuProps) {
   }
 
   function run(item: MenuItem) {
+    // The opener takes focus before the action runs. A dialog the action opens reads the focused element when it
+    // mounts, and this menu item is gone by then, so without this its focus restore would land on the page body.
+    if (except?.isConnected) except.focus();
     item.onSelect();
     onClose(false);
   }

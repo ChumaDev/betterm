@@ -18,11 +18,15 @@ interface TerminalPaneProps {
   /** The address line for the toolbar, such as user at host. */
   address: string;
   active: boolean;
+  /** True while a dialog or the command palette is open. The terminal then keeps out of its focus. */
+  modalOpen: boolean;
   io: SessionIO;
   onInput: (sessionId: string, data: string) => void;
   /** Called after each fit, with the size the terminal now has. */
   onSize: (tabId: string, cols: number, rows: number) => void;
   onReconnect: (tabId: string) => void;
+  /** Opens the Known hosts screen. The banner of a blocked tab offers it. */
+  onReviewKnownHosts: () => void;
   /** Closes this tab. The tab menu offers it. */
   onClose: (tabId: string) => void;
   /** True while the SFTP side panel is open for this tab. */
@@ -37,10 +41,12 @@ export function TerminalPane({
   tab,
   address,
   active,
+  modalOpen,
   io,
   onInput,
   onSize,
   onReconnect,
+  onReviewKnownHosts,
   onClose,
   sftpOpen,
   sftpAvailable,
@@ -105,10 +111,11 @@ export function TerminalPane({
     return io.attach(tab.sessionId, (bytes) => terminal.current?.write(bytes));
   }, [io, tab.sessionId]);
 
-  // The terminal takes focus when its tab is shown, so typing goes to the session.
+  // The terminal takes focus when its tab is shown, so typing goes to the session. Not while a dialog or the palette
+  // is open: they hold focus, and a key typed there must not reach the session.
   useEffect(() => {
-    if (active && inputOn) terminal.current?.focus();
-  }, [active, inputOn]);
+    if (active && inputOn && !modalOpen) terminal.current?.focus();
+  }, [active, inputOn, modalOpen]);
 
   const failed = tab.status === 'error' || tab.status === 'closed';
   const blocked = tab.status === 'blocked';
@@ -191,6 +198,11 @@ export function TerminalPane({
         <div className="term-banner banner-danger" role="alert">
           <Icon name="alert" className="banner-icon" />
           <span>{failureText(t, blocked ? 'host-key-changed' : (tab.errorCode ?? 'ui-unknown'), tab.hostName)}</span>
+          {blocked && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={onReviewKnownHosts}>
+              {t('host-key-changed-review')}
+            </button>
+          )}
           {tab.status === 'error' && (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => onReconnect(tab.id)}>
               {t('action-retry')}

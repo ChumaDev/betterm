@@ -38,11 +38,13 @@ interface SftpPanelProps {
   onClose: () => void;
   /** Reports when the panel shows a dialog of its own, so the app's shortcuts wait while one is open. */
   onModalChange?: (open: boolean) => void;
+  /** Opens the Known hosts screen from the changed-key prompt. */
+  onReviewKnownHosts?: () => void;
 }
 
 type Overlay = { kind: 'new-folder' } | { kind: 'rename'; entry: SftpEntry } | { kind: 'delete'; entry: SftpEntry } | null;
 
-export function SftpPanel({ host, onClose, onModalChange }: SftpPanelProps) {
+export function SftpPanel({ host, onClose, onModalChange, onReviewKnownHosts }: SftpPanelProps) {
   const { t, locale } = useI18n();
   const api = useApi();
   const [state, dispatch] = useReducer(sftpReducer, initialSftpState);
@@ -115,14 +117,14 @@ export function SftpPanel({ host, onClose, onModalChange }: SftpPanelProps) {
   useEffect(() => () => onModalChange?.(false), [onModalChange]);
 
   /** Runs a file operation. The reducer marks the panel busy, and the folder reloads when the operation succeeds. */
-  async function runOperation(task: (id: string) => Promise<void>) {
+  async function runOperation(task: (id: string) => Promise<void>, codeFor: (code: string) => string = (code) => code) {
     if (sftpId === null || state.busy) return;
     dispatch({ type: 'busy' });
     try {
       await task(sftpId);
       dispatch({ type: 'op-finished', code: null });
     } catch (thrown) {
-      dispatch({ type: 'op-finished', code: toCoreError(thrown).code });
+      dispatch({ type: 'op-finished', code: codeFor(toCoreError(thrown).code) });
     }
   }
 
@@ -164,7 +166,13 @@ export function SftpPanel({ host, onClose, onModalChange }: SftpPanelProps) {
 
   async function remove(entry: SftpEntry) {
     setOverlay(null);
-    await runOperation((id) => api.sftpRemove(id, entry.path, entry.kind === 'dir'));
+    // The server removes a folder only when it is empty, and it refuses a non-empty one with the generic SFTP failure.
+    // That case gets its own sentence, which says what to do next.
+    const folderCode = (code: string) => (code === 'sftp-failed' ? 'sftp-folder-not-removed' : code);
+    await runOperation(
+      (id) => api.sftpRemove(id, entry.path, entry.kind === 'dir'),
+      entry.kind === 'dir' ? folderCode : undefined,
+    );
   }
 
   const crumbs = breadcrumbSegments(state.path);
@@ -340,6 +348,7 @@ export function SftpPanel({ host, onClose, onModalChange }: SftpPanelProps) {
           host={host.name}
           address={`${host.hostname}:${host.port}`}
           fingerprint={state.fingerprint}
+          onReview={onReviewKnownHosts}
           onClose={onClose}
         />
       )}
