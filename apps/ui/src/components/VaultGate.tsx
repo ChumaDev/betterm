@@ -8,14 +8,18 @@ import { toCoreError } from '../api/errors';
 import { App } from '../App';
 import { failureText } from '../i18n/failure';
 import { useI18n } from '../i18n/loader';
+import { ACTIVITY_INTERVAL_MS, throttle } from '../state/activity';
 import { firstScreenFor } from '../state/vault';
 import { Icon } from './primitives';
+import { JoinFromFolderScreen } from './JoinFromFolderScreen';
 import { CreateVault, RestoreVault, UnlockVault, VaultShell } from './VaultScreens';
 
 type Phase =
   | { kind: 'checking' }
   | { kind: 'failed'; code: string }
   | { kind: 'create' }
+  | { kind: 'join' }
+  | { kind: 'restore-folder' }
   | { kind: 'unlock' }
   | { kind: 'restore' }
   | { kind: 'app' };
@@ -41,6 +45,23 @@ export function VaultGate() {
       active = false;
     };
   }, [api, attempt]);
+
+  // While the app shell is open, input restarts the auto-lock count in the shell. The reports are throttled, so a key held
+  // down sends one per interval. A lock from the shell moves the gate to the unlock screen, as a manual lock does.
+  const appOpen = phase.kind === 'app';
+  useEffect(() => {
+    if (!appOpen) return;
+    const report = throttle(() => {
+      void api.reportActivity().catch(() => undefined);
+    }, ACTIVITY_INTERVAL_MS);
+    const inputs = ['pointerdown', 'keydown'] as const;
+    for (const name of inputs) window.addEventListener(name, report, { passive: true });
+    const stopListening = api.onVaultLocked(() => setPhase({ kind: 'unlock' }));
+    return () => {
+      for (const name of inputs) window.removeEventListener(name, report);
+      stopListening();
+    };
+  }, [api, appOpen]);
 
   const unlocked = () => setPhase({ kind: 'app' });
   // Reads the status again. It moves the gate to whichever screen the vault now calls for.
@@ -72,7 +93,22 @@ export function VaultGate() {
         </VaultShell>
       );
     case 'create':
-      return <CreateVault onDone={unlocked} onStatusChanged={recheck} />;
+      return (
+        <CreateVault
+          onDone={unlocked}
+          onStatusChanged={recheck}
+          onJoin={() => setPhase({ kind: 'join' })}
+        />
+      );
+    case 'join':
+      return (
+        <JoinFromFolderScreen
+          mode="join"
+          onDone={unlocked}
+          onBack={() => setPhase({ kind: 'create' })}
+          onStatusChanged={recheck}
+        />
+      );
     case 'unlock':
       return (
         <UnlockVault
@@ -86,6 +122,16 @@ export function VaultGate() {
         <RestoreVault
           onRestored={unlocked}
           onBack={() => setPhase({ kind: 'unlock' })}
+          onRestoreFromFolder={() => setPhase({ kind: 'restore-folder' })}
+          onStatusChanged={recheck}
+        />
+      );
+    case 'restore-folder':
+      return (
+        <JoinFromFolderScreen
+          mode="restore"
+          onDone={unlocked}
+          onBack={() => setPhase({ kind: 'restore' })}
           onStatusChanged={recheck}
         />
       );

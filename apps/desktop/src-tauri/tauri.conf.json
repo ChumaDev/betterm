@@ -28,6 +28,10 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": {
+      "../../../LICENSE-AGPL": "licenses/LICENSE-AGPL",
+      "../../../LICENSE-MPL": "licenses/LICENSE-MPL"
+    },
     "category": "DeveloperTool",
     "icon": [
       "icons/32x32.png",

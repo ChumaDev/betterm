@@ -12,6 +12,10 @@ const NEW_CODES: Array<[string, string]> = [
     'vault-integrity',
     'Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.',
   ],
+  [
+    'vault-fork',
+    'Two versions of this item differ. Betterm kept both and changed nothing. Choosing one is not available in this version yet.',
+  ],
   ['vault-io', 'Betterm could not read or write the vault. Check that its folder is available, then try again.'],
 ];
 

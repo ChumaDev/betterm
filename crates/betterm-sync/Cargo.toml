@@ -14,3 +14,5 @@ workspace = true
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 thiserror.workspace = true
+# The folder backend runs its blocking file calls on tokio's blocking pool (ADR 0011, D12). "rt" is the only feature used.
+tokio = { workspace = true, features = ["rt"] }

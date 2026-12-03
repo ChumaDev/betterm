@@ -115,8 +115,88 @@ jobs:
       - name: Check on the minimum supported Rust version
         run: cargo check --workspace --all-targets --locked
 
-  # apps/ui is Planned (M1) and is not in the repository yet. Until it is, the install step fails,
-  # because there is no package.json or pnpm-lock.yaml to install from (docs/i18n/README.md).
+  # Runs the ignored SSH, SFTP and core integration tests against a local OpenSSH server (scripts/ssh-integration.sh).
+  # The script needs root for useradd and sshd, so cargo also runs as root here. Ownership is handed back afterwards.
+  ssh-integration:
+    name: ssh integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install the OpenSSH server
+        run: sudo apt-get update && sudo apt-get install -y openssh-server
+
+      - name: Run the SSH, SFTP and core integration tests
+        env:
+          BETTERM_SSH_FIXTURE_DIR: ${{ runner.temp }}/betterm-sshd
+        # sudo ignores -E here, so the toolchain variables are passed explicitly: root must find the runner's rustup.
+        run: |
+          sudo env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=$CARGO_HOME" "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" \
+            bash scripts/ssh-integration.sh
+
+      - name: Hand the build directory and the cargo registry back to the runner
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" target "$CARGO_HOME/registry" 2>/dev/null || true
+          sudo chmod -R a+r "$BETTERM_SSH_FIXTURE_DIR" 2>/dev/null || true
+
+      - name: Upload the sshd log when the SSH tests fail
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sshd-log
+          path: ${{ runner.temp }}/betterm-sshd/sshd.log
+          if-no-files-found: ignore
+
+  # Exhaustive check of the folder sync protocol (ADR 0005 to 0007). The model is its own workspace, so it is run
+  # with its own manifest. It takes about 4 minutes at the bounds in models/protocol/src/main.rs.
+  protocol-model:
+    name: protocol model
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: models/protocol
+
+      - name: Check every property of the folder protocol model
+        run: cargo run --release --locked --manifest-path models/protocol/Cargo.toml
+
+  # The two-edit run that the brief allows (ADR 0011, D5). It is slow and memory-hungry, so it does not run on every push:
+  # it runs only when the head commit message carries the marker [two-edit-model]. The committed model keeps one edit. This
+  # job changes the bound in the runner's copy only, and it prints the peak memory of the run.
+  protocol-model-two-edits:
+    name: protocol model, two edits
+    if: contains(github.event.head_commit.message, '[two-edit-model]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: models/protocol
+
+      - name: Install a tool that reports the peak memory
+        run: sudo apt-get update && sudo apt-get install -y time
+
+      - name: Run the model with two edits per device
+        run: |
+          sed -i 's/^const MAX_EDITS: u8 = 1;/const MAX_EDITS: u8 = 2;/' models/protocol/src/main.rs
+          grep -q '^const MAX_EDITS: u8 = 2;' models/protocol/src/main.rs
+          /usr/bin/time -v cargo run --release --locked --manifest-path models/protocol/Cargo.toml
+
+  # apps/ui is in the repository. The job checks the generated message module and the locale parity, runs the UI
+  # tests, and builds the UI.
   ui:
     name: ui
     runs-on: ubuntu-latest
@@ -146,6 +226,19 @@ jobs:
 
       - name: Build
         run: pnpm --dir apps/ui build
+
+      # The icon grid and the design tokens must match their sources (docs/design).
+      - name: Check icons
+        run: pnpm --dir apps/ui check:icons
+
+      - name: Check design tokens
+        run: pnpm --dir apps/ui check:tokens
+
+      # The production CSP is an allow-list (THREAT_MODEL webview rules), checked against tauri.conf.json.
+      - name: Check the production CSP
+        run: |
+          node --test scripts/check-csp.test.mjs
+          node scripts/check-csp.mjs
 
   # Runs the betterm-core message tests (ADR 0010): ru against en-US, variables, and plural forms.
   i18n-rust:

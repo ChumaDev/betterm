@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
 # Runs the ignored betterm-ssh and betterm-sftp integration tests against a throwaway OpenSSH server.
 #
-# Run as root. The script creates the test user bmtest with its password and an ed25519 key pair, makes a host
-# key, and writes an sshd configuration with the sftp subsystem. All of these live in /tmp/claude-0/betterm-sshd/.
-# It starts sshd on 127.0.0.1:2222, runs `cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored`, and
-# stops sshd on exit.
+# Run as root. The script creates the test user bmtest with its password, and makes an ed25519 host key. It writes an
+# sshd configuration with the sftp subsystem. scripts/lib/ssh-fixture-keys.sh makes the client keys: a plain one, an
+# encrypted one with a random passphrase, and a second one that the server does not list. An ssh-agent holds the
+# first two (scripts/lib/ssh-fixture-agent.sh), and the tests find it through SSH_AUTH_SOCK. All of these live in a
+# fixture directory:
+# $BETTERM_SSH_FIXTURE_DIR when it is set (CI sets it), otherwise a new directory from mktemp. The directory is
+# not removed on exit, so a second run reuses the keys. It starts sshd on 127.0.0.1:2222, runs
+# `cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored`, and stops sshd on exit.
 #
 # The user bmtest and its password exist for these tests only. They are not real credentials, and nothing else
 # uses them. The script is idempotent: a second run reuses the user and the keys, rewrites the configuration,
 # and stops any sshd that an earlier run left behind.
 set -euo pipefail
 
-readonly FIXTURE_DIR="/tmp/claude-0/betterm-sshd"
+FIXTURE_DIR="${BETTERM_SSH_FIXTURE_DIR:-}"
+if [[ -z "$FIXTURE_DIR" ]]; then
+    FIXTURE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/betterm-sshd.XXXXXX")"
+fi
+readonly FIXTURE_DIR
 readonly SSH_PORT=2222
 readonly TEST_USER="bmtest"
 # Throwaway password for the test user only.
@@ -24,8 +32,20 @@ readonly PID_FILE="$FIXTURE_DIR/sshd.pid"
 readonly LOG_FILE="$FIXTURE_DIR/sshd.log"
 readonly CLIENT_KEY="$FIXTURE_DIR/id_ed25519"
 readonly HOST_KEY="$FIXTURE_DIR/ssh_host_ed25519_key"
+# The encrypted client key is listed in authorized_keys. The unauthorized key is not, so the server refuses it.
+readonly ENC_KEY="$FIXTURE_DIR/id_ed25519_encrypted"
+readonly UNAUTH_KEY="$FIXTURE_DIR/id_ed25519_unauthorized"
+# The passphrase of the encrypted key is random, and it is kept in this file with mode 600.
+readonly PASSPHRASE_FILE="$FIXTURE_DIR/encrypted_key.passphrase"
+# Set by load_key_passphrase in scripts/lib/ssh-fixture-keys.sh.
+KEY_PASSPHRASE=""
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly REPO_ROOT
+
+# shellcheck source=lib/ssh-fixture-keys.sh
+source "$REPO_ROOT/scripts/lib/ssh-fixture-keys.sh"
+# shellcheck source=lib/ssh-fixture-agent.sh
+source "$REPO_ROOT/scripts/lib/ssh-fixture-agent.sh"
 
 # Stops the sshd that this fixture started. It checks that the process runs this config before it signals it, so
 # a PID reused by another process is left alone.
@@ -54,22 +74,6 @@ ensure_test_user() {
     printf '%s:%s\n' "$TEST_USER" "$TEST_PASSWORD" | chpasswd
 }
 
-ensure_client_key() {
-    if [[ ! -f "$CLIENT_KEY" || ! -f "$CLIENT_KEY.pub" ]]; then
-        rm -f "$CLIENT_KEY" "$CLIENT_KEY.pub"
-        ssh-keygen -q -t ed25519 -N "" -C "betterm-integration-test" -f "$CLIENT_KEY"
-    fi
-    chmod 600 "$CLIENT_KEY"
-}
-
-install_authorized_key() {
-    local home ssh_dir
-    home="$(getent passwd "$TEST_USER" | cut -d: -f6)"
-    ssh_dir="$home/.ssh"
-    install -d -m 700 -o "$TEST_USER" -g "$TEST_USER" "$ssh_dir"
-    install -m 600 -o "$TEST_USER" -g "$TEST_USER" "$CLIENT_KEY.pub" "$ssh_dir/authorized_keys"
-}
-
 ensure_host_key() {
     if [[ ! -f "$HOST_KEY" ]]; then
         ssh-keygen -q -t ed25519 -N "" -C "betterm-integration-host" -f "$HOST_KEY"
@@ -94,6 +98,13 @@ PermitRootLogin no
 StrictModes yes
 UsePAM no
 LogLevel INFO
+# The test binaries open many connections at once. The default MaxStartups (10:30:100) drops
+# unauthenticated connections past 10, which the tests see as Unreachable.
+MaxStartups 100:30:200
+# OpenSSH 9.8 and later penalise a source address that disconnects before authentication, and the tests do that on
+# purpose (unknown host key, wrong password). The penalties then refuse later connections from 127.0.0.1, which the
+# tests see as Protocol errors. OpenSSH 9.6 has no such option; main() removes this line when sshd rejects it.
+PerSourcePenalties no
 CONFIG_EOF
     chmod 600 "$CONFIG"
 }
@@ -125,17 +136,25 @@ main() {
     fi
 
     install -d -m 700 "$FIXTURE_DIR"
-    trap stop_sshd EXIT
+    trap 'stop_sshd; stop_agent' EXIT
     stop_sshd
 
     ensure_test_user
     ensure_client_key
+    load_key_passphrase
+    ensure_encrypted_key
+    ensure_unauthorized_key
     install_authorized_key
     ensure_host_key
+    start_agent
     write_config
 
     # sshd needs this directory for privilege separation.
     install -d -m 755 /run/sshd
+    if ! "$SSHD_BIN" -t -f "$CONFIG" 2>/dev/null; then
+        # The option is unknown to this OpenSSH. Drop it and keep the rest of the fixture.
+        sed -i '/^PerSourcePenalties /d' "$CONFIG"
+    fi
     "$SSHD_BIN" -t -f "$CONFIG"
     "$SSHD_BIN" -f "$CONFIG" -E "$LOG_FILE"
     wait_for_port
@@ -144,11 +163,14 @@ main() {
     export BETTERM_TEST_USER="$TEST_USER"
     export BETTERM_TEST_PASSWORD="$TEST_PASSWORD"
     export BETTERM_TEST_KEY_PATH="$CLIENT_KEY"
+    export BETTERM_TEST_ENC_KEY_PATH="$ENC_KEY"
+    export BETTERM_TEST_KEY_PASSPHRASE="$KEY_PASSPHRASE"
+    export BETTERM_TEST_UNAUTH_KEY_PATH="$UNAUTH_KEY"
     BETTERM_TEST_HOME="$(getent passwd "$TEST_USER" | cut -d: -f6)"
     export BETTERM_TEST_HOME
 
     cd "$REPO_ROOT"
-    cargo test -p betterm-ssh -p betterm-sftp --locked -- --ignored
+    cargo test -p betterm-ssh -p betterm-sftp -p betterm-core --locked -- --ignored
 }
 
 main "$@"

@@ -74,7 +74,8 @@ function applySessionState(tab: Tab, state: SessionState, code: string | null, a
     ...tab,
     status,
     errorCode: state === 'error' || state === 'closed' ? code : null,
-    connectedAt: status === 'connected' ? (tab.connectedAt ?? at) : status === 'connecting' ? null : tab.connectedAt,
+    // The session clock runs only while the session is connected. A closed or failed session shows no elapsed time.
+    connectedAt: status === 'connected' ? (tab.connectedAt ?? at) : null,
   };
 }
 

@@ -174,7 +174,17 @@ describe('QuickConnectDialog', () => {
     const { onConnect, field } = renderQuick();
     fireEvent.change(field, { target: { value: 'deploy@10.0.4.11' } });
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    expect(onConnect).toHaveBeenCalledWith({ username: 'deploy', hostname: '10.0.4.11', port: 22 });
+    expect(onConnect).toHaveBeenCalledWith({ username: 'deploy', hostname: '10.0.4.11', port: 22 }, '');
+  });
+
+  it('passes the optional password up with the target, for this connection only', () => {
+    const { onConnect, field } = renderQuick();
+    fireEvent.change(field, { target: { value: 'deploy@10.0.4.11' } });
+    const password = screen.getByLabelText('Password (optional)') as HTMLInputElement;
+    expect(password.type).toBe('password');
+    fireEvent.change(password, { target: { value: 'hunter2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(onConnect).toHaveBeenCalledWith({ username: 'deploy', hostname: '10.0.4.11', port: 22 }, 'hunter2');
   });
 
   it('shows the reason for an address that does not match the format, and connects nothing', () => {
@@ -223,10 +233,12 @@ describe('TerminalPane header', () => {
       tab: tab({ status: 'connected', sessionId: 's1', hostName: 'api-01' }),
       address: 'deploy@10.0.4.11',
       active: true,
+      modalOpen: false,
       io: new SessionIO(),
       onInput: vi.fn(),
       onSize: vi.fn(),
       onReconnect: vi.fn(),
+      onReviewKnownHosts: vi.fn(),
       onClose: vi.fn(),
       sftpOpen: false,
       sftpAvailable: true,

@@ -19,6 +19,7 @@ mod error;
 mod facade;
 mod host;
 mod i18n;
+mod idle;
 mod known_hosts;
 mod session;
 mod sftp;
@@ -29,9 +30,12 @@ mod vault;
 pub use betterm_secret::SecretString;
 pub use betterm_vault::RecoveryCode;
 pub use error::{CoreError, ErrorCode};
-pub use facade::Betterm;
+pub use facade::{
+    Betterm, FolderSyncPass, FolderSyncTimer, PROPOSED_RETRY, RetryPolicy, SyncTrigger,
+};
 pub use host::{AuthKind, HostAuth, HostInput, HostView};
 pub use i18n::describe_sync_error;
+pub use known_hosts::KnownHostView;
 pub use session::{SessionEventView, SessionState};
 pub use sftp::{SftpEntryView, SftpKind};
 pub use ssh_import::{ImportResult, SkipReason, SkippedHost};

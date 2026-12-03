@@ -1,7 +1,7 @@
 // The session tab bar (docs/DESIGN.md sections 3 and 5.9). Each tab shows its state as a dot and a word, so color is
 // never the only signal. Arrow keys move between tabs, as the WAI-ARIA tabs pattern asks. The plus control at the end
 // opens a small menu: New tab, which opens the host picker, and Quick connect.
-import { useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent } from 'react';
 import { useI18n } from '../i18n/loader';
 import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
 import type { Tab, TabStatus } from '../state/tabs';
@@ -29,6 +29,12 @@ const DOT_FOR: Record<TabStatus, DotStatus> = {
 export function TabBar({ tabs, activeId, onActivate, onClose, onNewTab, onQuickConnect }: TabBarProps) {
   const { t } = useI18n();
   const buttons = useRef(new Map<string, HTMLButtonElement>());
+
+  // The strip scrolls sideways and hides its bar, so the active tab can sit off screen after a shortcut or a new tab.
+  useEffect(() => {
+    if (activeId === null) return;
+    buttons.current.get(activeId)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [activeId]);
 
   const stateLabel = (status: TabStatus): string | null => {
     switch (status) {

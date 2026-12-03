@@ -18,7 +18,7 @@ This folder documents how Betterm localizes its text. It applies ADR 0010, which
 | `crates/betterm-core/i18n/ru/betterm_core.ftl` | Russian messages for the Rust core. Same IDs and variables as en-US. | Present. |
 | `crates/betterm-core/i18n.toml` | Loader settings: en-US as fallback, the `i18n` folder, and the domain `betterm_core`. | Present. |
 | `crates/betterm-core/src/i18n.rs` | The message lookup, the `fl!` calls and the parity tests. | Present. See the status table below. |
-| `apps/ui/src/locales/` | UI messages, one set per locale. | Planned (M1). The directory does not exist yet. |
+| `apps/ui/src/locales/` | UI messages, one set per locale: en-US, en-XA and ru. | Implemented (M1). |
 | `docs/i18n/glossary.md` | English to Russian terms, register rules and plural forms. | Present. |
 | `docs/i18n/README.md` | This file. | Present. |
 | `README.ru.md` | The Russian README. It is the only translated document (ADR 0010, Open details 7). | Present. |
@@ -104,11 +104,11 @@ Until Weblate is set up, the `.ftl` files in this repository are the only copy o
 |---|---|---|---|
 | Rust message tests | `i18n-rust` in `ci.yml` (`cargo test -p betterm-core --locked`) | Every en-US ID exists in `ru`, and the reverse. Variables match. Russian plural forms for the test counts. | The tests exist in `crates/betterm-core/src/i18n.rs` and pass locally (17 tests). ADR 0010 lists them as Planned (M1). |
 | Rust tests, whole workspace | `test` in `ci.yml` (`cargo test --workspace --locked`) | The same tests, on Linux, macOS and Windows. | Present. |
-| Generated UI message module | `ui` in `ci.yml` (`pnpm --dir apps/ui gen:messages --check`) | The committed generated module matches what the generator makes from en-US. | Planned (M1). |
-| UI locale parity | `ui` in `ci.yml` (`pnpm --dir apps/ui check:locales`) | Each UI locale has the same IDs and variables as en-US. | Planned (M1). |
-| UI tests and build | `ui` in `ci.yml` (`test` and `build`) | UI tests, including the en-XA screen test, and the build. | Planned (M1). |
+| Generated UI message module | `ui` in `ci.yml` (`pnpm --dir apps/ui gen:messages --check`) | The committed generated module matches what the generator makes from en-US. | Implemented (M1). |
+| UI locale parity | `ui` in `ci.yml` (`pnpm --dir apps/ui check:locales`) | Each UI locale has the same IDs and variables as en-US. | Implemented (M1). |
+| UI tests and build | `ui` in `ci.yml` (`test` and `build`) | UI tests, including the en-XA screen test, and the build. | Implemented (M1). |
 
-The `ui` job is added with this document, and it fails until `apps/ui` exists, because the install step has no `package.json` or `pnpm-lock.yaml` to read.
+The `ui` job runs against `apps/ui`, which is in the repository.
 
 ## Missing translations and coverage
 
@@ -129,8 +129,8 @@ By default the app uses the system locale, negotiated against the available loca
 | en-US is the source, and ru is the first translation | Decided (ADR 0010, M1) |
 | Fluent is the only message format | Decided (ADR 0010, M1) |
 | Rust message lookup (`i18n.rs`) and the `fl!` compile-time check | Planned (M1), per ADR 0010. The code exists; see the parity checks section. |
-| UI message lookup and generated module | Planned (M1) |
-| en-XA pseudolocale and screen test | Planned (M1) |
+| UI message lookup and generated module | Implemented (M1) |
+| en-XA pseudolocale and screen test | Implemented (M1) |
 | Plural tests in Rust | Planned (M1), per ADR 0010. Tests exist in `i18n.rs`. |
 | ru coverage report | Planned (M1) |
 | Locale override in Settings | Planned (M1). Text stub. |

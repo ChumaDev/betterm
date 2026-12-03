@@ -14,12 +14,15 @@
 mod backend;
 mod error;
 mod file;
+mod header_select;
 mod wire;
 
 pub use backend::{Capabilities, SyncBackend};
 pub use error::SyncError;
-pub use file::FileBackend;
-pub use wire::{
-    Cursor, Manifest, NONCE_LEN, PutOutcome, RecordEnvelope, RecordId, RecordPage, VaultHeader,
-    VaultId,
+pub use file::names::{
+    WriterId, header_file_name, manifest_file_name, parse_header_file_name,
+    parse_manifest_file_name, parse_record_file_name, record_file_name,
 };
+pub use file::{Created, FileBackend, FolderLayout, Subdir};
+pub use header_select::{HeaderId, HeaderMeta, SelectError, Selection, leaf_ids, select_header};
+pub use wire::{Cursor, NONCE_LEN, PutOutcome, RecordEnvelope, RecordId, RecordPage, VaultId};

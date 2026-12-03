@@ -29,6 +29,8 @@ action-new-tab = New tab
 action-close-tab = Close tab
 action-connect = Connect
 action-reconnect = Reconnect
+action-hide-sidebar = Hide sidebar
+action-show-sidebar = Show sidebar
 action-remove-host = Remove host
 action-cancel = Cancel
 action-close = Close
@@ -66,15 +68,76 @@ terminal-banner-closed = The remote host closed the connection. Scrollback is ke
 empty-title = No session open.
 empty-body = Pick a host in the sidebar, or press Ctrl K to search hosts and actions.
 
-## Planned screens (docs/DESIGN.md sections 5.13 and 5.15)
+## Planned screens (docs/DESIGN.md section 5.15)
 
 planned-keychain-title = Keychain
-planned-keychain-body = Keys and identities are stored in the encrypted vault. The vault arrives in M1.
-planned-known-hosts-title = Known hosts
-planned-known-hosts-body = Hosts are added the first time you verify them. The list arrives with the vault in M1.
-planned-settings-title = Settings
-planned-settings-body = Settings are saved with the vault, so they arrive in M1.
-settings-language-stub = Language override (Planned, M1)
+planned-keychain-body = Keys and identities will be stored in your encrypted vault. This screen is planned for M1 and does nothing yet.
+settings-sync-title = Sync folder
+settings-sync-body = Betterm syncs this vault through a folder that a sync service keeps in step, such as Syncthing, iCloud Drive or Dropbox. Each device sets its own folder. The path is kept on this device and is never part of the vault.
+sync-folder-label = Folder path
+sync-folder-none = No sync folder is set on this device.
+sync-folder-read-failed = Betterm could not read the saved sync folder.
+sync-folder-save = Save folder
+sync-folder-saved = The sync folder is saved.
+sync-now = Sync now
+sync-busy = Working…
+sync-result = Sent { $sent }, received { $received }, refused { $refused }, waiting { $waiting }.
+sync-result-no-header = The folder holds no header that this vault can use yet.
+sync-auto-result = Automatic sync: sent { $sent }, received { $received }, refused { $refused }, waiting { $waiting }.
+sync-auto-failed = The last automatic sync did not finish. { $reason } Betterm tries again on its own.
+sync-auto-none = Automatic sync has not run yet. It runs while the vault is open and a sync folder is set.
+sync-join-title = Join from the folder
+sync-join-body = On a new device, give the sync folder of this vault, its recovery code and a new master password. Then use Sync now in Settings to receive the records.
+sync-join-code = Recovery code
+sync-join-password = New master password
+sync-join-submit = Join
+sync-restore-title = Restore from the folder
+sync-restore-body = Use this on a device that has this vault but lost its master password. Enter the recovery code and a new master password. The records stay, and only the password changes.
+sync-restore-submit = Restore
+sync-error-unreachable = The folder cannot be read or written right now. Nothing changed.
+sync-error-integrity = The folder holds data that does not match this vault. Nothing was applied.
+sync-error-recovery-invalid = The recovery code does not open this vault.
+sync-error-vault-exists = A vault already exists on this device, so nothing was joined.
+sync-error-vault-locked = Unlock the vault first.
+sync-error-vault-absent = There is no vault on this device yet.
+sync-error-invalid-input = Enter a folder path.
+sync-error-not-implemented = Joining from a folder is not available in this build.
+sync-error-unknown = Something went wrong. Nothing changed.
+settings-language-title = Language
+settings-language-body = Betterm follows the system language unless you choose one here. The choice is kept on this computer.
+settings-language-label = Interface language
+settings-language-system = System default
+language-name-en-us = English
+language-name-ru = Русский
+
+## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)
+
+known-title = Known hosts
+known-intro = Betterm saves each host key you trust, with the date. A connection that presents a different key is blocked until you reset the saved key.
+known-empty-title = No known hosts yet
+known-empty-body = Betterm saves a host key here the first time you trust it.
+known-col-host = Host
+known-col-fingerprint = Fingerprint
+known-col-first-verified = First verified
+known-col-last-used = Last used
+known-col-status = Status
+known-status-current = Current
+known-status-replaced = Replaced { $date }
+known-copy-fingerprint = Copy fingerprint
+known-action-reset = Reset saved key
+known-action-remove = Remove
+known-action-reset-for = Reset saved key for { $host }
+known-action-remove-for = Remove saved key for { $host }
+known-reset-title = Reset the saved key for { $host }?
+known-reset-body = The key saved on { $date } stays in the list as replaced. The next connection to { $host } asks you to verify the key the server presents before Betterm sends any credentials.
+known-reset-type = Type { $host } to confirm.
+known-reset-confirm = Reset saved key
+known-remove-title = Remove the saved key for { $host }?
+known-remove-body-current = The next connection to { $host } asks you to verify its key again.
+known-remove-body-replaced = This key was replaced, so no connection uses it. Removing it only clears the history.
+known-remove-confirm = Remove
+known-gone = That saved key no longer exists. The list has been refreshed.
+known-load-failed = The saved keys could not be loaded. Try again.
 
 ## Host-key verification (docs/DESIGN.md sections 5.7 and 5.8)
 
@@ -86,11 +149,11 @@ host-key-changed-title = Host key changed for { $host }.
 host-key-changed-body = The server presented a different key than the one Betterm saved for this host. A reinstall can cause this. It can also mean the connection is being intercepted. Betterm stopped the connection and sent no credentials.
 host-key-changed-label-presented = Presented fingerprint
 host-key-changed-close = Close
+host-key-changed-review = Review known host
 
 ## Add host (docs/DESIGN.md section 5.5)
 
 add-host-title = New host
-add-host-memory-note = Hosts are kept in memory for this session. They are not saved to disk yet.
 field-name = Label
 field-hostname = Address
 field-hostname-hint = Host name or IP address
@@ -183,9 +246,11 @@ action-new-tab-menu = New tab options
 tag-planned-m2 = Planned (M2)
 
 quick-connect-title = Quick connect
-quick-connect-note = Quick connect does not save the host. Betterm creates a temporary record for this connection and removes it once the connection opens.
+quick-connect-note = Quick connect does not save the host. Betterm creates a temporary record for this connection, with the password you type, and removes it once the connection opens.
 quick-connect-field = Address
 quick-connect-hint = Format: user@host, or user@host:port. For example deploy@10.0.4.11.
+quick-connect-password = Password (optional)
+quick-connect-password-hint = Leave empty to try without a password. Key sign-in is not available in Quick connect.
 quick-error-format = Enter the address as user@host, or as user@host:port.
 quick-error-user = Enter a user name before the @ sign.
 quick-error-host = Enter a host name or an IP address after the @ sign. An IPv6 address goes in square brackets.
@@ -257,7 +322,7 @@ sftp-rename-title = Rename { $name }
 sftp-name-label = Name
 sftp-name-required = Enter a name.
 sftp-delete-title = Delete { $name }?
-sftp-delete-folder-body = The folder and everything in it are removed from the server. This cannot be undone.
+sftp-delete-folder-body = Only an empty folder can be deleted. Remove its contents first. This cannot be undone.
 sftp-delete-file-body = The file is removed from the server. This cannot be undone.
 sftp-unavailable = The file panel needs a saved host.
 action-create-folder = Create folder
@@ -268,6 +333,7 @@ action-refresh = Refresh
 ## SFTP failures (docs/DESIGN.md section 5.10). The copy names no file, because the detail is null by contract.
 
 error-sftp-failed = The file operation did not finish on the server. Check the folder, then try again.
+error-sftp-folder-not-removed = The folder was not removed. Only an empty folder can be deleted. Empty it, then try again.
 error-path-exists = An item with this name already exists here. Choose another name.
 error-permission-denied = The server does not allow this for your account. Choose another folder.
 error-sftp-closed = The file connection is closed. Open the panel again to reconnect.
@@ -302,6 +368,13 @@ restore-confirm-label = Confirm new master password
 action-restore-vault = Restore vault
 action-restoring = Restoring…
 action-back-to-unlock = Back to unlock
+action-restore-from-folder = Restore from the sync folder instead
+action-back = Back
+action-join-existing-vault = Join an existing vault
+action-joining = Joining…
+join-folder-label = Sync folder
+join-folder-hint = The full path to the folder that holds this vault, on this computer.
+join-folder-required = Enter the path to the sync folder.
 action-lock-vault = Lock vault
 error-password-too-short = Use at least 12 characters for the master password.
 error-password-mismatch = The two passwords do not match.
@@ -314,4 +387,5 @@ error-vault-exists = A vault already exists. Unlock it instead.
 error-wrong-password = Could not unlock with this password.
 error-recovery-invalid = That recovery code does not match this vault.
 error-vault-integrity = Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.
+error-vault-fork = Two versions of this item differ. Betterm kept both and changed nothing. Choosing one is not available in this version yet.
 error-vault-io = Betterm could not read or write the vault. Check that its folder is available, then try again.

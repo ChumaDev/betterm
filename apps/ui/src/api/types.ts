@@ -1,6 +1,9 @@
 // The IPC contract between the Rust side and the UI. Commands use camelCase argument names. Every field below is
 // camelCase JSON. The Rust side is the other writer of this contract, so change it in both places or not at all.
 
+export * from './syncTypes';
+import type { SyncPassView, SyncStatusView } from './syncTypes';
+
 export type AuthKind = 'password' | 'key';
 
 export interface HostView {
@@ -54,6 +57,7 @@ export type CoreErrorCode =
   | 'wrong-password'
   | 'recovery-invalid'
   | 'vault-integrity'
+  | 'vault-fork'
   | 'vault-io';
 
 /** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */
@@ -103,6 +107,25 @@ export interface SftpEntry {
   modifiedMs: number | null;
 }
 
+/** A stored host key, as the Known hosts screen lists it. It carries no secret and no public key, only the fingerprint. */
+export interface KnownHostView {
+  /** The record id. */
+  id: string;
+  /** The host name, in lower case as it was stored. */
+  hostname: string;
+  port: number;
+  /** The key algorithm, for example ssh-ed25519. */
+  algorithm: string;
+  /** The SHA-256 fingerprint in the OpenSSH form. */
+  fingerprint: string;
+  /** Unix seconds when the key was first trusted. */
+  firstVerified: number;
+  /** Unix seconds when the key last matched a connection. */
+  lastUsed: number;
+  /** Unix seconds when a reset replaced the key, or null for the key the host presents now. */
+  replacedAt: number | null;
+}
+
 export type SessionState = 'connecting' | 'connected' | 'closed' | 'error';
 
 export type SessionEvent =
@@ -111,6 +134,9 @@ export type SessionEvent =
 
 /** The Tauri event name the Rust side emits session events on. */
 export const SESSION_EVENT = 'betterm://session-event';
+
+/** The Tauri event the shell sends when auto-lock has locked the vault. It carries no data. */
+export const VAULT_LOCKED_EVENT = 'betterm://vault-locked';
 
 /** The backend commands, with the JavaScript names the UI calls them by. */
 export interface BettermApi {
@@ -145,6 +171,30 @@ export interface BettermApi {
   lockVault(): Promise<void>;
   /** Opens the vault with a recovery code and sets a new master password. The code is not changed. */
   restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
+  /** The sync folder of this device, or `null` when none is set. The path is local state and is not logged. */
+  getSyncFolder(): Promise<string | null>;
+  /** The outcome of the last automatic sync pass, or `null` when none has run since the app started. */
+  getSyncStatus(): Promise<SyncStatusView | null>;
+  /** Sets the sync folder of this device. The folder need not be reachable now. */
+  setSyncFolder(path: string): Promise<void>;
+  /** Runs one sync pass against the sync folder. Fails with `unreachable` when no folder is set or it cannot be read. */
+  syncNow(): Promise<SyncPassView>;
+  /** Joins the vault from the sync folder with the recovery code, and sets a new master password. */
+  joinFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Restores this device's vault from the sync folder with the recovery code, and sets a new master password. */
+  restoreFromSyncFolder(recoveryCode: string, newPassword: string): Promise<void>;
+  /** Lists the stored host keys, current and replaced. The list is empty while the vault is locked or absent. */
+  listKnownHosts(): Promise<KnownHostView[]>;
+  /** Archives the current key of a stored record, so the next connection to its host asks for the key again. */
+  resetKnownHost(knownId: string): Promise<void>;
+  /** Deletes a stored record. Deleting the current key makes the next connection to its host ask for trust again. */
+  removeKnownHost(knownId: string): Promise<void>;
+  /** Reports that the user is active, which restarts the auto-lock count. The UI sends it at most every few seconds. */
+  reportActivity(): Promise<void>;
+  /** Subscribes to the event the shell sends when auto-lock locks the vault. Returns the function that unsubscribes. */
+  onVaultLocked(handler: () => void): () => void;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
+  /** Subscribes to the outcome of each automatic sync pass. Returns the function that unsubscribes. */
+  onSyncStatus(handler: (status: SyncStatusView) => void): () => void;
 }

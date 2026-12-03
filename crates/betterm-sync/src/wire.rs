@@ -48,7 +48,8 @@ pub struct RecordEnvelope {
 /// One page of records from `SyncBackend::list_records`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordPage {
-    pub records: Vec<RecordEnvelope>,
+    /// The ids of the records in this page. The bytes of each record come from `get_record`.
+    pub records: Vec<RecordId>,
     /// Pass this to the next `list_records` call. `None` means the list is complete.
     pub next_cursor: Option<Cursor>,
 }
@@ -64,37 +65,4 @@ pub enum PutOutcome {
     Created,
     /// A record with the same `record_id` and identical bytes was already stored. Nothing changed.
     Identical,
-}
-
-/// The vault header (ARCHITECTURE section 7.4). The plain fields are read by the backend.
-/// `body` holds the password wrap, the recovery wrap, and any folder KDF parameters. M1 defines its encoding.
-/// Each wrap's AAD binds `vault_id`, `header_format_version`, and its slot label (ADR 0006, Wraps and
-/// their AAD). The header MAC covers `vault_id`, `header_format_version`, `header_revision`, the KDF
-/// salt and parameters where the header holds them, and both wraps. It does not cover the server's
-/// RecoveryAuthKey verifier (ADR 0007, Header). Planned (M1).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct VaultHeader {
-    pub vault_id: VaultId,
-    /// Increments only when the header format changes (ADR 0007, Header). Bound into each wrap's AAD.
-    pub header_format_version: u32,
-    /// Increments on every header write, including a password change (ADR 0007, Header). It is the
-    /// `expected_header_revision` of the next `put_header`, and the local high-water mark.
-    pub header_revision: u64,
-    /// Key generation the header is committed under. Records and manifests carry their own epoch
-    /// (ADR 0007, Key epochs and rotation).
-    pub key_epoch: u32,
-    pub body: Vec<u8>,
-}
-
-/// The manifest of one vault version (ARCHITECTURE section 7.5). It hides item deletion status.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Manifest {
-    /// Plain copy of the sequence in the sealed body. The backend checks it for conditional writes.
-    pub sequence: u64,
-    /// Key generation that sealed the manifest. Compared with the header's current epoch
-    /// (ADR 0007, Key epochs and rotation).
-    pub key_epoch: u32,
-    pub nonce: [u8; NONCE_LEN],
-    /// Ciphertext followed by the 16-byte Poly1305 tag.
-    pub ciphertext: Vec<u8>,
 }

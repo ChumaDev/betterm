@@ -2,6 +2,7 @@
 // Run `pnpm gen:messages` after changing en-US and commit the result (ADR 0010).
 
 export const MESSAGE_IDS = [
+  "action-back",
   "action-back-to-unlock",
   "action-cancel",
   "action-clear-search",
@@ -17,7 +18,10 @@ export const MESSAGE_IDS = [
   "action-delete",
   "action-discard-changes",
   "action-edit-host",
+  "action-hide-sidebar",
   "action-import-ssh-config",
+  "action-join-existing-vault",
+  "action-joining",
   "action-keep-editing",
   "action-lock-vault",
   "action-new-group",
@@ -29,16 +33,17 @@ export const MESSAGE_IDS = [
   "action-refresh",
   "action-remove-host",
   "action-rename",
+  "action-restore-from-folder",
   "action-restore-vault",
   "action-restore-with-code",
   "action-restoring",
   "action-retry",
   "action-save-host",
+  "action-show-sidebar",
   "action-trust-and-connect",
   "action-unlocking",
   "add-host-discard-body",
   "add-host-discard-title",
-  "add-host-memory-note",
   "add-host-title",
   "app-name",
   "auth-key",
@@ -73,11 +78,13 @@ export const MESSAGE_IDS = [
   "error-session-closed",
   "error-sftp-closed",
   "error-sftp-failed",
+  "error-sftp-folder-not-removed",
   "error-unknown",
   "error-unreachable",
   "error-username-required",
   "error-vault-absent",
   "error-vault-exists",
+  "error-vault-fork",
   "error-vault-integrity",
   "error-vault-io",
   "error-vault-locked",
@@ -103,6 +110,7 @@ export const MESSAGE_IDS = [
   "host-key-changed-body",
   "host-key-changed-close",
   "host-key-changed-label-presented",
+  "host-key-changed-review",
   "host-key-changed-title",
   "host-key-label-fingerprint",
   "host-key-label-host",
@@ -125,11 +133,42 @@ export const MESSAGE_IDS = [
   "import-none",
   "import-result-title",
   "import-skipped-heading",
+  "join-folder-hint",
+  "join-folder-label",
+  "join-folder-required",
   "key-down",
   "key-enter",
   "key-escape",
   "key-shift-enter",
   "key-up",
+  "known-action-remove",
+  "known-action-remove-for",
+  "known-action-reset",
+  "known-action-reset-for",
+  "known-col-fingerprint",
+  "known-col-first-verified",
+  "known-col-host",
+  "known-col-last-used",
+  "known-col-status",
+  "known-copy-fingerprint",
+  "known-empty-body",
+  "known-empty-title",
+  "known-gone",
+  "known-intro",
+  "known-load-failed",
+  "known-remove-body-current",
+  "known-remove-body-replaced",
+  "known-remove-confirm",
+  "known-remove-title",
+  "known-reset-body",
+  "known-reset-confirm",
+  "known-reset-title",
+  "known-reset-type",
+  "known-status-current",
+  "known-status-replaced",
+  "known-title",
+  "language-name-en-us",
+  "language-name-ru",
   "lock-password-label",
   "lock-title",
   "lock-unlock-button",
@@ -149,13 +188,11 @@ export const MESSAGE_IDS = [
   "palette-suggest-new-host",
   "planned-keychain-body",
   "planned-keychain-title",
-  "planned-known-hosts-body",
-  "planned-known-hosts-title",
-  "planned-settings-body",
-  "planned-settings-title",
   "quick-connect-field",
   "quick-connect-hint",
   "quick-connect-note",
+  "quick-connect-password",
+  "quick-connect-password-hint",
   "quick-connect-title",
   "quick-error-format",
   "quick-error-host",
@@ -178,7 +215,12 @@ export const MESSAGE_IDS = [
   "rotation-help-text",
   "search-hosts-label",
   "search-hosts-placeholder",
-  "settings-language-stub",
+  "settings-language-body",
+  "settings-language-label",
+  "settings-language-system",
+  "settings-language-title",
+  "settings-sync-body",
+  "settings-sync-title",
   "sftp-action-new-folder",
   "sftp-action-upload",
   "sftp-breadcrumb-label",
@@ -223,7 +265,36 @@ export const MESSAGE_IDS = [
   "status-session-time-label",
   "status-size",
   "status-size-label",
+  "sync-auto-failed",
+  "sync-auto-none",
+  "sync-auto-result",
+  "sync-busy",
+  "sync-error-integrity",
+  "sync-error-invalid-input",
+  "sync-error-not-implemented",
+  "sync-error-recovery-invalid",
+  "sync-error-unknown",
+  "sync-error-unreachable",
+  "sync-error-vault-absent",
+  "sync-error-vault-exists",
+  "sync-error-vault-locked",
+  "sync-folder-label",
+  "sync-folder-none",
+  "sync-folder-read-failed",
+  "sync-folder-save",
+  "sync-folder-saved",
+  "sync-join-body",
+  "sync-join-code",
+  "sync-join-password",
+  "sync-join-submit",
+  "sync-join-title",
+  "sync-now",
   "sync-pending-count",
+  "sync-restore-body",
+  "sync-restore-submit",
+  "sync-restore-title",
+  "sync-result",
+  "sync-result-no-header",
   "tab-close-label",
   "tab-new-output",
   "tabs-label",
@@ -247,6 +318,7 @@ export const MESSAGE_IDS = [
 export type MessageId = (typeof MESSAGE_IDS)[number];
 
 export interface MessageVariables {
+  "action-back": Record<never, never>;
   "action-back-to-unlock": Record<never, never>;
   "action-cancel": Record<never, never>;
   "action-clear-search": Record<never, never>;
@@ -262,7 +334,10 @@ export interface MessageVariables {
   "action-delete": Record<never, never>;
   "action-discard-changes": Record<never, never>;
   "action-edit-host": Record<never, never>;
+  "action-hide-sidebar": Record<never, never>;
   "action-import-ssh-config": Record<never, never>;
+  "action-join-existing-vault": Record<never, never>;
+  "action-joining": Record<never, never>;
   "action-keep-editing": Record<never, never>;
   "action-lock-vault": Record<never, never>;
   "action-new-group": Record<never, never>;
@@ -274,16 +349,17 @@ export interface MessageVariables {
   "action-refresh": Record<never, never>;
   "action-remove-host": Record<never, never>;
   "action-rename": Record<never, never>;
+  "action-restore-from-folder": Record<never, never>;
   "action-restore-vault": Record<never, never>;
   "action-restore-with-code": Record<never, never>;
   "action-restoring": Record<never, never>;
   "action-retry": Record<never, never>;
   "action-save-host": Record<never, never>;
+  "action-show-sidebar": Record<never, never>;
   "action-trust-and-connect": Record<never, never>;
   "action-unlocking": Record<never, never>;
   "add-host-discard-body": Record<never, never>;
   "add-host-discard-title": Record<never, never>;
-  "add-host-memory-note": Record<never, never>;
   "add-host-title": Record<never, never>;
   "app-name": Record<never, never>;
   "auth-key": Record<never, never>;
@@ -318,11 +394,13 @@ export interface MessageVariables {
   "error-session-closed": Record<never, never>;
   "error-sftp-closed": Record<never, never>;
   "error-sftp-failed": Record<never, never>;
+  "error-sftp-folder-not-removed": Record<never, never>;
   "error-unknown": Record<never, never>;
   "error-unreachable": { host: string };
   "error-username-required": Record<never, never>;
   "error-vault-absent": Record<never, never>;
   "error-vault-exists": Record<never, never>;
+  "error-vault-fork": Record<never, never>;
   "error-vault-integrity": Record<never, never>;
   "error-vault-io": Record<never, never>;
   "error-vault-locked": Record<never, never>;
@@ -348,6 +426,7 @@ export interface MessageVariables {
   "host-key-changed-body": Record<never, never>;
   "host-key-changed-close": Record<never, never>;
   "host-key-changed-label-presented": Record<never, never>;
+  "host-key-changed-review": Record<never, never>;
   "host-key-changed-title": { host: string };
   "host-key-label-fingerprint": Record<never, never>;
   "host-key-label-host": Record<never, never>;
@@ -370,11 +449,42 @@ export interface MessageVariables {
   "import-none": Record<never, never>;
   "import-result-title": Record<never, never>;
   "import-skipped-heading": Record<never, never>;
+  "join-folder-hint": Record<never, never>;
+  "join-folder-label": Record<never, never>;
+  "join-folder-required": Record<never, never>;
   "key-down": Record<never, never>;
   "key-enter": Record<never, never>;
   "key-escape": Record<never, never>;
   "key-shift-enter": Record<never, never>;
   "key-up": Record<never, never>;
+  "known-action-remove": Record<never, never>;
+  "known-action-remove-for": { host: string };
+  "known-action-reset": Record<never, never>;
+  "known-action-reset-for": { host: string };
+  "known-col-fingerprint": Record<never, never>;
+  "known-col-first-verified": Record<never, never>;
+  "known-col-host": Record<never, never>;
+  "known-col-last-used": Record<never, never>;
+  "known-col-status": Record<never, never>;
+  "known-copy-fingerprint": Record<never, never>;
+  "known-empty-body": Record<never, never>;
+  "known-empty-title": Record<never, never>;
+  "known-gone": Record<never, never>;
+  "known-intro": Record<never, never>;
+  "known-load-failed": Record<never, never>;
+  "known-remove-body-current": { host: string };
+  "known-remove-body-replaced": Record<never, never>;
+  "known-remove-confirm": Record<never, never>;
+  "known-remove-title": { host: string };
+  "known-reset-body": { date: string; host: string };
+  "known-reset-confirm": Record<never, never>;
+  "known-reset-title": { host: string };
+  "known-reset-type": { host: string };
+  "known-status-current": Record<never, never>;
+  "known-status-replaced": { date: string };
+  "known-title": Record<never, never>;
+  "language-name-en-us": Record<never, never>;
+  "language-name-ru": Record<never, never>;
   "lock-password-label": Record<never, never>;
   "lock-title": Record<never, never>;
   "lock-unlock-button": Record<never, never>;
@@ -394,13 +504,11 @@ export interface MessageVariables {
   "palette-suggest-new-host": { query: string };
   "planned-keychain-body": Record<never, never>;
   "planned-keychain-title": Record<never, never>;
-  "planned-known-hosts-body": Record<never, never>;
-  "planned-known-hosts-title": Record<never, never>;
-  "planned-settings-body": Record<never, never>;
-  "planned-settings-title": Record<never, never>;
   "quick-connect-field": Record<never, never>;
   "quick-connect-hint": Record<never, never>;
   "quick-connect-note": Record<never, never>;
+  "quick-connect-password": Record<never, never>;
+  "quick-connect-password-hint": Record<never, never>;
   "quick-connect-title": Record<never, never>;
   "quick-error-format": Record<never, never>;
   "quick-error-host": Record<never, never>;
@@ -423,7 +531,12 @@ export interface MessageVariables {
   "rotation-help-text": Record<never, never>;
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
-  "settings-language-stub": Record<never, never>;
+  "settings-language-body": Record<never, never>;
+  "settings-language-label": Record<never, never>;
+  "settings-language-system": Record<never, never>;
+  "settings-language-title": Record<never, never>;
+  "settings-sync-body": Record<never, never>;
+  "settings-sync-title": Record<never, never>;
   "sftp-action-new-folder": Record<never, never>;
   "sftp-action-upload": Record<never, never>;
   "sftp-breadcrumb-label": Record<never, never>;
@@ -468,7 +581,36 @@ export interface MessageVariables {
   "status-session-time-label": Record<never, never>;
   "status-size": { cols: string; rows: string };
   "status-size-label": Record<never, never>;
+  "sync-auto-failed": { reason: string };
+  "sync-auto-none": Record<never, never>;
+  "sync-auto-result": { received: string; refused: string; sent: string; waiting: string };
+  "sync-busy": Record<never, never>;
+  "sync-error-integrity": Record<never, never>;
+  "sync-error-invalid-input": Record<never, never>;
+  "sync-error-not-implemented": Record<never, never>;
+  "sync-error-recovery-invalid": Record<never, never>;
+  "sync-error-unknown": Record<never, never>;
+  "sync-error-unreachable": Record<never, never>;
+  "sync-error-vault-absent": Record<never, never>;
+  "sync-error-vault-exists": Record<never, never>;
+  "sync-error-vault-locked": Record<never, never>;
+  "sync-folder-label": Record<never, never>;
+  "sync-folder-none": Record<never, never>;
+  "sync-folder-read-failed": Record<never, never>;
+  "sync-folder-save": Record<never, never>;
+  "sync-folder-saved": Record<never, never>;
+  "sync-join-body": Record<never, never>;
+  "sync-join-code": Record<never, never>;
+  "sync-join-password": Record<never, never>;
+  "sync-join-submit": Record<never, never>;
+  "sync-join-title": Record<never, never>;
+  "sync-now": Record<never, never>;
   "sync-pending-count": { count: number };
+  "sync-restore-body": Record<never, never>;
+  "sync-restore-submit": Record<never, never>;
+  "sync-restore-title": Record<never, never>;
+  "sync-result": { received: string; refused: string; sent: string; waiting: string };
+  "sync-result-no-header": Record<never, never>;
   "tab-close-label": { host: string };
   "tab-new-output": Record<never, never>;
   "tabs-label": Record<never, never>;

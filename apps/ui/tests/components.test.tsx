@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockBackend } from '../src/api/mock';
-import type { BettermApi, HostView, SessionEvent } from '../src/api/types';
+import type { BettermApi, HostView, SessionEvent, SyncStatusView } from '../src/api/types';
 import { AddHostDialog } from '../src/components/AddHostDialog';
 import { CommandPalette } from '../src/components/CommandPalette';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
@@ -10,6 +10,7 @@ import { HostKeyDialog } from '../src/components/HostKeyDialog';
 import { EmptySession, PlannedScreen } from '../src/components/Panels';
 import { Sidebar } from '../src/components/Sidebar';
 import { StatusBar } from '../src/components/StatusBar';
+import { SyncSettings } from '../src/components/SyncSettings';
 import { TabBar } from '../src/components/TabBar';
 import { TerminalPane } from '../src/components/TerminalPane';
 import { SessionIO } from '../src/state/sessionIO';
@@ -168,6 +169,28 @@ describe('HostKeyDialog', () => {
     expect(within(dialog).queryByRole('button', { name: 'Trust and connect' })).toBeNull();
     expect(within(dialog).getByText('SHA256:presented')).toBeTruthy();
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+  });
+});
+
+describe('HostKeyDialog review action', () => {
+  it('opens Known hosts from a changed key, and offers no review when the caller gives none', () => {
+    const onReview = vi.fn();
+    const { unmount } = render(
+      withProviders(
+        backend(),
+        <HostKeyDialog mode="changed" host="router" address="10.0.0.1:22" fingerprint="SHA256:x" onReview={onReview} onClose={() => {}} />,
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Review known host' }));
+    expect(onReview).toHaveBeenCalledTimes(1);
+    unmount();
+    render(
+      withProviders(
+        backend(),
+        <HostKeyDialog mode="changed" host="router" address="10.0.0.1:22" fingerprint="SHA256:x" onClose={() => {}} />,
+      ),
+    );
+    expect(screen.queryByRole('button', { name: 'Review known host' })).toBeNull();
   });
 });
 
@@ -387,10 +410,12 @@ describe('TerminalPane', () => {
       tab: tab({ status: 'connected', sessionId: 's1' }),
       address: 'deploy@10.0.4.11',
       active: true,
+      modalOpen: false,
       io: new SessionIO(),
       onInput: vi.fn(),
       onSize: vi.fn(),
       onReconnect: vi.fn(),
+      onReviewKnownHosts: vi.fn(),
       onClose: vi.fn(),
       sftpOpen: false,
       sftpAvailable: true,
@@ -440,6 +465,13 @@ describe('TerminalPane', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
+  it('offers Review known host on a blocked tab, and the button calls the caller', () => {
+    const onReviewKnownHosts = vi.fn();
+    pane({ tab: tab({ status: 'blocked', errorCode: 'host-key-changed' }), onReviewKnownHosts });
+    fireEvent.click(screen.getByRole('button', { name: 'Review known host' }));
+    expect(onReviewKnownHosts).toHaveBeenCalledTimes(1);
+  });
+
   it('shows a changed key as a blocked tab with no output and no retry', () => {
     pane({ tab: tab({ status: 'blocked', errorCode: 'host-key-changed' }) });
     expect(screen.getByRole('alert').textContent).toContain('The host key for api-01 changed.');
@@ -452,11 +484,83 @@ describe('TerminalPane', () => {
     expect(section.hasAttribute('hidden')).toBe(true);
   });
 
+  it('keeps focus out of the terminal while a dialog or the palette is open', () => {
+    pane({ modalOpen: true });
+    expect(stubInstances.at(-1)?.focused).toBe(false);
+  });
+
+  it('gives the terminal focus when its tab is shown with no dialog open', () => {
+    pane({ modalOpen: false });
+    expect(stubInstances.at(-1)?.focused).toBe(true);
+  });
+
   it('receives session events through the output buffer, not through the component', () => {
     const io = new SessionIO();
     pane({ io });
     const event: SessionEvent = { sessionId: 's1', kind: 'output', dataB64: 'aGk=' };
     io.push(event.sessionId, new Uint8Array([104, 105]));
     expect(new TextDecoder().decode(stubInstances.at(-1)?.written.at(-1))).toBe('hi');
+  });
+});
+
+describe('SyncSettings', () => {
+  it('says the saved folder could not be read, and retries, instead of saying no folder is set', async () => {
+    let reads = 0;
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error('read failed');
+        return '/srv/sync';
+      },
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(await screen.findByText('Betterm could not read the saved sync folder.')).toBeTruthy();
+    expect(screen.queryByText('No sync folder is set on this device.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('/srv/sync')).toBeTruthy();
+    expect(reads).toBe(2);
+  });
+
+  it('shows each automatic pass as it arrives, and the reason a pass failed', async () => {
+    let emit: ((status: SyncStatusView) => void) | undefined;
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => '/srv/sync',
+      onSyncStatus: (handler) => {
+        emit = handler;
+        return () => undefined;
+      },
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(
+      await screen.findByText('Automatic sync has not run yet. It runs while the vault is open and a sync folder is set.'),
+    ).toBeTruthy();
+
+    const pass = { recordsPushed: 2, recordsPulled: 1, recordsRefused: 0, recordsPending: 0, headerSelected: true };
+    act(() => emit?.({ pass, error: null }));
+    expect(await screen.findByText('Automatic sync: sent 2, received 1, refused 0, waiting 0.')).toBeTruthy();
+    expect(screen.queryByText(/has not run yet/)).toBeNull();
+
+    act(() => emit?.({ pass: null, error: { code: 'unreachable', detail: null } }));
+    expect(
+      await screen.findByText(
+        /The last automatic sync did not finish\. The folder cannot be read or written right now\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Automatic sync: sent/)).toBeNull();
+  });
+
+  it('shows the pass that ran while the screen was closed', async () => {
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => '/srv/sync',
+      getSyncStatus: async () => ({
+        pass: { recordsPushed: 0, recordsPulled: 3, recordsRefused: 1, recordsPending: 0, headerSelected: true },
+        error: null,
+      }),
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(await screen.findByText('Automatic sync: sent 0, received 3, refused 1, waiting 0.')).toBeTruthy();
   });
 });

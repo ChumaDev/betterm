@@ -23,6 +23,10 @@ pub enum VaultError {
     /// The item is still referenced by a live host, so it was not removed. Nothing was written.
     #[error("the item is still in use")]
     InUse,
+    /// The item has heads with different bodies. Reads and writes of it fail until the user picks a body
+    /// (ADR 0007, Forks and resolution). The file is kept as it is.
+    #[error("the item has a fork that needs a choice")]
+    Fork,
     /// A vault already exists at the path. Nothing was written.
     #[error("a vault already exists at this path")]
     AlreadyExists,

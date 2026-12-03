@@ -334,3 +334,62 @@ describe('lock', () => {
     expect(screen.queryByRole('heading', { name: 'Locked vault' })).toBeNull();
   });
 });
+
+describe('join an existing vault from the sync folder', () => {
+  it('opens from the create screen, asks for the folder first, and sends nothing when it is empty', async () => {
+    const api = renderGate(createMockBackend({ latencyMs: 0, vault: 'absent' }));
+    const joinFromSyncFolder = vi.spyOn(api, 'joinFromSyncFolder');
+    const setSyncFolder = vi.spyOn(api, 'setSyncFolder');
+    await screen.findByRole('heading', { name: 'Create your vault' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Join an existing vault' }));
+    await screen.findByRole('heading', { name: 'Join from the folder' });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+
+    expect(screen.getByText('Enter the path to the sync folder.')).toBeTruthy();
+    expect(setSyncFolder).not.toHaveBeenCalled();
+    expect(joinFromSyncFolder).not.toHaveBeenCalled();
+  });
+
+  it('saves the folder on the device, then joins with the recovery code and the new password', async () => {
+    const api = renderGate(createMockBackend({ latencyMs: 0, vault: 'absent' }));
+    const setSyncFolder = vi.spyOn(api, 'setSyncFolder');
+    const joinFromSyncFolder = vi.spyOn(api, 'joinFromSyncFolder').mockResolvedValue(undefined);
+    await screen.findByRole('heading', { name: 'Create your vault' });
+    fireEvent.click(screen.getByRole('button', { name: 'Join an existing vault' }));
+    await screen.findByRole('heading', { name: 'Join from the folder' });
+
+    fireEvent.change(screen.getByLabelText('Sync folder'), { target: { value: '/mnt/sync/betterm' } });
+    fireEvent.change(screen.getByLabelText('Recovery code'), { target: { value: MOCK_RECOVERY_CODE } });
+    fireEvent.change(passwordField('New master password'), { target: { value: 'correct horse 3' } });
+    fireEvent.change(passwordField('Confirm new master password'), { target: { value: 'correct horse 3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }));
+
+    await waitFor(() => expect(joinFromSyncFolder).toHaveBeenCalledTimes(1));
+    expect(setSyncFolder).toHaveBeenCalledWith('/mnt/sync/betterm');
+    expect(joinFromSyncFolder).toHaveBeenCalledWith(expect.any(String), 'correct horse 3');
+    expect(setSyncFolder.mock.invocationCallOrder[0]).toBeLessThan(joinFromSyncFolder.mock.invocationCallOrder[0] ?? 0);
+  });
+});
+
+describe('restore from the sync folder, reached while the vault is locked', () => {
+  it('opens from Restore with recovery code, saves the folder, and restores through it', async () => {
+    const api = renderGate(createMockBackend({ latencyMs: 0, vault: 'locked' }));
+    const setSyncFolder = vi.spyOn(api, 'setSyncFolder');
+    const restoreFromSyncFolder = vi.spyOn(api, 'restoreFromSyncFolder').mockResolvedValue(undefined);
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore with recovery code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore from the sync folder instead' }));
+    await screen.findByRole('heading', { name: 'Restore from the folder' });
+
+    fireEvent.change(screen.getByLabelText('Sync folder'), { target: { value: '/mnt/sync/betterm' } });
+    fireEvent.change(screen.getByLabelText('Recovery code'), { target: { value: MOCK_RECOVERY_CODE } });
+    fireEvent.change(passwordField('New master password'), { target: { value: 'correct horse 4' } });
+    fireEvent.change(passwordField('Confirm new master password'), { target: { value: 'correct horse 4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }));
+
+    await waitFor(() => expect(restoreFromSyncFolder).toHaveBeenCalledTimes(1));
+    expect(setSyncFolder).toHaveBeenCalledWith('/mnt/sync/betterm');
+    expect(restoreFromSyncFolder).toHaveBeenCalledWith(expect.any(String), 'correct horse 4');
+    expect(setSyncFolder.mock.invocationCallOrder[0]).toBeLessThan(restoreFromSyncFolder.mock.invocationCallOrder[0] ?? 0);
+  });
+});

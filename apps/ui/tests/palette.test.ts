@@ -9,6 +9,7 @@ const titles: Record<PaletteAction, string> = {
   'close-tab': 'Close tab',
   reconnect: 'Reconnect',
   settings: 'Settings',
+  'toggle-sidebar': 'Hide sidebar',
 };
 
 const context = (overrides: Partial<PaletteActionContext> = {}): PaletteActionContext => ({
@@ -23,7 +24,7 @@ const titlesOf = (items: ReturnType<typeof paletteActionItems>) => items.map((it
 
 describe('palette action list', () => {
   it('offers Quick connect, New host, New tab and Settings with no tab open', () => {
-    expect(titlesOf(paletteActionItems(context()))).toEqual(['New host', 'New tab', 'Quick connect', 'Settings']);
+    expect(titlesOf(paletteActionItems(context()))).toEqual(['New host', 'New tab', 'Quick connect', 'Settings', 'Hide sidebar']);
   });
 
   it('adds Close tab when a tab is open, and Reconnect only when that tab has failed', () => {
@@ -33,6 +34,7 @@ describe('palette action list', () => {
       'Quick connect',
       'Close tab',
       'Settings',
+      'Hide sidebar',
     ]);
     expect(titlesOf(paletteActionItems(context({ hasTab: true, tabFailed: true })))).toEqual([
       'New host',
@@ -41,6 +43,7 @@ describe('palette action list', () => {
       'Close tab',
       'Reconnect',
       'Settings',
+      'Hide sidebar',
     ]);
   });
 
@@ -62,5 +65,12 @@ describe('palette action list', () => {
     expect(shortcutOf(mac, 'New tab')).toBe('Cmd T');
     expect(shortcutOf(mac, 'Close tab')).toBe('Cmd W');
     expect(shortcutOf(other, 'Quick connect')).toBeNull();
+  });
+});
+
+describe('palette sidebar action', () => {
+  it('offers the sidebar toggle, the way back when the sidebar is hidden', () => {
+    const toggle = paletteActionItems(context()).find((item) => item.kind === 'action' && item.action === 'toggle-sidebar');
+    expect(toggle).toMatchObject({ kind: 'action', title: 'Hide sidebar', shortcut: 'Ctrl Shift B' });
   });
 });

@@ -1,0 +1,34 @@
+name: Nightly
+
+on:
+  schedule:
+    # Every night at 03:17 UTC.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The long property run of the merge heads (ADR 0007) and the known-answer vectors (ARCHITECTURE section 11).
+  # The regular test job runs the same tests with 256 random cases; this job runs 200000.
+  merge-and-vectors:
+    name: merge properties and vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Merge property tests, long run
+        env:
+          BETTERM_MERGE_CASES: "200000"
+        run: cargo test -p betterm-vault --locked merge
+
+      - name: Known-answer vectors and KDF limits
+        run: cargo test -p betterm-crypto -p betterm-vault --locked vectors

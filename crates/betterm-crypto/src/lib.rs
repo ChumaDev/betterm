@@ -34,6 +34,8 @@ mod mac;
 mod recovery;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod vectors;
 
 pub use aead::{NONCE_LEN, Sealed, open, seal};
 pub use error::CryptoError;

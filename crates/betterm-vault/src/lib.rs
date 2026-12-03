@@ -25,7 +25,6 @@ mod vault;
 pub use error::VaultError;
 // The header model is the wire type of betterm-sync. The local file uses its own header layout
 // (see `file.rs`), which carries the same fields.
-pub use betterm_sync::VaultHeader;
 pub use merge::heads;
 pub use model::{
     ForwardKind, Group, Host, HostAuth, Identity, ItemId, ItemType, KnownHost, PortForward,
@@ -33,4 +32,4 @@ pub use model::{
 };
 pub use record::{Body, Item, Payload};
 pub use store::VaultStore;
-pub use vault::{RecoveryCode, Vault};
+pub use vault::{AcceptOutcome, ManifestCheck, RecoveryCode, Vault, new_writer};

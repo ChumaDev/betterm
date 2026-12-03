@@ -5,6 +5,7 @@ import { negotiateLanguages } from '@fluent/langneg';
 import {
   createContext,
   createElement,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -13,6 +14,7 @@ import {
 } from 'react';
 import enUSSource from '../locales/en-US/app.ftl?raw';
 import type { MessageArgs, MessageId } from './messages.gen';
+import { readLanguagePreference, SYSTEM_LANGUAGE, writeLanguagePreference } from './preference';
 
 /** The source of truth for every message, and the fallback for a message missing elsewhere. */
 export const SOURCE_LOCALE = 'en-US';
@@ -116,6 +118,10 @@ export interface I18n {
   /** The primary locale, which also sets the document language. */
   readonly locale: string;
   readonly t: TranslateFn;
+  /** `system` or a locale id: the choice made in Settings. */
+  readonly languagePreference: string;
+  /** Saves a new choice and switches the language at once. */
+  readonly setLanguagePreference: (value: string) => void;
 }
 
 const I18nContext = createContext<I18n | null>(null);
@@ -123,8 +129,8 @@ const I18nContext = createContext<I18n | null>(null);
 export interface I18nProviderProps {
   children?: ReactNode;
   /**
-   * Requested languages in preference order. Defaults to the browser's list. The settings override is Planned (M1),
-   * and it will pass a single language here.
+   * Requested languages in preference order. Left out, the app uses the language chosen in Settings, or the browser's list
+   * when that is `system`. A test passes a fixed list here.
    */
   languages?: readonly string[];
 }
@@ -136,20 +142,30 @@ function browserLanguages(): readonly string[] {
 /** Renders en-US at once, then switches to the negotiated locale when its bundle has loaded. */
 export function I18nProvider({ children, languages }: I18nProviderProps) {
   const [localizer, setLocalizer] = useState<Localizer>(SOURCE_LOCALIZER);
+  const [preference, setPreference] = useState(() => readLanguagePreference(AVAILABLE_LOCALES));
+  const requested = useMemo(
+    () => languages ?? (preference === SYSTEM_LANGUAGE ? browserLanguages() : [preference]),
+    [languages, preference],
+  );
 
   useEffect(() => {
     let active = true;
-    loadLocalizer(languages ?? browserLanguages())
+    loadLocalizer(requested)
       .then((next) => {
         if (active) setLocalizer(next);
       })
       .catch(() => {
-        // Keep the en-US localizer already on screen.
+        // Keep the localizer already on screen.
       });
     return () => {
       active = false;
     };
-  }, [languages]);
+  }, [requested]);
+
+  const setLanguagePreference = useCallback((value: string) => {
+    writeLanguagePreference(value);
+    setPreference(value);
+  }, []);
 
   const locale = localizer.locales[0] ?? SOURCE_LOCALE;
 
@@ -157,7 +173,10 @@ export function I18nProvider({ children, languages }: I18nProviderProps) {
     document.documentElement.lang = locale;
   }, [locale]);
 
-  const value = useMemo<I18n>(() => ({ locale, t: localizer.t }), [locale, localizer]);
+  const value = useMemo<I18n>(
+    () => ({ locale, t: localizer.t, languagePreference: preference, setLanguagePreference }),
+    [locale, localizer, preference, setLanguagePreference],
+  );
   return createElement(I18nContext.Provider, { value }, children);
 }
 

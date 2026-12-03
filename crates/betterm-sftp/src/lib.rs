@@ -9,7 +9,7 @@
 //!
 //! Paths are strings. A remote path that is relative is relative to the login folder. A local path is a path on
 //! this system. Every operation checks that a path is not empty and has no NUL byte. A file transfer streams
-//! through a fixed 64 KiB buffer, and a file larger than 64 MiB is refused.
+//! through a fixed 64 KiB buffer, and a file larger than 100 MiB is refused.
 //!
 //! Not in this crate yet: transfer progress, cancellation, and resume (ARCHITECTURE section 5.3).
 

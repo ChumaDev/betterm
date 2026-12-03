@@ -6,6 +6,15 @@
 //!
 //! The vault path is set at construction. It is never logged, and no error or view carries it (CLAUDE.md rule 5).
 
+mod device;
+mod folder_path;
+mod join;
+pub(crate) mod missing;
+mod pending;
+mod published;
+mod restore;
+mod state_file;
+
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -34,6 +43,8 @@ pub(crate) struct VaultSlot {
     path: Option<PathBuf>,
     kdf: KdfParams,
     open: Mutex<Option<Vault>>,
+    /// Held while the header store is read and then written, so two callers do not drop each other's entries.
+    pending_lock: Mutex<()>,
 }
 
 impl VaultSlot {
@@ -43,6 +54,7 @@ impl VaultSlot {
             path,
             kdf,
             open: Mutex::new(None),
+            pending_lock: Mutex::new(()),
         }
     }
 
@@ -69,8 +81,9 @@ impl VaultSlot {
             .path
             .as_deref()
             .ok_or_else(|| CoreError::of(ErrorCode::VaultIo))?;
+        let writer = self.device_writer()?;
         let (vault, code) =
-            Vault::create_with_kdf(path, password, self.kdf).map_err(CoreError::from)?;
+            Vault::create_with_writer(path, password, self.kdf, writer).map_err(CoreError::from)?;
         *open = Some(vault);
         Ok(code)
     }
@@ -94,23 +107,6 @@ impl VaultSlot {
     /// Closes the vault. Dropping it drops the Vault Key, which zeroizes. Open sessions stay open.
     pub(crate) fn lock(&self) {
         drop(locked(&self.open).take());
-    }
-
-    /// Opens the vault with its recovery code and sets a new password (ADR 0006). On error the state does not change.
-    ///
-    /// # Errors
-    ///
-    /// Returns `recovery-invalid` for a code that is malformed or does not open this vault, `vault-absent` when
-    /// there is no file, and the other codes of [`VaultSlot::unlock`] for the rest.
-    pub(crate) fn restore(
-        &self,
-        recovery_code: SecretString,
-        new_password: SecretString,
-    ) -> Result<(), CoreError> {
-        let mut open = locked(&self.open);
-        let path = self.existing_path()?;
-        *open = Some(Vault::restore(path, recovery_code, new_password).map_err(open_error)?);
-        Ok(())
     }
 
     /// Runs `action` on the open vault. While the vault is locked or absent, `action` does not run, and the error
@@ -179,34 +175,4 @@ pub(crate) fn test_kdf() -> KdfParams {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_slot_without_a_path_is_absent_and_has_no_vault() {
-        let slot = VaultSlot::new(None, test_kdf());
-        assert_eq!(slot.status(), VaultStatus::Absent);
-        let error = slot.with_open(|_| Ok(())).expect_err("nothing is open");
-        assert_eq!(error.code(), ErrorCode::VaultAbsent);
-        let error = slot
-            .unlock(SecretString::new("pw".to_owned()))
-            .expect_err("no file");
-        assert_eq!(error.code(), ErrorCode::VaultAbsent);
-    }
-
-    #[test]
-    fn the_status_serializes_as_its_contract_string() {
-        assert_eq!(
-            serde_json::to_value(VaultStatus::Absent).expect("serializes"),
-            serde_json::json!("absent")
-        );
-        assert_eq!(
-            serde_json::to_value(VaultStatus::Locked).expect("serializes"),
-            serde_json::json!("locked")
-        );
-        assert_eq!(
-            serde_json::to_value(VaultStatus::Unlocked).expect("serializes"),
-            serde_json::json!("unlocked")
-        );
-    }
-}
+mod tests;

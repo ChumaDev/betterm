@@ -3,7 +3,15 @@
 // action list is built here too, so a test can check what the palette offers.
 import { shortcutLabel, type Platform, type ShortcutAction } from './shortcuts';
 
-export type PaletteAction = 'new-host' | 'new-tab' | 'quick-connect' | 'edit-host' | 'close-tab' | 'reconnect' | 'settings';
+export type PaletteAction =
+  | 'new-host'
+  | 'new-tab'
+  | 'quick-connect'
+  | 'edit-host'
+  | 'close-tab'
+  | 'reconnect'
+  | 'settings'
+  | 'toggle-sidebar';
 
 export type PaletteItem =
   | { kind: 'host'; id: string; hostId: string; title: string; subtitle: string }
@@ -27,6 +35,8 @@ const ACTION_SHORTCUT: Record<PaletteAction, ShortcutAction | null> = {
   'close-tab': { type: 'close-tab' },
   reconnect: { type: 'reconnect' },
   settings: { type: 'settings' },
+  // The sidebar can be hidden with no button in view, so the palette is the way back.
+  'toggle-sidebar': { type: 'toggle-sidebar' },
 };
 
 export interface PaletteActionContext {
@@ -58,6 +68,7 @@ export function paletteActionItems(context: PaletteActionContext): PaletteItem[]
   if (context.hasTab) items.push(make('close-tab'));
   if (context.hasTab && context.tabFailed) items.push(make('reconnect'));
   items.push(make('settings'));
+  items.push(make('toggle-sidebar'));
   return items;
 }
 

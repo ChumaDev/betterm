@@ -30,7 +30,7 @@ serde = { workspace = true, features = ["derive"] }
 unic-langid.workspace = true
 thiserror.workspace = true
 # tokio runs the event forwarder and the channels. The runtime is the one the Tauri shell already runs.
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 uuid.workspace = true
 
 [dev-dependencies]

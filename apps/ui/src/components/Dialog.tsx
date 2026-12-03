@@ -57,7 +57,8 @@ export function Dialog({ labelledBy, onClose, variant = 'center', dismissible = 
       return;
     }
     const active = document.activeElement;
-    if (event.shiftKey && (active === first || !surface.current.contains(active))) {
+    // The surface itself holds focus after a click on plain text inside the dialog, so Shift+Tab from it wraps too.
+    if (event.shiftKey && (active === first || active === surface.current || !surface.current.contains(active))) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && (active === last || !surface.current.contains(active))) {
@@ -76,6 +77,9 @@ export function Dialog({ labelledBy, onClose, variant = 'center', dismissible = 
         role="dialog"
         aria-modal="true"
         aria-labelledby={labelledBy}
+        // Focusable without a tab stop: a click on plain text moves focus here instead of to the page, so Escape reaches
+        // handleKeyDown.
+        tabIndex={-1}
         className={cx('dialog', `dialog-${variant}`)}
         onKeyDown={handleKeyDown}
         onMouseDown={(event) => event.stopPropagation()}

@@ -43,7 +43,7 @@ pub(crate) const MSG_LIMIT: &str = "the request exceeds a limit of the server";
 pub(crate) const MSG_TRANSFER: &str = "the transfer did not complete";
 pub(crate) const MSG_LOCAL: &str = "the local file could not be read or written";
 pub(crate) const MSG_NOT_A_FILE: &str = "the path is not a regular file";
-pub(crate) const MSG_TOO_LARGE: &str = "the file is larger than the 64 MiB transfer limit";
+pub(crate) const MSG_TOO_LARGE: &str = "the file is larger than the 100 MiB transfer limit";
 
 /// Maps a status code of the server to an error. The server's own message text is dropped.
 pub(crate) fn map_status(code: StatusCode) -> SftpError {

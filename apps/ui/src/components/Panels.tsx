@@ -1,7 +1,10 @@
-// The main-area panels that are not a terminal: the empty state and the Planned (M1) screens (docs/DESIGN.md 5.1, 5.13
-// and 5.15). The Planned screens say what the screen will hold and when it arrives. They are not errors. The SFTP panel
-// is its own component (SftpPanel.tsx).
+// The main-area panels that are not a terminal: the empty state, the Known hosts screen (docs/DESIGN.md 5.13) and the
+// Planned (M2) screens (docs/DESIGN.md 5.15). The Planned screens say what the screen will hold and when it arrives. They
+// are not errors. The SFTP panel is its own component (SftpPanel.tsx).
 import { useI18n } from '../i18n/loader';
+import { KnownHostsScreen } from './KnownHostsScreen';
+import { LanguageChooser } from './LanguageChooser';
+import { SyncSettings } from './SyncSettings';
 import { Icon } from './primitives';
 import type { MainView } from './Sidebar';
 
@@ -18,7 +21,18 @@ export function EmptySession({ onNewTab }: { onNewTab: () => void }) {
   );
 }
 
-export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> }) {
+/**
+ * The main area for a view other than the terminal. The name predates the Known hosts screen: that case now shows the
+ * built screen, not a planned notice. Rename it when App.tsx is split (App.tsx is over 200 lines and not touched here).
+ */
+export function PlannedScreen({
+  view,
+  onModalChange,
+}: {
+  view: Exclude<MainView, 'sessions'>;
+  /** Reports when the Known hosts screen opens a confirmation, so the global shortcuts wait for it. */
+  onModalChange?: (open: boolean) => void;
+}) {
   const { t } = useI18n();
   const tag = <span className="tag">{t('tag-planned')}</span>;
 
@@ -33,22 +47,13 @@ export function PlannedScreen({ view }: { view: Exclude<MainView, 'sessions'> })
         </div>
       );
     case 'known-hosts':
-      return (
-        <div className="panel-empty">
-          <Icon name="known-hosts" className="panel-icon" />
-          <h1 className="panel-title">{t('planned-known-hosts-title')}</h1>
-          {tag}
-          <p className="muted">{t('planned-known-hosts-body')}</p>
-        </div>
-      );
+      return <KnownHostsScreen onModalChange={onModalChange} />;
     case 'settings':
+      // One scrolling body for both sections, so a tall screen scrolls instead of squeezing one section.
       return (
-        <div className="panel-empty">
-          <Icon name="settings" className="panel-icon" />
-          <h1 className="panel-title">{t('planned-settings-title')}</h1>
-          {tag}
-          <p className="muted">{t('planned-settings-body')}</p>
-          <p className="muted small">{t('settings-language-stub')}</p>
+        <div className="panel-body">
+          <SyncSettings />
+          <LanguageChooser />
         </div>
       );
   }

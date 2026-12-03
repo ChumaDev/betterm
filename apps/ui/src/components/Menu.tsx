@@ -80,14 +80,19 @@ export function Menu({ label, items, placement, except, onClose }: MenuProps) {
   }
 
   function run(item: MenuItem) {
+    // The opener takes focus before the action runs. A dialog the action opens reads the focused element when it
+    // mounts, and this menu item is gone by then, so without this its focus restore would land on the page body.
+    if (except?.isConnected) except.focus();
     item.onSelect();
     onClose(false);
   }
 
+  // A menu taller than the room below it scrolls instead of running off the bottom of the window.
   const style = {
     top: placement.top,
     left: placement.left,
     right: placement.right,
+    maxHeight: Math.max(120, window.innerHeight - placement.top - 12),
   };
 
   return (

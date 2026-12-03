@@ -6,11 +6,16 @@ import { toCoreError } from './errors';
 import { createMockBackend } from './mock';
 import {
   SESSION_EVENT,
+  SYNC_STATUS_EVENT,
+  VAULT_LOCKED_EVENT,
   type BettermApi,
   type HostInput,
   type HostView,
   type ImportResult,
+  type KnownHostView,
   type RecoveryCodeView,
+  type SyncPassView,
+  type SyncStatusView,
   type SessionEvent,
   type SftpEntry,
   type VaultStatus,
@@ -27,6 +32,23 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
   } catch (thrown) {
     throw toCoreError(thrown);
   }
+}
+
+/**
+ * Listens for a Tauri event and returns the function that stops listening. Stopping before the listener is registered
+ * stops it as soon as it is.
+ */
+function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  let unlisten: UnlistenFn | null = null;
+  let stopped = false;
+  void listen<T>(event, (received) => handler(received.payload)).then((fn) => {
+    if (stopped) fn();
+    else unlisten = fn;
+  });
+  return () => {
+    stopped = true;
+    unlisten?.();
+  };
 }
 
 /** The backend for a Tauri webview. Argument names are camelCase here and snake_case on the Rust side. */
@@ -57,18 +79,21 @@ export function createTauriBackend(): BettermApi {
     unlockVault: (password) => call<void>('unlock_vault', { password }),
     lockVault: () => call<void>('lock_vault'),
     restoreVault: (recoveryCode, newPassword) => call<void>('restore_vault', { recoveryCode, newPassword }),
-    onSessionEvent(handler) {
-      let unlisten: UnlistenFn | null = null;
-      let stopped = false;
-      void listen<SessionEvent>(SESSION_EVENT, (event) => handler(event.payload)).then((fn) => {
-        if (stopped) fn();
-        else unlisten = fn;
-      });
-      return () => {
-        stopped = true;
-        unlisten?.();
-      };
-    },
+    getSyncFolder: () => call<string | null>('get_sync_folder'),
+    getSyncStatus: () => call<SyncStatusView | null>('get_sync_status'),
+    setSyncFolder: (path) => call<void>('set_sync_folder', { path }),
+    syncNow: () => call<SyncPassView>('sync_now'),
+    joinFromSyncFolder: (recoveryCode, newPassword) =>
+      call<void>('join_from_sync_folder', { recoveryCode, newPassword }),
+    restoreFromSyncFolder: (recoveryCode, newPassword) =>
+      call<void>('restore_from_sync_folder', { recoveryCode, newPassword }),
+    listKnownHosts: () => call<KnownHostView[]>('list_known_hosts'),
+    resetKnownHost: (knownId) => call<void>('reset_known_host', { knownId }),
+    removeKnownHost: (knownId) => call<void>('remove_known_host', { knownId }),
+    reportActivity: () => call<void>('report_activity'),
+    onVaultLocked: (handler) => subscribe<null>(VAULT_LOCKED_EVENT, () => handler()),
+    onSessionEvent: (handler) => subscribe<SessionEvent>(SESSION_EVENT, handler),
+    onSyncStatus: (handler) => subscribe<SyncStatusView>(SYNC_STATUS_EVENT, handler),
   };
 }
 
