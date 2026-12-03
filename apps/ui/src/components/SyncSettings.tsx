@@ -121,7 +121,6 @@ export function SyncSettings() {
       <SyncRecoveryForms />
 
       {notice && <p className="muted small">{notice}</p>}
-      <p className="muted small">{t('settings-language-stub')}</p>
       {error && (
         <p className="field-error" role="alert">
           <Icon name="alert" className="field-error-icon" /> {error}

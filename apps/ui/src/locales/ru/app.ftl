@@ -98,7 +98,12 @@ sync-error-vault-absent = На этом устройстве ещё нет хр�
 sync-error-invalid-input = Введите путь к папке.
 sync-error-not-implemented = Присоединение из папки в этой сборке недоступно.
 sync-error-unknown = Что-то пошло не так. Ничего не изменилось.
-settings-language-stub = Выбор языка (Planned, M1)
+settings-language-title = Язык
+settings-language-body = Betterm следует языку системы, если вы не выберете другой здесь. Выбор сохраняется на этом компьютере.
+settings-language-label = Язык интерфейса
+settings-language-system = Как в системе
+language-name-en-us = English
+language-name-ru = Русский
 
 ## Известные хосты (docs/DESIGN.md, разделы 5.13 и 5.8)
 

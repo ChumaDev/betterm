@@ -99,7 +99,12 @@ sync-error-vault-absent = There is no vault on this device yet.
 sync-error-invalid-input = Enter a folder path.
 sync-error-not-implemented = Joining from a folder is not available in this build.
 sync-error-unknown = Something went wrong. Nothing changed.
-settings-language-stub = Language override (Planned, M1)
+settings-language-title = Language
+settings-language-body = Betterm follows the system language unless you choose one here. The choice is kept on this computer.
+settings-language-label = Interface language
+settings-language-system = System default
+language-name-en-us = English
+language-name-ru = Русский
 
 ## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)
 

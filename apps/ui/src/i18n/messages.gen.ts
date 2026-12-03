@@ -164,6 +164,8 @@ export const MESSAGE_IDS = [
   "known-status-current",
   "known-status-replaced",
   "known-title",
+  "language-name-en-us",
+  "language-name-ru",
   "lock-password-label",
   "lock-title",
   "lock-unlock-button",
@@ -210,7 +212,10 @@ export const MESSAGE_IDS = [
   "rotation-help-text",
   "search-hosts-label",
   "search-hosts-placeholder",
-  "settings-language-stub",
+  "settings-language-body",
+  "settings-language-label",
+  "settings-language-system",
+  "settings-language-title",
   "settings-sync-body",
   "settings-sync-title",
   "sftp-action-new-folder",
@@ -470,6 +475,8 @@ export interface MessageVariables {
   "known-status-current": Record<never, never>;
   "known-status-replaced": { date: string };
   "known-title": Record<never, never>;
+  "language-name-en-us": Record<never, never>;
+  "language-name-ru": Record<never, never>;
   "lock-password-label": Record<never, never>;
   "lock-title": Record<never, never>;
   "lock-unlock-button": Record<never, never>;
@@ -516,7 +523,10 @@ export interface MessageVariables {
   "rotation-help-text": Record<never, never>;
   "search-hosts-label": Record<never, never>;
   "search-hosts-placeholder": Record<never, never>;
-  "settings-language-stub": Record<never, never>;
+  "settings-language-body": Record<never, never>;
+  "settings-language-label": Record<never, never>;
+  "settings-language-system": Record<never, never>;
+  "settings-language-title": Record<never, never>;
   "settings-sync-body": Record<never, never>;
   "settings-sync-title": Record<never, never>;
   "sftp-action-new-folder": Record<never, never>;

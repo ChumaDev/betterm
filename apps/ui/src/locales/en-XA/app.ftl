@@ -101,7 +101,12 @@ sync-error-vault-absent = [Ţĥéŗé ïš ñö ṽàüļţ öñ ţĥïš đé�
 sync-error-invalid-input = [Éñţéŗ à ƒöļđéŗ þàţĥ.~~~~~]
 sync-error-not-implemented = [Ĵöïñïñĝ ƒŗöɱ à ƒöļđéŗ ïš ñöţ àṽàïļàƀļé ïñ ţĥïš ƀüïļđ.~~~~~~~~~~~~~]
 sync-error-unknown = [Šöɱéţĥïñĝ ŵéñţ ŵŗöñĝ. Ñöţĥïñĝ çĥàñĝéđ.~~~~~~~~~~]
-settings-language-stub = [Ļàñĝüàĝé öṽéŗŗïđé (Þļàññéđ, Ɱ1)~~~~~~~~]
+settings-language-title = [Ļàñĝüàĝé~~~]
+settings-language-body = [Ƀéţţéŗɱ ƒöļļöŵš ţĥé šÿšţéɱ ļàñĝüàĝé üñļéšš ÿöü çĥööšé öñé ĥéŗé. Ţĥé çĥöïçé ïš ķéþţ öñ ţĥïš çöɱþüţéŗ.~~~~~~~~~~~~~~~~~~~~~~~~~]
+settings-language-label = [Ïñţéŗƒàçé ļàñĝüàĝé~~~~~~]
+settings-language-system = [Šÿšţéɱ đéƒàüļţ~~~~]
+language-name-en-us = [Éñĝļïšĥ~~~]
+language-name-ru = [Русский]
 
 ## Known hosts (docs/DESIGN.md sections 5.13 and 5.8)
 
