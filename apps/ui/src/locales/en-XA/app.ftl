@@ -110,7 +110,6 @@ known-intro = [Ƀéţţéŗɱ šàṽéš éàçĥ ĥöšţ ķéÿ ÿöü ţŗü
 known-empty-title = [Ñö ķñöŵñ ĥöšţš ÿéţ~~~~~]
 known-empty-body = [Ƀéţţéŗɱ šàṽéš à ĥöšţ ķéÿ ĥéŗé ţĥé ƒïŗšţ ţïɱé ÿöü ţŗüšţ ïţ.~~~~~~~~~~~~~~]
 known-col-host = [Ĥöšţ~~]
-known-col-algorithm = [Àļĝöŗïţĥɱ~~~]
 known-col-fingerprint = [Ƒïñĝéŗþŗïñţ~~~~]
 known-col-first-verified = [Ƒïŗšţ ṽéŗïƒïéđ~~~~]
 known-col-last-used = [Ļàšţ üšéđ~~~]
@@ -147,7 +146,6 @@ host-key-changed-close = [Çļöšé~~]
 ## Add host (docs/DESIGN.md section 5.5)
 
 add-host-title = [Ñéŵ ĥöšţ~~~]
-add-host-memory-note = [Ĥöšţš àŗé ķéþţ ïñ ɱéɱöŗÿ ƒöŗ ţĥïš šéššïöñ. Ţĥéÿ àŗé ñöţ šàṽéđ ţö đïšķ ÿéţ.~~~~~~~~~~~~~~~~~~]
 field-name = [Ļàƀéļ~~]
 field-hostname = [Àđđŗéšš~~~]
 field-hostname-hint = [Ĥöšţ ñàɱé öŗ ÏÞ àđđŗéšš~~~~~~]

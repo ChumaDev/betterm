@@ -108,7 +108,6 @@ known-intro = Betterm saves each host key you trust, with the date. A connection
 known-empty-title = No known hosts yet
 known-empty-body = Betterm saves a host key here the first time you trust it.
 known-col-host = Host
-known-col-algorithm = Algorithm
 known-col-fingerprint = Fingerprint
 known-col-first-verified = First verified
 known-col-last-used = Last used
@@ -145,7 +144,6 @@ host-key-changed-close = Close
 ## Add host (docs/DESIGN.md section 5.5)
 
 add-host-title = New host
-add-host-memory-note = Hosts are kept in memory for this session. They are not saved to disk yet.
 field-name = Label
 field-hostname = Address
 field-hostname-hint = Host name or IP address

@@ -149,8 +149,6 @@ export function AddHostDialog({ presetName, groups, onCreated, onClose, editing 
         </header>
 
         <div className="panel-body">
-          <p className="muted small">{t('add-host-memory-note')}</p>
-
           <div className="field">
             <label htmlFor={fieldId('name')}>{t('field-name')}</label>
             <input

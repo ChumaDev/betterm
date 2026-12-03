@@ -107,7 +107,6 @@ known-intro = Betterm сохраняет каждый ключ хоста, ко�
 known-empty-title = Известных хостов пока нет
 known-empty-body = Betterm сохранит здесь ключ хоста, когда вы впервые ему доверитесь.
 known-col-host = Хост
-known-col-algorithm = Алгоритм
 known-col-fingerprint = Отпечаток
 known-col-first-verified = Впервые подтверждён
 known-col-last-used = Последнее подключение
@@ -144,7 +143,6 @@ host-key-changed-close = Закрыть
 ## Новый хост
 
 add-host-title = Новый хост
-add-host-memory-note = Хосты хранятся в памяти на время этого сеанса. Пока они не сохраняются на диск.
 field-name = Название
 field-hostname = Адрес
 field-hostname-hint = Имя хоста или IP-адрес

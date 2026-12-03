@@ -38,7 +38,6 @@ export const MESSAGE_IDS = [
   "action-unlocking",
   "add-host-discard-body",
   "add-host-discard-title",
-  "add-host-memory-note",
   "add-host-title",
   "app-name",
   "auth-key",
@@ -135,7 +134,6 @@ export const MESSAGE_IDS = [
   "known-action-remove-for",
   "known-action-reset",
   "known-action-reset-for",
-  "known-col-algorithm",
   "known-col-fingerprint",
   "known-col-first-verified",
   "known-col-host",
@@ -336,7 +334,6 @@ export interface MessageVariables {
   "action-unlocking": Record<never, never>;
   "add-host-discard-body": Record<never, never>;
   "add-host-discard-title": Record<never, never>;
-  "add-host-memory-note": Record<never, never>;
   "add-host-title": Record<never, never>;
   "app-name": Record<never, never>;
   "auth-key": Record<never, never>;
@@ -433,7 +430,6 @@ export interface MessageVariables {
   "known-action-remove-for": { host: string };
   "known-action-reset": Record<never, never>;
   "known-action-reset-for": { host: string };
-  "known-col-algorithm": Record<never, never>;
   "known-col-fingerprint": Record<never, never>;
   "known-col-first-verified": Record<never, never>;
   "known-col-host": Record<never, never>;

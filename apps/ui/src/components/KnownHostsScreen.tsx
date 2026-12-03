@@ -86,7 +86,6 @@ export function KnownHostsScreen() {
             <thead>
               <tr>
                 <th scope="col">{t('known-col-host')}</th>
-                <th scope="col">{t('known-col-algorithm')}</th>
                 <th scope="col">{t('known-col-fingerprint')}</th>
                 <th scope="col">{t('known-col-first-verified')}</th>
                 <th scope="col">{t('known-col-last-used')}</th>

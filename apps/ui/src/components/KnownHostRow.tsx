@@ -18,8 +18,8 @@ export function KnownHostRow({ record, onReset, onRemove }: KnownHostRowProps) {
     <tr className={current ? undefined : 'known-replaced'}>
       <th scope="row" className="mono">
         {record.hostname}:{record.port}
+        <span className="known-algorithm">{record.algorithm}</span>
       </th>
-      <td>{record.algorithm}</td>
       <td className="known-fingerprint">
         <span className="mono" title={record.fingerprint}>
           {middleTruncate(record.fingerprint)}
