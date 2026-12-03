@@ -9,12 +9,23 @@ import type { MockState } from './state';
 export function syncMethods(
   _state: MockState,
   helpers: MockHelpers,
-): Pick<BettermApi, 'getSyncFolder' | 'setSyncFolder' | 'syncNow' | 'joinFromSyncFolder' | 'restoreFromSyncFolder'> {
+): Pick<
+  BettermApi,
+  'getSyncFolder' | 'getSyncStatus' | 'onSyncStatus' | 'setSyncFolder' | 'syncNow' | 'joinFromSyncFolder' | 'restoreFromSyncFolder'
+> {
   const { requireUnlocked } = helpers;
   let folder: string | null = null;
   return {
     async getSyncFolder() {
       return folder;
+    },
+    async getSyncStatus() {
+      // The mock runs no automatic pass, so there is never a status to show.
+      return null;
+    },
+    onSyncStatus() {
+      // No automatic pass runs in the mock, so no status is ever sent.
+      return () => undefined;
     },
     async setSyncFolder(path) {
       if (path.trim() === '') throw new CoreErrorException('invalid-input', null);

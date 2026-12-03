@@ -6,6 +6,7 @@ import { toCoreError } from './errors';
 import { createMockBackend } from './mock';
 import {
   SESSION_EVENT,
+  SYNC_STATUS_EVENT,
   VAULT_LOCKED_EVENT,
   type BettermApi,
   type HostInput,
@@ -14,6 +15,7 @@ import {
   type KnownHostView,
   type RecoveryCodeView,
   type SyncPassView,
+  type SyncStatusView,
   type SessionEvent,
   type SftpEntry,
   type VaultStatus,
@@ -78,6 +80,7 @@ export function createTauriBackend(): BettermApi {
     lockVault: () => call<void>('lock_vault'),
     restoreVault: (recoveryCode, newPassword) => call<void>('restore_vault', { recoveryCode, newPassword }),
     getSyncFolder: () => call<string | null>('get_sync_folder'),
+    getSyncStatus: () => call<SyncStatusView | null>('get_sync_status'),
     setSyncFolder: (path) => call<void>('set_sync_folder', { path }),
     syncNow: () => call<SyncPassView>('sync_now'),
     joinFromSyncFolder: (recoveryCode, newPassword) =>
@@ -90,6 +93,7 @@ export function createTauriBackend(): BettermApi {
     reportActivity: () => call<void>('report_activity'),
     onVaultLocked: (handler) => subscribe<null>(VAULT_LOCKED_EVENT, () => handler()),
     onSessionEvent: (handler) => subscribe<SessionEvent>(SESSION_EVENT, handler),
+    onSyncStatus: (handler) => subscribe<SyncStatusView>(SYNC_STATUS_EVENT, handler),
   };
 }
 

@@ -1,6 +1,9 @@
 // The IPC contract between the Rust side and the UI. Commands use camelCase argument names. Every field below is
 // camelCase JSON. The Rust side is the other writer of this contract, so change it in both places or not at all.
 
+export * from './syncTypes';
+import type { SyncPassView, SyncStatusView } from './syncTypes';
+
 export type AuthKind = 'password' | 'key';
 
 export interface HostView {
@@ -59,15 +62,6 @@ export type CoreErrorCode =
 
 /** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */
 export type VaultStatus = 'absent' | 'locked' | 'unlocked';
-
-/** What one sync pass did, as the sync screen shows it. No record or host name is in it. */
-export interface SyncPassView {
-  recordsPushed: number;
-  recordsPulled: number;
-  recordsRefused: number;
-  recordsPending: number;
-  headerSelected: boolean;
-}
 
 /**
  * The recovery code, returned once by create_vault. The UI shows it, keeps it only while the create screen is open,
@@ -179,6 +173,8 @@ export interface BettermApi {
   restoreVault(recoveryCode: string, newPassword: string): Promise<void>;
   /** The sync folder of this device, or `null` when none is set. The path is local state and is not logged. */
   getSyncFolder(): Promise<string | null>;
+  /** The outcome of the last automatic sync pass, or `null` when none has run since the app started. */
+  getSyncStatus(): Promise<SyncStatusView | null>;
   /** Sets the sync folder of this device. The folder need not be reachable now. */
   setSyncFolder(path: string): Promise<void>;
   /** Runs one sync pass against the sync folder. Fails with `unreachable` when no folder is set or it cannot be read. */
@@ -199,4 +195,6 @@ export interface BettermApi {
   onVaultLocked(handler: () => void): () => void;
   /** Subscribes to session events. Returns the function that unsubscribes. */
   onSessionEvent(handler: (event: SessionEvent) => void): () => void;
+  /** Subscribes to the outcome of each automatic sync pass. Returns the function that unsubscribes. */
+  onSyncStatus(handler: (status: SyncStatusView) => void): () => void;
 }

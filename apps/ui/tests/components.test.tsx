@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockBackend } from '../src/api/mock';
-import type { BettermApi, HostView, SessionEvent } from '../src/api/types';
+import type { BettermApi, HostView, SessionEvent, SyncStatusView } from '../src/api/types';
 import { AddHostDialog } from '../src/components/AddHostDialog';
 import { CommandPalette } from '../src/components/CommandPalette';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
@@ -520,5 +520,47 @@ describe('SyncSettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('/srv/sync')).toBeTruthy();
     expect(reads).toBe(2);
+  });
+
+  it('shows each automatic pass as it arrives, and the reason a pass failed', async () => {
+    let emit: ((status: SyncStatusView) => void) | undefined;
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => '/srv/sync',
+      onSyncStatus: (handler) => {
+        emit = handler;
+        return () => undefined;
+      },
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(
+      await screen.findByText('Automatic sync has not run yet. It runs while the vault is open and a sync folder is set.'),
+    ).toBeTruthy();
+
+    const pass = { recordsPushed: 2, recordsPulled: 1, recordsRefused: 0, recordsPending: 0, headerSelected: true };
+    act(() => emit?.({ pass, error: null }));
+    expect(await screen.findByText('Automatic sync: sent 2, received 1, refused 0, waiting 0.')).toBeTruthy();
+    expect(screen.queryByText(/has not run yet/)).toBeNull();
+
+    act(() => emit?.({ pass: null, error: { code: 'unreachable', detail: null } }));
+    expect(
+      await screen.findByText(
+        /The last automatic sync did not finish\. The folder cannot be read or written right now\./,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Automatic sync: sent/)).toBeNull();
+  });
+
+  it('shows the pass that ran while the screen was closed', async () => {
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => '/srv/sync',
+      getSyncStatus: async () => ({
+        pass: { recordsPushed: 0, recordsPulled: 3, recordsRefused: 1, recordsPending: 0, headerSelected: true },
+        error: null,
+      }),
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(await screen.findByText('Automatic sync: sent 0, received 3, refused 1, waiting 0.')).toBeTruthy();
   });
 });

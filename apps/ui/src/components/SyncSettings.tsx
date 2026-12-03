@@ -3,7 +3,7 @@
 // the user. The folder path is local to this device.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
-import type { SyncPassView } from '../api/types';
+import type { SyncPassView, SyncStatusView } from '../api/types';
 import { useI18n } from '../i18n/loader';
 import { Icon } from './primitives';
 import { syncFailureText } from './syncMessages';
@@ -14,6 +14,8 @@ export function SyncSettings() {
   const [folder, setFolder] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [pass, setPass] = useState<SyncPassView | null>(null);
+  // The last automatic pass. The shell keeps it, so a screen opened later still shows it, and new passes arrive while open.
+  const [auto, setAuto] = useState<SyncStatusView | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,6 +37,15 @@ export function SyncSettings() {
   useEffect(() => {
     readFolder();
   }, [readFolder]);
+
+  // The last automatic pass is read once when the screen opens, and then each pass reports itself while the screen is open.
+  useEffect(() => {
+    api
+      .getSyncStatus()
+      .then((status) => setAuto(status))
+      .catch(() => undefined);
+    return api.onSyncStatus((status) => setAuto(status));
+  }, [api]);
 
   async function saveFolder(event: FormEvent) {
     event.preventDefault();
@@ -115,6 +126,26 @@ export function SyncSettings() {
             {!pass.headerSelected && ` ${t('sync-result-no-header')}`}
           </p>
         )}
+      </div>
+
+      <div className="sync-auto">
+        {auto?.pass && (
+          <p className="muted small" role="status">
+            {t('sync-auto-result', {
+              sent: String(auto.pass.recordsPushed),
+              received: String(auto.pass.recordsPulled),
+              refused: String(auto.pass.recordsRefused),
+              waiting: String(auto.pass.recordsPending),
+            })}
+          </p>
+        )}
+        {auto?.error && (
+          <p className="muted small" role="status">
+            <Icon name="alert" className="field-error-icon" />{' '}
+            {t('sync-auto-failed', { reason: syncFailureText(t, auto.error) })}
+          </p>
+        )}
+        {auto === null && folder !== null && <p className="muted small">{t('sync-auto-none')}</p>}
       </div>
 
       {notice && <p className="muted small">{notice}</p>}

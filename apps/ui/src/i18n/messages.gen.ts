@@ -265,6 +265,9 @@ export const MESSAGE_IDS = [
   "status-session-time-label",
   "status-size",
   "status-size-label",
+  "sync-auto-failed",
+  "sync-auto-none",
+  "sync-auto-result",
   "sync-busy",
   "sync-error-integrity",
   "sync-error-invalid-input",
@@ -578,6 +581,9 @@ export interface MessageVariables {
   "status-session-time-label": Record<never, never>;
   "status-size": { cols: string; rows: string };
   "status-size-label": Record<never, never>;
+  "sync-auto-failed": { reason: string };
+  "sync-auto-none": Record<never, never>;
+  "sync-auto-result": { received: string; refused: string; sent: string; waiting: string };
   "sync-busy": Record<never, never>;
   "sync-error-integrity": Record<never, never>;
   "sync-error-invalid-input": Record<never, never>;
