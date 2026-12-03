@@ -1,7 +1,7 @@
 // The sync settings: the sync folder of this device, and one sync pass (ADR 0011). The forms that take the vault from the
 // folder are in SyncRecoveryForms. The screen names what happened and what Betterm did, and it never blames the user. The
 // folder path is local to this device.
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
 import type { SyncPassView } from '../api/types';
 import { useI18n } from '../i18n/loader';
@@ -18,17 +18,24 @@ export function SyncSettings() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A read that fails is not the same as no folder: the screen says so and offers a retry.
+  const [readFailed, setReadFailed] = useState(false);
 
-  useEffect(() => {
+  const readFolder = useCallback(() => {
+    setReadFailed(false);
     api
       .getSyncFolder()
       .then((path) => {
         setFolder(path);
         setDraft(path ?? '');
       })
-      .catch(() => setError(t('sync-error-unknown')));
-    // The folder is read once when the screen opens. `t` is not a dependency, so a language change keeps the text shown.
+      .catch(() => setReadFailed(true));
   }, [api]);
+
+  // The folder is read when the screen opens. `t` is not a dependency, so a language change keeps the text shown.
+  useEffect(() => {
+    readFolder();
+  }, [readFolder]);
 
   async function saveFolder(event: FormEvent) {
     event.preventDefault();
@@ -78,7 +85,17 @@ export function SyncSettings() {
             disabled={busy}
           />
         </div>
-        <p className="muted small">{folder === null ? t('sync-folder-none') : folder}</p>
+        <p className="muted small">
+          {folder !== null ? folder : readFailed ? t('sync-folder-read-failed') : t('sync-folder-none')}
+          {readFailed && (
+            <>
+              {' '}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={readFolder}>
+                {t('action-retry')}
+              </button>
+            </>
+          )}
+        </p>
         <button type="submit" className="btn btn-ghost" disabled={busy || draft.trim() === ''}>
           {t('sync-folder-save')}
         </button>

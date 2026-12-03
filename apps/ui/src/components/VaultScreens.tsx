@@ -28,7 +28,7 @@ export function VaultShell({ children }: { children: ReactNode }) {
   );
 }
 
-function VaultBanner({ message }: { message: string }) {
+export function VaultBanner({ message }: { message: string }) {
   return (
     <div className="banner banner-danger vault-banner" role="alert">
       <Icon name="alert" className="banner-icon" />
@@ -37,7 +37,7 @@ function VaultBanner({ message }: { message: string }) {
   );
 }
 
-interface VaultFieldProps {
+export interface VaultFieldProps {
   id: string;
   label: string;
   value: string;
@@ -54,7 +54,7 @@ interface VaultFieldProps {
 }
 
 /** A labelled input with its hint and its error. The error is tied to the input for screen readers. */
-function VaultField({
+export function VaultField({
   id,
   label,
   value,
@@ -202,10 +202,12 @@ interface CreateVaultProps {
   onDone: () => void;
   /** Called when the vault turns out to exist already, so the gate reads the status again. */
   onStatusChanged: () => void;
+  /** Opens the join screen, for a device whose vault is already in a sync folder. */
+  onJoin?: () => void;
 }
 
 /** Creates the vault: the master password with its confirmation, then the recovery code shown once. */
-export function CreateVault({ onDone, onStatusChanged }: CreateVaultProps) {
+export function CreateVault({ onDone, onStatusChanged, onJoin }: CreateVaultProps) {
   const { t } = useI18n();
   const api = useApi();
   const ids = useId();
@@ -299,6 +301,11 @@ export function CreateVault({ onDone, onStatusChanged }: CreateVaultProps) {
         <button type="submit" className="btn btn-primary" disabled={busy}>
           {busy ? t('action-creating-vault') : t('action-create-vault')}
         </button>
+        {onJoin !== undefined && (
+          <button type="button" className="btn btn-ghost" onClick={onJoin}>
+            {t('action-join-existing-vault')}
+          </button>
+        )}
       </form>
     </VaultShell>
   );

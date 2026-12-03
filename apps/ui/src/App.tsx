@@ -178,7 +178,7 @@ export function App({ onLock }: AppProps = {}) {
    * Quick connect. It adds a temporary host with the address and no saved password, opens a tab for it and connects.
    * The host is removed once the connection opens (see startConnection), so Quick connect does not save the host.
    */
-  async function quickConnect(target: QuickTarget, replaceTabId: string | null) {
+  async function quickConnect(target: QuickTarget, password: string, replaceTabId: string | null) {
     setDialog(null);
     if (replaceTabId !== null) closeTab(replaceTabId);
     const name = formatQuickTarget(target);
@@ -191,7 +191,7 @@ export function App({ onLock }: AppProps = {}) {
         port: target.port,
         username: target.username,
         tags: [],
-        auth: { kind: 'password', password: '' },
+        auth: { kind: 'password', password },
       });
     } catch (thrown) {
       setNotice(failureText(t, toCoreError(thrown).code, name));
@@ -650,7 +650,7 @@ export function App({ onLock }: AppProps = {}) {
       {dialog?.kind === 'quick-connect' && (
         <QuickConnectDialog
           initial={dialog.initial}
-          onConnect={(target) => void quickConnect(target, dialog.replaceTabId)}
+          onConnect={(target, password) => void quickConnect(target, password, dialog.replaceTabId)}
           onClose={() => setDialog(null)}
         />
       )}

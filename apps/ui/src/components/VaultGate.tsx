@@ -11,12 +11,14 @@ import { useI18n } from '../i18n/loader';
 import { ACTIVITY_INTERVAL_MS, throttle } from '../state/activity';
 import { firstScreenFor } from '../state/vault';
 import { Icon } from './primitives';
+import { JoinFromFolderScreen } from './JoinFromFolderScreen';
 import { CreateVault, RestoreVault, UnlockVault, VaultShell } from './VaultScreens';
 
 type Phase =
   | { kind: 'checking' }
   | { kind: 'failed'; code: string }
   | { kind: 'create' }
+  | { kind: 'join' }
   | { kind: 'unlock' }
   | { kind: 'restore' }
   | { kind: 'app' };
@@ -90,7 +92,21 @@ export function VaultGate() {
         </VaultShell>
       );
     case 'create':
-      return <CreateVault onDone={unlocked} onStatusChanged={recheck} />;
+      return (
+        <CreateVault
+          onDone={unlocked}
+          onStatusChanged={recheck}
+          onJoin={() => setPhase({ kind: 'join' })}
+        />
+      );
+    case 'join':
+      return (
+        <JoinFromFolderScreen
+          onJoined={unlocked}
+          onBack={() => setPhase({ kind: 'create' })}
+          onStatusChanged={recheck}
+        />
+      );
     case 'unlock':
       return (
         <UnlockVault

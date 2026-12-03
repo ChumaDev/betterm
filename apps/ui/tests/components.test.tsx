@@ -10,6 +10,7 @@ import { HostKeyDialog } from '../src/components/HostKeyDialog';
 import { EmptySession, PlannedScreen } from '../src/components/Panels';
 import { Sidebar } from '../src/components/Sidebar';
 import { StatusBar } from '../src/components/StatusBar';
+import { SyncSettings } from '../src/components/SyncSettings';
 import { TabBar } from '../src/components/TabBar';
 import { TerminalPane } from '../src/components/TerminalPane';
 import { SessionIO } from '../src/state/sessionIO';
@@ -499,5 +500,25 @@ describe('TerminalPane', () => {
     const event: SessionEvent = { sessionId: 's1', kind: 'output', dataB64: 'aGk=' };
     io.push(event.sessionId, new Uint8Array([104, 105]));
     expect(new TextDecoder().decode(stubInstances.at(-1)?.written.at(-1))).toBe('hi');
+  });
+});
+
+describe('SyncSettings', () => {
+  it('says the saved folder could not be read, and retries, instead of saying no folder is set', async () => {
+    let reads = 0;
+    const api: BettermApi = {
+      ...backend(),
+      getSyncFolder: async () => {
+        reads += 1;
+        if (reads === 1) throw new Error('read failed');
+        return '/srv/sync';
+      },
+    };
+    render(withProviders(api, <SyncSettings />));
+    expect(await screen.findByText('Betterm could not read the saved sync folder.')).toBeTruthy();
+    expect(screen.queryByText('No sync folder is set on this device.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('/srv/sync')).toBeTruthy();
+    expect(reads).toBe(2);
   });
 });

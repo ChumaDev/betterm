@@ -12,6 +12,8 @@ export interface SftpPanelState {
   path: string;
   /** The folder to load next. Enter, Parent, a breadcrumb and Refresh set it, and it clears when the load ends. */
   target: string | null;
+  /** The home folder the session opened in. Retry loads it again when no folder has loaded yet. */
+  home: string;
   /** The entries of `path`, folders first. */
   entries: SftpEntry[];
   /** True while a folder loads. */
@@ -29,6 +31,7 @@ export const initialSftpState: SftpPanelState = {
   sftpId: null,
   path: '',
   target: null,
+  home: '',
   entries: [],
   listing: false,
   busy: false,
@@ -46,6 +49,7 @@ export type SftpAction =
   | { type: 'parent' }
   | { type: 'crumb'; path: string }
   | { type: 'refresh' }
+  | { type: 'retry' }
   | { type: 'listing' }
   | { type: 'listed'; path: string; entries: SftpEntry[] }
   | { type: 'list-failed'; code: string }
@@ -125,7 +129,7 @@ export function sftpReducer(state: SftpPanelState, action: SftpAction): SftpPane
       return { ...initialSftpState, phase: 'opening' };
 
     case 'opened':
-      return { ...state, phase: 'ready', sftpId: action.sftpId, target: action.home, error: null, fingerprint: null };
+      return { ...state, phase: 'ready', sftpId: action.sftpId, home: action.home, target: action.home, error: null, fingerprint: null };
 
     case 'trust-needed':
       return { ...state, phase: 'trust', sftpId: null, fingerprint: action.fingerprint };
@@ -152,6 +156,13 @@ export function sftpReducer(state: SftpPanelState, action: SftpAction): SftpPane
     case 'refresh':
       if (state.phase !== 'ready' || state.path === '') return state;
       return { ...state, target: state.path, error: null };
+
+    case 'retry': {
+      // Loads again the folder that failed: the last readable one, or the home folder when none has loaded yet.
+      const target = state.path !== '' ? state.path : state.home;
+      if (state.phase !== 'ready' || target === '' || state.busy) return state;
+      return { ...state, target, error: null };
+    }
 
     case 'listing':
       return { ...state, listing: true };

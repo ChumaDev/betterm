@@ -1,5 +1,6 @@
-// The two forms that take the vault from the sync folder with its recovery code (ADR 0011): joining on a device that has no
-// vault, and restoring on a device that has the vault but lost its master password. Each form keeps its own notice and error.
+// The form that restores this device's vault from the sync folder with its recovery code (ADR 0011). Joining a vault from a
+// folder is on the create screen (JoinFromFolderScreen), because a device without a vault has no Settings to open.
+// The form keeps its own notice and error.
 import { useState, type FormEvent } from 'react';
 import { useApi } from '../api/ApiContext';
 import { useI18n } from '../i18n/loader';
@@ -92,14 +93,6 @@ export function SyncRecoveryForms() {
   const { t } = useI18n();
   return (
     <>
-      <RecoveryForm
-        idPrefix="sync-join"
-        title={t('sync-join-title')}
-        body={t('sync-join-body')}
-        buttonLabel={t('sync-join-submit')}
-        doneText={t('sync-joined')}
-        run={(code, password) => api.joinFromSyncFolder(code, password)}
-      />
       <RecoveryForm
         idPrefix="sync-restore"
         title={t('sync-restore-title')}

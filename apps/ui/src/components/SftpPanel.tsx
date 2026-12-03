@@ -253,6 +253,11 @@ export function SftpPanel({ host, onClose, onModalChange, onReviewKnownHosts }: 
         <div className="banner banner-danger sftp-error" role="alert">
           <Icon name="alert" className="banner-icon" />
           <p>{failureText(t, state.error, host.name)}</p>
+          {state.phase === 'ready' && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'retry' })}>
+              {t('action-retry')}
+            </button>
+          )}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => dispatch({ type: 'dismiss-error' })}>
             {t('action-close')}
           </button>

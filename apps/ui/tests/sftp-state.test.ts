@@ -142,3 +142,25 @@ describe('SFTP panel reducer', () => {
     });
   });
 });
+
+describe('sftp reducer: retry', () => {
+  it('loads the home folder again when the first listing failed and no folder has loaded', () => {
+    let state = sftpReducer(initialSftpState, { type: 'opened', sftpId: 's1', home: '/home/deploy' });
+    state = sftpReducer(state, { type: 'listing' });
+    state = sftpReducer(state, { type: 'list-failed', code: 'unreachable' });
+    expect(state).toMatchObject({ path: '', target: null, error: 'unreachable' });
+
+    const retried = sftpReducer(state, { type: 'retry' });
+    expect(retried).toMatchObject({ target: '/home/deploy', error: null });
+  });
+
+  it('reloads the last readable folder on retry', () => {
+    const state = sftpReducer(readyAt('/srv/app', { error: 'sftp-failed', target: null }), { type: 'retry' });
+    expect(state).toMatchObject({ target: '/srv/app', error: null });
+  });
+
+  it('does nothing while a file operation runs', () => {
+    const busy = readyAt('/srv/app', { busy: true, target: null });
+    expect(sftpReducer(busy, { type: 'retry' })).toBe(busy);
+  });
+});

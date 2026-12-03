@@ -2,6 +2,7 @@
 // Run `pnpm gen:messages` after changing en-US and commit the result (ADR 0010).
 
 export const MESSAGE_IDS = [
+  "action-back",
   "action-back-to-unlock",
   "action-cancel",
   "action-clear-search",
@@ -18,6 +19,8 @@ export const MESSAGE_IDS = [
   "action-discard-changes",
   "action-edit-host",
   "action-import-ssh-config",
+  "action-join-existing-vault",
+  "action-joining",
   "action-keep-editing",
   "action-lock-vault",
   "action-new-group",
@@ -127,6 +130,9 @@ export const MESSAGE_IDS = [
   "import-none",
   "import-result-title",
   "import-skipped-heading",
+  "join-folder-hint",
+  "join-folder-label",
+  "join-folder-required",
   "key-down",
   "key-enter",
   "key-escape",
@@ -180,6 +186,8 @@ export const MESSAGE_IDS = [
   "quick-connect-field",
   "quick-connect-hint",
   "quick-connect-note",
+  "quick-connect-password",
+  "quick-connect-password-hint",
   "quick-connect-title",
   "quick-error-format",
   "quick-error-host",
@@ -261,6 +269,7 @@ export const MESSAGE_IDS = [
   "sync-error-vault-locked",
   "sync-folder-label",
   "sync-folder-none",
+  "sync-folder-read-failed",
   "sync-folder-save",
   "sync-folder-saved",
   "sync-join-body",
@@ -268,7 +277,6 @@ export const MESSAGE_IDS = [
   "sync-join-password",
   "sync-join-submit",
   "sync-join-title",
-  "sync-joined",
   "sync-now",
   "sync-pending-count",
   "sync-restore-body",
@@ -300,6 +308,7 @@ export const MESSAGE_IDS = [
 export type MessageId = (typeof MESSAGE_IDS)[number];
 
 export interface MessageVariables {
+  "action-back": Record<never, never>;
   "action-back-to-unlock": Record<never, never>;
   "action-cancel": Record<never, never>;
   "action-clear-search": Record<never, never>;
@@ -316,6 +325,8 @@ export interface MessageVariables {
   "action-discard-changes": Record<never, never>;
   "action-edit-host": Record<never, never>;
   "action-import-ssh-config": Record<never, never>;
+  "action-join-existing-vault": Record<never, never>;
+  "action-joining": Record<never, never>;
   "action-keep-editing": Record<never, never>;
   "action-lock-vault": Record<never, never>;
   "action-new-group": Record<never, never>;
@@ -425,6 +436,9 @@ export interface MessageVariables {
   "import-none": Record<never, never>;
   "import-result-title": Record<never, never>;
   "import-skipped-heading": Record<never, never>;
+  "join-folder-hint": Record<never, never>;
+  "join-folder-label": Record<never, never>;
+  "join-folder-required": Record<never, never>;
   "key-down": Record<never, never>;
   "key-enter": Record<never, never>;
   "key-escape": Record<never, never>;
@@ -478,6 +492,8 @@ export interface MessageVariables {
   "quick-connect-field": Record<never, never>;
   "quick-connect-hint": Record<never, never>;
   "quick-connect-note": Record<never, never>;
+  "quick-connect-password": Record<never, never>;
+  "quick-connect-password-hint": Record<never, never>;
   "quick-connect-title": Record<never, never>;
   "quick-error-format": Record<never, never>;
   "quick-error-host": Record<never, never>;
@@ -559,6 +575,7 @@ export interface MessageVariables {
   "sync-error-vault-locked": Record<never, never>;
   "sync-folder-label": Record<never, never>;
   "sync-folder-none": Record<never, never>;
+  "sync-folder-read-failed": Record<never, never>;
   "sync-folder-save": Record<never, never>;
   "sync-folder-saved": Record<never, never>;
   "sync-join-body": Record<never, never>;
@@ -566,7 +583,6 @@ export interface MessageVariables {
   "sync-join-password": Record<never, never>;
   "sync-join-submit": Record<never, never>;
   "sync-join-title": Record<never, never>;
-  "sync-joined": Record<never, never>;
   "sync-now": Record<never, never>;
   "sync-pending-count": { count: number };
   "sync-restore-body": Record<never, never>;

@@ -36,6 +36,8 @@ export function KnownHostsScreen() {
   const reload = useCallback(async () => {
     try {
       setRecords(await api.listKnownHosts());
+      // A list that loads again clears the load failure. Other notices stay until the next change.
+      setNotice((current) => (current === 'known-load-failed' ? null : current));
     } catch {
       setNotice('known-load-failed');
     }
@@ -71,6 +73,14 @@ export function KnownHostsScreen() {
       {notice && (
         <p role="alert" className="known-notice">
           {t(notice)}
+          {notice === 'known-load-failed' && (
+            <>
+              {' '}
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void reload()}>
+                {t('action-retry')}
+              </button>
+            </>
+          )}
         </p>
       )}
       {records !== null && records.length === 0 && (
