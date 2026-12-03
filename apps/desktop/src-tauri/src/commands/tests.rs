@@ -12,6 +12,7 @@ use tauri::webview::InvokeRequest;
 use tauri::{WebviewWindow, WebviewWindowBuilder};
 
 use super::handler;
+use crate::sync_loop::SyncLoop;
 use crate::test_support::Scratch;
 use tauri::Manager;
 
@@ -41,6 +42,7 @@ fn unlocked_core(scratch: &Scratch) -> Betterm {
 fn test_window_with(core: Betterm) -> (tauri::App<MockRuntime>, WebviewWindow<MockRuntime>) {
     let app = mock_builder()
         .manage(core)
+        .manage(SyncLoop::detached())
         .invoke_handler(handler())
         .build(mock_context(noop_assets()))
         .expect("the test app builds");
@@ -532,6 +534,8 @@ fn sync_commands_use_the_contract_names_and_arguments() {
     // ADR 0011, D13: the sync folder is local state. Without one a pass is unreachable, and once one is set it is kept.
     let (_app, window) = test_window();
     assert_eq!(call(&window, "get_sync_folder", json!({})), Ok(Value::Null));
+    // No automatic pass has run in this app, so there is no status yet.
+    assert_eq!(call(&window, "get_sync_status", json!({})), Ok(Value::Null));
     assert_eq!(
         call(&window, "sync_now", json!({})),
         Err(json!({ "code": "unreachable", "detail": null }))

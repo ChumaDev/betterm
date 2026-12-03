@@ -55,6 +55,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         known::reset_known_host,
         known::remove_known_host,
         sync::get_sync_folder,
+        sync::get_sync_status,
         sync::set_sync_folder,
         sync::sync_now,
         sync::join_from_sync_folder,

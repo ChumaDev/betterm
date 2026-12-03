@@ -6,6 +6,8 @@
 mod autolock;
 mod commands;
 mod events;
+mod sync_loop;
+mod sync_view;
 #[cfg(test)]
 mod test_support;
 
@@ -28,6 +30,7 @@ fn main() -> tauri::Result<()> {
             let core = open_core(app);
             events::spawn_session_forwarder(app.handle(), &core)?;
             app.manage(core);
+            app.manage(sync_loop::SyncLoop::new());
             autolock::spawn(app.handle().clone());
             Ok(())
         })

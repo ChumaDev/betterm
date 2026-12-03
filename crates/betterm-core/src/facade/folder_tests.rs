@@ -1490,3 +1490,51 @@ fn a_damaged_store_line_is_kept_when_the_store_is_written() {
         "the replaced header is stored too"
     );
 }
+
+#[tokio::test]
+async fn a_cycle_reports_its_outcome_before_the_idle_wait() {
+    let scratch = Scratch::new("timer-report");
+    let betterm = unlocked(&scratch);
+    let backend = folder(&scratch);
+    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
+
+    let started = Instant::now();
+    let mut reported: Option<(bool, Duration)> = None;
+    let outcome = timer
+        .cycle_reporting(&betterm, &backend, |result| {
+            reported = Some((result.is_ok(), started.elapsed()));
+        })
+        .await;
+    let total = started.elapsed();
+    let (ok, at) = reported.expect("the report ran");
+    assert!(ok && outcome.is_ok(), "the pass succeeded and was reported");
+    assert!(
+        total.saturating_sub(at) >= IDLE - Duration::from_millis(100),
+        "the report came at {at:?}, before the idle wait that ends the {total:?} cycle"
+    );
+}
+
+#[tokio::test]
+async fn a_cycle_without_a_sync_folder_reports_unreachable_and_retries_after_a_short_wait() {
+    let scratch = Scratch::new("timer-no-folder");
+    let betterm = unlocked(&scratch);
+    let mut timer = FolderSyncTimer::new(FAST, IDLE, 7);
+
+    let started = Instant::now();
+    let mut reported: Option<ErrorCode> = None;
+    let outcome = betterm
+        .sync_cycle(&mut timer, |result| {
+            reported = result.as_ref().err().map(|error| error.code());
+        })
+        .await;
+    let waited = started.elapsed();
+    assert_eq!(
+        outcome.err().map(|e| e.code()),
+        Some(ErrorCode::Unreachable)
+    );
+    assert_eq!(reported, Some(ErrorCode::Unreachable));
+    assert!(
+        waited >= Duration::from_millis(100) && waited < IDLE,
+        "a missing folder waits for the retry, not the idle interval: {waited:?}"
+    );
+}

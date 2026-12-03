@@ -8,6 +8,8 @@ use std::time::Duration;
 use betterm_core::Betterm;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
+use crate::sync_loop::SyncLoop;
+
 /// The event the webview listens for when auto-lock has locked the vault. It carries no data.
 pub const VAULT_LOCKED_EVENT: &str = "betterm://vault-locked";
 
@@ -21,7 +23,9 @@ pub fn spawn<R: Runtime>(app: AppHandle<R>) {
             thread::sleep(CHECK_EVERY);
             let core = app.state::<Betterm>();
             if tauri::async_runtime::block_on(core.auto_lock()) {
-                // The lock has already happened. If the event is lost, the next UI action fails with vault-locked.
+                // The sync loop stops first, as it does for a manual lock. The lock has already happened. If the event is
+                // lost, the next UI action fails with vault-locked.
+                app.state::<SyncLoop>().stop();
                 let _ = app.emit(VAULT_LOCKED_EVENT, ());
             }
         }

@@ -9,12 +9,16 @@ use tokio::sync::Notify;
 
 use super::Betterm;
 use super::folder_pass::FolderSyncPass;
-use super::sync_retry::{Next, RetryPolicy, decide, decide_missing};
+use super::sync_retry::{Next, PROPOSED_RETRY, RetryPolicy, decide, decide_missing};
 use crate::error::{CoreError, ErrorCode};
 
 /// The longest a pass may run before the timer counts it as unreachable (ADR 0011, D12). A folder that stops answering
 /// cannot hold the timer for longer than this. The value is an implementer decision.
 pub const PASS_DEADLINE: Duration = Duration::from_secs(120);
+
+/// The idle wait after a pass that succeeded and left nothing missing: one minute, so a change made on another device reaches
+/// this one within about a minute of its pass. The value is an implementer decision (ADR 0011, D12).
+pub const SYNC_IDLE: Duration = Duration::from_secs(60);
 
 /// Runs folder passes one after another, and waits between them.
 pub struct FolderSyncTimer {
@@ -81,16 +85,46 @@ impl FolderSyncTimer {
         betterm: &Betterm,
         backend: &impl SyncBackend,
     ) -> Result<FolderSyncPass, CoreError> {
+        self.cycle_reporting(betterm, backend, |_| {}).await
+    }
+
+    /// As [`FolderSyncTimer::cycle`], and `report` sees the outcome of the pass before the wait starts. A caller that
+    /// shows the outcome to a user needs it at once, and not when the wait ends.
+    ///
+    /// # Errors
+    ///
+    /// As [`FolderSyncTimer::cycle`].
+    pub async fn cycle_reporting(
+        &mut self,
+        betterm: &Betterm,
+        backend: &impl SyncBackend,
+        report: impl FnOnce(&Result<FolderSyncPass, CoreError>),
+    ) -> Result<FolderSyncPass, CoreError> {
+        let outcome = self.pass(betterm, backend).await;
+        report(&outcome);
+        self.wait_after(&outcome).await;
+        outcome
+    }
+
+    /// One pass, cut at the deadline.
+    async fn pass(
+        &self,
+        betterm: &Betterm,
+        backend: &impl SyncBackend,
+    ) -> Result<FolderSyncPass, CoreError> {
         // The deadline cuts the awaiting task. A call it had started may still finish after the cut, and then it overlaps the
         // next pass at the storage level, which is safe to repeat (ARCHITECTURE section 10).
-        let outcome =
-            match tokio::time::timeout(self.pass_deadline, betterm.sync_pass(backend)).await {
-                Ok(outcome) => outcome,
-                Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
-            };
+        match tokio::time::timeout(self.pass_deadline, betterm.sync_pass(backend)).await {
+            Ok(outcome) => outcome,
+            Err(_elapsed) => Err(CoreError::of(ErrorCode::Unreachable)),
+        }
+    }
+
+    /// Decides the next step from an outcome and waits for it. A trigger that arrives during the wait ends it.
+    async fn wait_after(&mut self, outcome: &Result<FolderSyncPass, CoreError>) {
         // A failed pass follows the rule for an unreachable folder. A pass that succeeded but left a head missing waits on
         // its own count, and a pass with nothing missing ends both counts (ADR 0007, item 21).
-        let (next, retries, missing_retries) = match &outcome {
+        let (next, retries, missing_retries) = match outcome {
             Err(error) => {
                 let (next, retries) =
                     decide(self.policy, Some(error.code()), self.retries, self.seed);
@@ -111,6 +145,41 @@ impl FolderSyncTimer {
         };
         // A trigger that arrived during the pass is stored, so this wait ends at once and the next pass runs.
         let _ = tokio::time::timeout(wait, self.wake.notified()).await;
+    }
+}
+
+impl Betterm {
+    /// One step of the timer against the sync folder of this device: a pass, then the wait. When no folder is set, or the
+    /// device's writer cannot be read, the step counts as an unreachable pass, so the timer waits before it tries again
+    /// and does not spin. `report` sees the outcome before the wait starts.
+    ///
+    /// # Errors
+    ///
+    /// As [`FolderSyncTimer::cycle`], and `unreachable` when no sync folder is set.
+    pub async fn sync_cycle(
+        &self,
+        timer: &mut FolderSyncTimer,
+        report: impl FnOnce(&Result<FolderSyncPass, CoreError>),
+    ) -> Result<FolderSyncPass, CoreError> {
+        let outcome = match self.sync_backend() {
+            Ok(backend) => timer.pass(self, &backend).await,
+            Err(error) => Err(error),
+        };
+        report(&outcome);
+        timer.wait_after(&outcome).await;
         outcome
+    }
+
+    /// The timer the shell runs: the proposed retry rule, the idle interval [`SYNC_IDLE`], and a jitter seed from the first
+    /// eight bytes of this device's writer, so two devices do not retry in step.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of the device's writer, which are `vault-io` when its file cannot be read or created.
+    pub fn folder_sync_timer(&self) -> Result<FolderSyncTimer, CoreError> {
+        let writer = self.device_writer()?;
+        let [b0, b1, b2, b3, b4, b5, b6, b7, ..] = *writer.as_bytes();
+        let seed = u64::from_le_bytes([b0, b1, b2, b3, b4, b5, b6, b7]);
+        Ok(FolderSyncTimer::new(PROPOSED_RETRY, SYNC_IDLE, seed))
     }
 }

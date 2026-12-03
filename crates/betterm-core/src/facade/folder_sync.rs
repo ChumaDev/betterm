@@ -69,7 +69,7 @@ impl Betterm {
     }
 
     /// A folder backend for the sync folder, written as this device. No sync folder is `unreachable`: nothing can be reached.
-    fn sync_backend(&self) -> Result<FileBackend, CoreError> {
+    pub(super) fn sync_backend(&self) -> Result<FileBackend, CoreError> {
         let folder = self
             .vault
             .sync_folder()?
