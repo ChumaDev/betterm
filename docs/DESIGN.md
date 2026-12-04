@@ -356,7 +356,7 @@ Question numbers stay stable because `ARCHITECTURE.md` cites questions 3 and 12.
 
 **8. Light theme in v0.1.** Tokens are complete for both themes. Screens were reviewed in dark only.
 
-**9. Quick connect.** Quick connect is v0.2 (M2). Open: whether a quick-connect session saves its host (`ARCHITECTURE.md` question 27). The choice changes what appears in the sidebar.
+**9. Quick connect.** Quick connect is v0.2 (M2). Settled by `ARCHITECTURE.md` question 27: a target is not saved, so it never appears in the sidebar. A host key trusted for the target is kept for that connection only.
 
 **10. Port forwarding screens.** The sidebar entry is in the mockup with a v0.2 tag, but no screen is specified. Design the list, the rule editor and the running state before M2 starts.
 
