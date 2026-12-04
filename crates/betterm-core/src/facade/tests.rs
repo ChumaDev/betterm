@@ -73,14 +73,25 @@ fn key_input_for(port: u16) -> HostInput {
     }
 }
 
-/// The vault file of `scratch`, opened past the facade, to read the records that the facade wrote.
+/// The vault file of `scratch`, opened past the facade. The facade must not hold the file open: a second handle to the
+/// file is refused, so the caller drops or locks the facade first.
 fn raw_vault(scratch: &Scratch) -> Vault {
     Vault::open(&vault_path(scratch), password(PASSWORD)).expect("the vault file opens")
 }
 
+/// A copy of the vault file of `scratch`, opened past the facade, to read what the facade has written while it stays
+/// open. The copy is a second file, so the facade's handle does not refuse it.
+fn raw_copy(scratch: &Scratch) -> Vault {
+    static COPIES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let index = COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let copy = scratch.path().join(format!("raw-{index}.betterm"));
+    std::fs::copy(vault_path(scratch), &copy).expect("the copy of the vault file");
+    Vault::open(&copy, password(PASSWORD)).expect("the copy opens")
+}
+
 /// The key record that the stored host `host_id` refers to.
 fn key_id_of(scratch: &Scratch, host_id: &str) -> ItemId {
-    let stored = raw_vault(scratch)
+    let stored = raw_copy(scratch)
         .hosts()
         .expect("the hosts decrypt")
         .into_iter()
@@ -476,7 +487,7 @@ fn hosts_share_one_group_record_for_one_exact_name() {
     betterm.add_host(second).expect("stored");
     betterm.add_host(other_case).expect("stored");
 
-    let mut names: Vec<String> = raw_vault(&scratch)
+    let mut names: Vec<String> = raw_copy(&scratch)
         .groups()
         .expect("the groups decrypt")
         .into_iter()
@@ -539,7 +550,7 @@ fn a_key_update_replaces_the_key_record_and_removes_the_old_one() {
         .expect("updated");
     let new_key = key_id_of(&scratch, &updated.id);
     assert_ne!(old_key, new_key, "a key update stores a new key record");
-    let vault = raw_vault(&scratch);
+    let vault = raw_copy(&scratch);
     assert!(
         vault.get_ssh_key(old_key).expect("get").is_none(),
         "the old key record is removed"
@@ -561,7 +572,7 @@ fn an_update_without_a_secret_keeps_the_key_record() {
         .update_host(&view.id, renamed)
         .expect("the key is kept");
     assert_eq!(key_id_of(&scratch, &view.id), key);
-    assert!(raw_vault(&scratch).get_ssh_key(key).expect("get").is_some());
+    assert!(raw_copy(&scratch).get_ssh_key(key).expect("get").is_some());
 }
 
 #[test]
@@ -573,7 +584,7 @@ fn removing_a_key_host_removes_its_key_record() {
         .expect("stored");
     let key = key_id_of(&scratch, &view.id);
     betterm.remove_host(&view.id).expect("the host exists");
-    assert!(raw_vault(&scratch).get_ssh_key(key).expect("get").is_none());
+    assert!(raw_copy(&scratch).get_ssh_key(key).expect("get").is_none());
 }
 
 #[tokio::test]

@@ -26,6 +26,7 @@ impl From<VaultError> for CoreError {
             // it, so the code is a fixed fallback.
             VaultError::InUse => ErrorCode::InvalidInput,
             VaultError::AlreadyExists => ErrorCode::VaultExists,
+            VaultError::Busy => ErrorCode::VaultBusy,
             VaultError::Fork => ErrorCode::VaultFork,
             VaultError::ForkChanged => ErrorCode::ForkChanged,
             VaultError::NotForked | VaultError::HeadNotSeen => ErrorCode::InvalidInput,

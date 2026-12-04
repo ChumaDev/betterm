@@ -40,6 +40,8 @@ export function failureText(t: TranslateFn, code: string, host: string): string 
       return t('error-vault-absent');
     case 'vault-exists':
       return t('error-vault-exists');
+    case 'vault-busy':
+      return t('error-vault-busy');
     case 'wrong-password':
       return t('error-wrong-password');
     case 'recovery-invalid':

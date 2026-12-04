@@ -561,6 +561,7 @@ async fn a_clean_device_joins_with_the_recovery_code_and_pulls_every_record() {
     assert_eq!(pass.records.pulled, 2);
     assert_eq!(b.list_hosts().expect("the vault is open").len(), 2);
 
+    drop(b);
     let reopened = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
     reopened
         .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))
@@ -884,6 +885,7 @@ async fn a_device_restores_in_the_folder_and_its_pass_publishes_a_verified_succe
         .expect("b publishes the successor");
     assert!(pass.header.refused.is_empty(), "the successor verifies");
 
+    drop(b);
     let reopened = Betterm::with_test_vault(scratch_b.path().join("vault.betterm"), test_kdf());
     reopened
         .unlock_vault(SecretString::new(JOINED_PASSWORD.to_owned()))

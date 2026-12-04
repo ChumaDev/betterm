@@ -45,6 +45,12 @@ impl Vault {
         if file::exists(path)? {
             return Err(VaultError::AlreadyExists);
         }
+        // The check is repeated under the lock. Without the lock, another handle could create the vault between the two
+        // checks, and the rename below would replace it.
+        let lock = file::VaultLock::acquire(path)?;
+        if file::exists(path)? {
+            return Err(VaultError::AlreadyExists);
+        }
         validate_kdf_params(&kdf)?;
         let vault_id = VaultId(random_array::<16>()?);
         let salt = random_array::<SALT_LEN>()?;
@@ -90,6 +96,7 @@ impl Vault {
             vault_key,
             records: Vec::new(),
             entries: Vec::new(),
+            _lock: lock,
         };
         Ok((vault, RecoveryCode(code)))
     }

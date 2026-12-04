@@ -83,6 +83,8 @@ pub struct Vault {
     vault_key: VaultKey,
     records: Vec<RecordEnvelope>,
     entries: Vec<Entry>,
+    /// Held while the vault lives, so no other handle writes the file (see `file::lock`).
+    _lock: file::VaultLock,
 }
 
 impl fmt::Debug for Vault {
@@ -146,6 +148,9 @@ impl Vault {
     /// Verifies the header MAC and every record, then builds the index. The caller has already unwrapped
     /// the Vault Key.
     fn load(path: &Path, file: VaultFile, vault_key: VaultKey) -> Result<Self, VaultError> {
+        // The lock comes first: restore and join write the file after `load` returns, and no other handle may write
+        // it in between.
+        let lock = file::VaultLock::acquire(path)?;
         let VaultFile { header, records } = file;
         verify_header(&vault_key, &header, records.len())?;
         let entries = index_records(&vault_key, &header.vault_id, &records)?;
@@ -155,6 +160,7 @@ impl Vault {
             vault_key,
             records,
             entries,
+            _lock: lock,
         };
         vault.settle_identical_forks()?;
         Ok(vault)

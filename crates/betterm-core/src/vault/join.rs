@@ -47,8 +47,11 @@ impl VaultSlot {
         if !path.exists() {
             return Err(CoreError::of(ErrorCode::VaultAbsent));
         }
+        // The code is checked before the open handle is released, so a wrong code keeps an open vault open.
+        Vault::folder_header_of_file(path, &recovery_code).map_err(open_error)?;
         let writer = self.device_writer()?;
         let mut open = locked(&self.open);
+        *open = None;
         *open = Some(
             Vault::restore_with_folder_headers(path, headers, recovery_code, new_password, writer)
                 .map_err(open_error)?,

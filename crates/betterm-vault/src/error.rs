@@ -40,6 +40,10 @@ pub enum VaultError {
     /// A vault already exists at the path. Nothing was written.
     #[error("a vault already exists at this path")]
     AlreadyExists,
+    /// Another open handle holds this vault file, so this one was not opened and nothing was written. Two handles
+    /// would overwrite each other's records, so the second is refused (see `file::lock`).
+    #[error("the vault is open in another handle")]
+    Busy,
     /// The file could not be read or written.
     #[error("file operation failed: {0}")]
     Io(io::ErrorKind),

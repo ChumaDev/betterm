@@ -47,6 +47,7 @@ use crate::codec::{Reader, Writer};
 
 mod disk;
 mod header;
+mod lock;
 mod parse;
 #[cfg(test)]
 mod vectors;
@@ -54,6 +55,7 @@ mod vectors;
 pub(crate) use header::{ATTEMPT_ID_LEN, HeaderState, MAX_PARENTS};
 
 pub(crate) use disk::{exists, read, write_atomic, write_new};
+pub(crate) use lock::VaultLock;
 pub(crate) use parse::{parse, parse_header};
 
 /// Eight-byte magic at the start of every vault file.

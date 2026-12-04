@@ -54,6 +54,9 @@ pub enum ErrorCode {
     VaultAbsent,
     /// A vault already exists at the path, so nothing was created. The detail is always absent.
     VaultExists,
+    /// Another open handle holds the vault file, so this one was not opened and nothing was written. The detail is
+    /// always absent.
+    VaultBusy,
     /// The password does not open the vault. The detail is always absent.
     WrongPassword,
     /// The recovery code is malformed, or it does not open the vault. The detail is always absent.
@@ -93,6 +96,7 @@ impl ErrorCode {
             Self::VaultLocked => "vault-locked",
             Self::VaultAbsent => "vault-absent",
             Self::VaultExists => "vault-exists",
+            Self::VaultBusy => "vault-busy",
             Self::WrongPassword => "wrong-password",
             Self::RecoveryInvalid => "recovery-invalid",
             Self::VaultIntegrity => "vault-integrity",

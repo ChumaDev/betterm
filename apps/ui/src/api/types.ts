@@ -56,6 +56,7 @@ export type CoreErrorCode =
   | 'vault-locked'
   | 'vault-absent'
   | 'vault-exists'
+  | 'vault-busy'
   | 'wrong-password'
   | 'recovery-invalid'
   | 'vault-integrity'

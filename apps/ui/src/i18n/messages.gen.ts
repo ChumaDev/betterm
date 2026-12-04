@@ -85,6 +85,7 @@ export const MESSAGE_IDS = [
   "error-unreachable",
   "error-username-required",
   "error-vault-absent",
+  "error-vault-busy",
   "error-vault-exists",
   "error-vault-fork",
   "error-vault-integrity",
@@ -459,6 +460,7 @@ export interface MessageVariables {
   "error-unreachable": { host: string };
   "error-username-required": Record<never, never>;
   "error-vault-absent": Record<never, never>;
+  "error-vault-busy": Record<never, never>;
   "error-vault-exists": Record<never, never>;
   "error-vault-fork": Record<never, never>;
   "error-vault-integrity": Record<never, never>;

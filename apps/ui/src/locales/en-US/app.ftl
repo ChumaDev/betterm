@@ -448,6 +448,7 @@ error-recovery-code-typing = This recovery code has a typing error. Check each g
 error-vault-locked = The vault is locked. Unlock it to continue.
 error-vault-absent = No vault exists yet. Create one to continue.
 error-vault-exists = A vault already exists. Unlock it instead.
+error-vault-busy = Betterm is already using this vault in another window. Close it there and try again. Nothing was changed.
 error-wrong-password = Could not unlock with this password.
 error-recovery-invalid = That recovery code does not match this vault.
 error-vault-integrity = Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.

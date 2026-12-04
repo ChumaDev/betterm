@@ -8,6 +8,7 @@ All notable changes to Betterm are listed here. The format follows [Keep a Chang
 
 - The host list shows the vault's error when the vault cannot be read, instead of an empty list. A host with two versions that differ shows the fork message, and a banner in the sidebar counts the conflicts. The fork review shows both versions and keeps the one you choose. Choosing a deletion asks for a named confirmation first.
 - Quick connect no longer saves the target to the vault. Its password stays in memory until the connection opens or fails, the target is discarded, or the vault locks. A discard or a lock also cancels a connection that is still connecting, before its password is handed to the SSH layer. When one connection to a staged target opens, the other connections to that target are cancelled. This removes the 0.1.0 limitation where a lock during an attempt could leave the temporary host, with its password, in the vault.
+- Two open handles to one vault file are no longer possible. Before, a second open, restore or join could rewrite the file from its own copy of the records and drop the other handle's writes. The second one is now refused with `vault-busy`, and nothing is written.
 - Quick connect no longer saves a host key you trust for a target to the vault. The key is kept for that connection only (ARCHITECTURE question 27).
 
 ### Known limitations (unreleased)

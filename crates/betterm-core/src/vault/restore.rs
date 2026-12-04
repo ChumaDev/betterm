@@ -27,6 +27,9 @@ impl VaultSlot {
         let published = self.published_header()?;
         self.queue_pending(replaced, &replaced_bytes)?;
         let mut open = locked(&self.open);
+        // The file is about to be replaced, and a second handle to it is refused. The open handle, if any, is released
+        // first. A failure after this point leaves the vault locked.
+        *open = None;
         *open = Some(
             Vault::restore_naming(path, recovery_code, new_password, writer, published)
                 .map_err(open_error)?,
