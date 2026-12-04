@@ -3,8 +3,8 @@
 use super::*;
 
 impl Vault {
-    /// Stores a host. A new id creates the item. An existing id adds a record whose parent is the current
-    /// head. Returns the revision of the new record.
+    /// Stores a host. A new id creates the item. An existing id adds a record whose parents are all the current
+    /// heads. Returns the revision of the new record.
     ///
     /// # Errors
     ///
@@ -43,7 +43,7 @@ impl Vault {
         self.put_item(Item::SshKey(key))
     }
 
-    /// Deletes a host. Writes a tombstone whose parent is the current head. The history stays in the
+    /// Deletes a host. Writes a tombstone whose parents are all the current heads. The history stays in the
     /// file (ADR 0007, Tombstones).
     ///
     /// # Errors
@@ -100,7 +100,7 @@ impl Vault {
         self.remove_item(id, ItemType::SshKey)
     }
 
-    /// Writes a tombstone for the live item `id` of `item_type`, whose parent is the current head.
+    /// Writes a tombstone for the live item `id` of `item_type`, whose parents are all the current heads.
     pub(super) fn remove_item(
         &mut self,
         id: ItemId,
@@ -113,7 +113,7 @@ impl Vault {
             record_id,
             item_id: id,
             item_type,
-            parents: vec![existing.head],
+            parents: existing.heads.clone(),
             revision,
             body: Body::Tombstone,
         };

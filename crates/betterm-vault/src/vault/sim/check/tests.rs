@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use super::super::devices::{Ack, Device, Kind, new_device};
 use super::super::generator::canonical_host;
+use super::super::graph::open_all;
 use super::super::harness::{DEVICES, ITEM_IDS, WRITERS};
+use super::bodies_differ;
 use super::check_fixed_point;
 use super::puts::check_held;
 use crate::vault::tests::{PASSWORD, TestDir, floor, secret};
@@ -104,4 +106,33 @@ fn a_device_with_other_bytes_for_the_acknowledged_put_fails_the_check() {
         message,
         "device 1 holds other bytes for an acknowledged edit"
     );
+}
+
+/// Two puts of the same body are one version, and a put of another body is a different one. The sim scenario reaches
+/// only equal bodies at its fixed point, so this test is the one that tells the two apart.
+#[test]
+fn the_check_tells_equal_bodies_from_different_ones() {
+    let dir = TestDir::new("check-bodies");
+    let mut devices = devices_in(&dir);
+    let item = ITEM_IDS[0];
+    let mut renamed = canonical_host(item);
+    renamed.name = "renamed".to_owned();
+    let mut ids = Vec::new();
+    for host in [canonical_host(item), canonical_host(item), renamed] {
+        devices[0]
+            .vault
+            .put_host(host)
+            .expect("the put is accepted");
+        ids.push(
+            devices[0]
+                .vault
+                .records
+                .last()
+                .expect("the put wrote a record")
+                .record_id,
+        );
+    }
+    let payloads = open_all(&devices[0].vault).expect("the records open");
+    assert!(!bodies_differ(&payloads, &[ids[0], ids[1]]).expect("the bodies compare"));
+    assert!(bodies_differ(&payloads, &[ids[0], ids[2]]).expect("the bodies compare"));
 }

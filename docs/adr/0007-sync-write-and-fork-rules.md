@@ -1,6 +1,6 @@
 # ADR 0007: Sync write and fork rules
 
-Superseded in part by ADR 0011: header selection and the header rollback mark (D3), and the unlock cache (ruling 4B). The manifest rollback mark is removed (ADR 0011, D8), and header file names change (ADR 0011, D10).
+Superseded in part by ADR 0011: header selection and the header rollback mark (D3), and the unlock cache (ruling 4B). Superseded in part by ADR 0012: heads with equal bodies are one version, and no record is written to close them. The rules under Heads, Forks and resolution (equivalent heads) and Tombstones (equal tombstones) are replaced. The manifest rollback mark is removed (ADR 0011, D8), and header file names change (ADR 0011, D10).
 
 Status: Accepted by the maintainer, 2026-11-27. No external cryptographic review was done, by the maintainer's decision. Implementation gates: known-answer vectors for every primitive (M1), and no protocol code for sync until the model in models/protocol passes every invariant (open details 32 to 34 of ADR 0007).
 

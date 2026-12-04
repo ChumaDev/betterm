@@ -253,13 +253,6 @@ enum Action {
         id: usize,
         parents: Mask,
     },
-    /// A resolution of heads with identical bodies, which needs no user choice.
-    AutoResolve {
-        dev: usize,
-        body: u8,
-        id: usize,
-        parents: Mask,
-    },
     /// R1: device `dev` re-encrypts its own record `source` under its selected header.
     /// `id` is the index of the new record. The id is fresh (ADR 0007, line 44).
     Reencrypt {
@@ -327,17 +320,6 @@ impl fmt::Display for Action {
             } => write!(
                 f,
                 "{} resolves the fork: writes r{id} with body {body}, parents {}",
-                DEVICE_NAMES[dev],
-                id_list(parents, "r")
-            ),
-            Action::AutoResolve {
-                dev,
-                body,
-                id,
-                parents,
-            } => write!(
-                f,
-                "{} resolves identical heads automatically: writes r{id} with body {body}, parents {}",
                 DEVICE_NAMES[dev],
                 id_list(parents, "r")
             ),
@@ -433,12 +415,6 @@ impl State {
         &self.headers[..self.header_total()]
     }
 
-    /// The selected header of a device (ADR 0011, D3 and the fork rule B). A visible header is a
-    /// leaf when no visible header names it as its parent. The selected header is the leaf at the
-    /// highest key epoch with the highest writer identifier. The other leaves at that epoch are
-    /// losing headers: they are archived for the user, and they are not selected. Only the visible
-    /// files decide, so two devices that see the same files select the same header. No revision
-    /// number is read.
     /// The usable headers of a device, as a mask over header slots. A header is usable when it is visible and every
     /// header it names is usable too, so a header whose ancestor is missing waits, as a record does (ADR 0007, PENDING).
     /// A parent always has a lower slot than its child, so one pass in slot order decides every header.
@@ -480,6 +456,12 @@ impl State {
         })
     }
 
+    /// The selected header of a device (ADR 0011, D3 and the fork rule B). A visible header is a
+    /// leaf when no visible header names it as its parent. The selected header is the leaf at the
+    /// highest key epoch with the highest writer identifier. The other leaves at that epoch are
+    /// losing headers: they are archived for the user, and they are not selected. Only the visible
+    /// files decide, so two devices that see the same files select the same header. No revision
+    /// number is read.
     fn selected(&self, dev: usize) -> Option<usize> {
         let n = self.header_total();
         let leaves = self.leaves(dev);
@@ -751,16 +733,11 @@ impl Model for Protocol {
                 }
             }
 
+            // Heads with equal bodies are one version and need no record (ADR 0012). Only heads with different bodies
+            // are offered a resolution, which the user chooses.
             if head_ids.len() >= 2 && device.resolutions < MAX_RESOLUTIONS && room {
                 let first = s.records[head_ids[0]].body;
-                if head_ids.iter().all(|&i| s.records[i].body == first) {
-                    out.push(Action::AutoResolve {
-                        dev,
-                        body: first,
-                        id: records,
-                        parents: heads,
-                    });
-                } else {
+                if head_ids.iter().any(|&i| s.records[i].body != first) {
                     for body in 0..2u8 {
                         out.push(Action::Resolve {
                             dev,
@@ -880,12 +857,6 @@ impl Model for Protocol {
                 s.devices[dev].edits += 1;
             }
             Action::Resolve {
-                dev,
-                body,
-                id,
-                parents,
-            }
-            | Action::AutoResolve {
                 dev,
                 body,
                 id,

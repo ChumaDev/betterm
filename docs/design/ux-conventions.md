@@ -26,7 +26,7 @@ A control with no label is Planned for the milestone of its screen (the opening 
 | The menu will hold New host, Import hosts and New group. | Planned (M1). |
 | Hosts are listed under their group names, and ungrouped hosts come last. A group is set by name in the host dialog. | Implemented (SSH slice). |
 | A search field above the list filters hosts as the user types. It matches name, address, user, group and tags. Esc clears it. | Implemented (SSH slice). |
-| Quick connect will connect to an address typed on the spot, as user@host:port, without saving a host. It will be reachable from the palette and from the hosts context menu. | Planned (M2). |
+| Quick connect will connect to an address typed on the spot, as user@host:port, without saving a host. It is reachable from the palette, the host row menu and the tab menu. | Implemented (M1, local vault). |
 | Each host row will have a context menu with the host's actions. | Planned (M1). |
 
 ### Tab bar (DESIGN.md 5.9)
@@ -88,7 +88,7 @@ The first rows are the conventions, with Mod written out for each platform. The 
 | Sidebar show or hide | Ctrl Shift B | Cmd Shift B | Ctrl Shift B: Implemented (SSH slice). Cmd Shift B: Planned (M1). |
 | Settings | Ctrl , | Cmd , | Ctrl ,: Implemented (SSH slice), opens the Settings placeholder. Cmd ,: Planned (M1). |
 | Lock vault | Ctrl Shift L | Cmd Shift L | Planned (M1). |
-| Quick connect | Ctrl Shift O | Cmd Shift O | Planned (M2). |
+| Quick connect | Ctrl Shift O | Cmd Shift O | Planned (M4, with the palette polish). |
 | Snippet runner | Ctrl Shift S | Cmd Shift S | Planned (M2). |
 | Move focus between regions | F6, Shift F6 | F6, Shift F6 | Planned (M1). |
 | Close palette or dialog | Esc | Esc | Implemented (SSH slice). |

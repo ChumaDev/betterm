@@ -1,6 +1,7 @@
 //! Opening a record and building the index: the heads of each item, and the checks on parents (ADR 0007).
 
 use super::*;
+use crate::codec::body_bytes;
 
 /// Opens and checks one record: the AEAD tag under the record AAD, the payload, and the repeated fields.
 pub(super) fn open_record(
@@ -28,9 +29,9 @@ pub(super) fn open_record(
 /// Builds the item index from the records. Every record is opened here, so a bad record fails the open.
 ///
 /// An item may have one head, or several. A head is a record that no other record of the same item lists as a
-/// parent. More than one head is a fork: the item is kept and marked `forked`. Every parent must be a record of
-/// the same item, listed once and in byte order. A file that breaks that rule is an integrity error (ADR 0007,
-/// Record format and Forks and resolution).
+/// parent. Heads whose bodies differ are a fork: the item is kept and marked `forked`. Heads whose bodies are equal are
+/// one version, and the item is not marked (ADR 0012). Every parent must be a record of the same item, listed once and in
+/// byte order. A file that breaks that rule is an integrity error (ADR 0007, Record format; ADR 0012).
 pub(super) fn index_records(
     vault_key: &VaultKey,
     vault_id: &VaultId,
@@ -97,10 +98,24 @@ pub(super) fn index_records(
             live: heads
                 .iter()
                 .any(|&index| matches!(payloads[index].body, Body::Item(_))),
-            forked: heads.len() > 1,
+            forked: bodies_differ(&heads.iter().map(|&i| &payloads[i]).collect::<Vec<_>>())?,
         });
     }
     Ok(entries)
+}
+
+/// Whether the heads hold different canonical bodies. Fewer than two heads, or equal bodies, is not a fork (ADR 0012).
+fn bodies_differ(heads: &[&Payload]) -> Result<bool, VaultError> {
+    let Some((first, rest)) = heads.split_first() else {
+        return Ok(false);
+    };
+    let reference = body_bytes(first)?;
+    for payload in rest {
+        if body_bytes(payload)?.as_slice() != reference.as_slice() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// A record's parents are its own item's records, never the record itself, sorted and without repeats.

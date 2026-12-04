@@ -47,7 +47,7 @@ impl Vault {
     /// Accepts a batch of records, in the order given, and returns the outcome of each one. A record is verified under this
     /// vault's key and checked against the records held and the ones accepted earlier in the batch. The index is rebuilt
     /// and the file is written once, after the whole batch, and only when a record was accepted. The memory changes after
-    /// the write. Forks are kept, not resolved, except identical ones, which settle as the open path settles them.
+    /// the write. A fork is kept, not resolved: heads with equal bodies are one version and need no record (ADR 0012).
     ///
     /// A record that fails does not stop the others. The outcome of each record is its own `Result`.
     ///
@@ -91,7 +91,6 @@ impl Vault {
         self.header = header;
         self.records = records;
         self.entries = entries;
-        self.settle_identical_forks()?;
         Ok(outcomes)
     }
 

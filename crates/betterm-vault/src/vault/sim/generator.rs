@@ -56,7 +56,7 @@ pub(super) fn random_host(rng: &mut Rng, id: ItemId) -> Host {
     }
 }
 
-/// The same host on every device. Concurrent puts of it are forks with identical bodies, which settle on accept.
+/// The same host on every device. Concurrent puts of it leave equal heads, which are one version (ADR 0012).
 pub(super) fn canonical_host(id: ItemId) -> Host {
     Host {
         id,

@@ -1,16 +1,16 @@
 //! Head detection and fork resolution (ADR 0007).
 //!
 //! A head is a verified current-epoch record that no other verified current-epoch record lists as a
-//! parent. More than one head for one item is a fork. The user picks a body or a combined body, and
-//! the resolution is one new record whose parents are all the heads. No record is dropped.
+//! parent. More than one head for one item is a candidate fork. Heads with equal bodies are one version
+//! and need no record (ADR 0012). Heads with different bodies are a fork: the user picks a body, and the
+//! resolution is one new record whose parents are all the heads. No record is dropped.
 //!
 //! The function takes verified payloads, not envelopes. The item id is inside the encrypted payload
 //! (ADR 0007, Record format), so only a decrypted payload says which item a record belongs to.
 //!
 //! Done in M1: `heads` and its property tests (`merge/tests.rs`, run with the `merge` filter). The index
-//! keeps every head of an item and marks a fork (`vault/index.rs`), and an identical-body fork is settled
-//! with one resolution record on open (`vault/settle.rs`). Not yet done: the user's choice of a body for a
-//! fork with different bodies (ARCHITECTURE 13).
+//! keeps every head of an item and marks a fork when the bodies differ (`vault/index.rs`). The user's choice
+//! of a body for a fork is `vault/fork_review.rs`. Heads with equal bodies are never resolved by a record.
 
 use std::collections::HashSet;
 

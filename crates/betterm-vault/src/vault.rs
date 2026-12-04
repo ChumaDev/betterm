@@ -7,9 +7,9 @@
 //!
 //! Known gaps in this pass, all Planned in the ADRs: the file holds no manifest and no high-water mark,
 //! so dropping whole records or rolling the file back is not detected here (ADR 0007, Manifest and
-//! High-water marks); key rotation is not implemented (key epoch 0 only). A fork whose heads hold equal
-//! bodies is settled on open (`vault/settle.rs`). A fork whose bodies differ is shown by its heads, and the
-//! user's choice of a body closes it (`vault/fork_review.rs`).
+//! High-water marks); key rotation is not implemented (key epoch 0 only). Heads with equal bodies are one
+//! version and write nothing (ADR 0012). A fork whose bodies differ is shown by its heads, and the user's
+//! choice of a body closes it (`vault/fork_review.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -67,8 +67,8 @@ struct Entry {
     head_index: usize,
     /// Every head of the item, sorted by `record_id`. A manifest lists these (ADR 0007, Manifest).
     heads: Vec<RecordId>,
-    /// True when the item has more than one head with different bodies. Reads and writes of a forked item fail
-    /// with `VaultError::Fork` until the user resolves it (ADR 0007). Identical-body forks are settled on open.
+    /// True when the item has more than one head and their bodies differ. Reads and writes of a forked item fail
+    /// with `VaultError::Fork` until the user resolves it (ADR 0007). Heads with equal bodies are not a fork (ADR 0012).
     forked: bool,
     /// The revision of the head. Reported to the caller; no decision reads it (CLAUDE.md rule 12).
     revision: u64,
@@ -111,7 +111,6 @@ mod lifecycle;
 mod queries;
 mod records;
 mod restore;
-mod settle;
 mod slots;
 
 use self::index::{index_records, open_record};
@@ -154,7 +153,7 @@ impl Vault {
         let VaultFile { header, records } = file;
         verify_header(&vault_key, &header, records.len())?;
         let entries = index_records(&vault_key, &header.vault_id, &records)?;
-        let mut vault = Self {
+        let vault = Self {
             path: path.to_owned(),
             header,
             vault_key,
@@ -162,7 +161,6 @@ impl Vault {
             entries,
             _lock: lock,
         };
-        vault.settle_identical_forks()?;
         Ok(vault)
     }
 }

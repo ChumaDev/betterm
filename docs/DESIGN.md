@@ -57,7 +57,7 @@ Each screen or state named in sections 3 to 8 is either drawn in `docs/design/mo
 | Session tabs, states, basic SFTP | v0.1 (M1) | 5.9, 5.10 |
 | Folder sync and conflict review | v0.1 (M1) | 5.14 |
 | Command palette | Shell in v0.1 (M1), polish in M4 | 5.11 |
-| Quick connect | v0.2 (M2) | 5.1, 6; open question 9 |
+| Quick connect | v0.1 (M1) | 5.1, 6; open question 9 |
 | Snippet runner | v0.2 (M2) | 5.12 |
 | Port forwarding | v0.2 (M2) | Sidebar entry only; open question 10 |
 | Server sync, OPAQUE account login, server Docker image | v0.2 (M2) | Open question 11 |
@@ -66,7 +66,7 @@ Each screen or state named in sections 3 to 8 is either drawn in `docs/design/mo
 
 **v0.1 scope (M1).** A desktop app with a local vault; hosts and groups; identities and keys; SSH terminal with tabs; known hosts; basic SFTP; folder sync; the recovery code, shown once, replaceable by rotation, and usable to restore a folder vault. The sidebar has four entries: Hosts, Keychain, Known hosts and Settings.
 
-**v0.2 items (M2).** Snippets, port forwarding, quick connect, server sync with OPAQUE login and the `betterm-server` Docker image, and restore of a server account with the recovery code on a clean profile. None of these is in the v0.1 build. The mockup marks them with a "v0.2" tag wherever they appear as text: the sidebar, the tab bar and the palette. Icon-only controls, such as the snippet button in the terminal toolbar, carry the marker in their tooltip.
+**v0.2 items (M2).** Snippets, port forwarding, server sync with OPAQUE login and the `betterm-server` Docker image, and restore of a server account with the recovery code on a clean profile. None of these is in the v0.1 build. The mockup marks them with a "v0.2" tag wherever they appear as text: the sidebar, the tab bar and the palette. Icon-only controls, such as the snippet button in the terminal toolbar, carry the marker in their tooltip.
 
 **Not in v0.1.** The v0.2 items above, Android (M3), iOS, Mosh, dual-pane SFTP (M4), team vaults, SSO, autocomplete and plugins. Team vaults are designed later and are not built.
 
@@ -112,7 +112,7 @@ Rules for every screen: say what is happening in plain words. Errors state what 
 
 ### 5.1 First run and empty states
 - **No vault.** A centered panel with primary "Create vault". It also offers "Restore with recovery code" (ghost): for a folder vault in v0.1 (M1), for a server account in v0.2 (M2). Text: "Betterm keeps your hosts and keys in an encrypted vault on this device."
-- **No hosts.** Sidebar section reads "No hosts yet." with "New host" (primary). In v0.2 "Quick connect" (ghost) joins it. A search with no matches reads "No hosts match "db"." with "Clear search".
+- **No hosts.** Sidebar section reads "No hosts yet." with "New host" (primary). A search with no matches reads "No hosts match "db"." with "Clear search".
 - **Other empty lists** (keychain, known hosts, and snippets in v0.2) show one sentence about what the list holds and one action. Known hosts: "Betterm saves a host key here the first time you trust it." The screen shows this sentence with the heading "No known hosts yet", and its action is the sidebar's "Known hosts" entry, not a button.
 
 ### 5.2 Create vault (three steps, "Step 1 of 3")
@@ -221,7 +221,7 @@ Status: Implemented (M1, local vault) for the table, the reset and the remove. T
 - Settings > Sync: folder path chosen with the native dialog, "Last synced 2 min ago", "Sync now" (ghost). Folder sync supports Syncthing, iCloud Drive, Dropbox or git folders (`ARCHITECTURE.md` section 5.4). The folder holds only encrypted records, headers and manifests.
 - Banner at the top of the sidebar, warning.subtle: "2 conflicts need review" with "Review". It stays until every conflict is resolved.
 - A head is a verified current-epoch record that no other verified current-epoch record lists as a parent. The current epoch is the key epoch in the header (ADR 0006). A conflict is an item with more than one head, which happens when two devices edit the same version. Conflict review shows each version side by side, with changed fields highlighted. Each version has "Use this version". "Edit and combine" opens a field editor, pre-filled from the versions, for a merged value. Either choice writes one resolution record. Nothing is copied: the item count does not change, and every replaced version stays in the item's history.
-- Versions with identical content resolve automatically and never prompt. They appear only in history.
+- Versions with identical content are one version: they never prompt, and no record is written for them (ADR 0012).
 - A host deleted on one device and edited on another shows "Deleted on another device" with "Keep edited" and "Delete". "Delete" is danger outline and needs a named confirmation. Both are explicit choices, and neither wins silently. v0.1 has no Restore action for this case (Planned, M1; `ARCHITECTURE.md` section 5.4).
 - Records that fail verification (failed decryption, mismatched fields, or a record ID with different bytes) are not shown as conflicts. Betterm keeps them, excludes them from the item, lists them in the sync log with a count, and continues syncing.
 - Rollback: detected by key epoch only (ADR 0011, D8). A folder with an older key epoch is not applied. A same-epoch older state is not detected in v0.1, so v0.1 has no 'Keep newer state' or 'Accept older state' screen. Nothing from it is applied.
@@ -258,7 +258,7 @@ Linux and Windows first, macOS second. On macOS, application commands use Cmd. T
 | Close tab | Ctrl Shift W | Cmd W |
 | Next, previous tab | Ctrl Tab, Ctrl Shift Tab | Ctrl Tab, Ctrl Shift Tab |
 | Go to tab 1 to 9 | Ctrl 1 to 9 | Cmd 1 to 9 |
-| Quick connect (v0.2) | Ctrl Shift O | Cmd Shift O |
+| Quick connect, no shortcut yet (palette, host row menu, tab menu) | Ctrl Shift O (Planned) | Cmd Shift O (Planned) |
 | Reconnect tab | Ctrl Shift R | Cmd Shift R |
 | Snippet runner (v0.2) | Ctrl Shift S | Cmd Shift S |
 | Find in scrollback | Ctrl Shift F | Cmd F |
@@ -356,7 +356,7 @@ Question numbers stay stable because `ARCHITECTURE.md` cites questions 3 and 12.
 
 **8. Light theme in v0.1.** Tokens are complete for both themes. Screens were reviewed in dark only.
 
-**9. Quick connect.** Quick connect is v0.2 (M2). Settled by `ARCHITECTURE.md` question 27: a target is not saved, so it never appears in the sidebar. A host key trusted for the target is kept for that connection only.
+**9. Quick connect.** Quick connect is Implemented (M1, local vault). Settled by `ARCHITECTURE.md` question 27: a target is not saved, so it never appears in the sidebar. A host key trusted for the target is kept for that connection only.
 
 **10. Port forwarding screens.** The sidebar entry is in the mockup with a v0.2 tag, but no screen is specified. Design the list, the rule editor and the running state before M2 starts.
 
@@ -368,7 +368,7 @@ Question numbers stay stable because `ARCHITECTURE.md` cites questions 3 and 12.
 
 The layout and keyboard conventions for the desktop window, with their status and screen, are in `docs/design/ux-conventions.md`, which also holds the shortcut table for Mod (Cmd on macOS, Ctrl elsewhere). This section summarizes the window regions. Labels follow rule 15 of the root rules file. The opening status line of this document says no screen is implemented yet. The labels below mark the desktop shell as Implemented (SSH slice), so that status line needs an update when the maintainer agrees.
 
-- **Hosts area (5.1).** The search field, the group listing and the group names are Implemented (SSH slice). The labelled New host button with its chevron menu (New host, Import hosts, New group) is Planned (M1). Quick connect, in the palette and the hosts context menu, is Planned (M2).
+- **Hosts area (5.1).** The search field, the group listing and the group names are Implemented (SSH slice). The labelled New host button with its chevron menu (New host, Import hosts, New group) is Planned (M1). Quick connect, in the palette, the host row menu and the tab menu, is Implemented (M1, local vault).
 - **Tab bar (5.9).** Tabs with a status dot, a close control and an activity dot are Implemented (SSH slice). A host picker on the plus control is Planned (M1). Today the plus control opens the palette.
 - **Terminal header (4).** The address is Implemented (SSH slice). The host name in the header is Planned (M1). The search icon and the SFTP panel toggle are Planned (M2). The more menu is Planned (M1).
 - **Status bar (4).** The connection state and the session time are Implemented (SSH slice). Encoding and terminal size are Planned (M1). Latency is Planned (M2).

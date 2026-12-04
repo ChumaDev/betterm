@@ -589,8 +589,10 @@ fn a_fork_with_different_bodies_opens_and_blocks_reads_and_writes() {
 }
 
 #[test]
-fn identical_bodies_in_a_fork_resolve_on_open_with_one_record() {
-    let dir = TestDir::new("fork-settle");
+fn identical_heads_are_one_version_and_opening_writes_nothing() {
+    // ADR 0012: two heads with equal bodies are one version. Opening the file writes nothing, and the next edit names
+    // both heads as its parents, so the file holds one head for the item again.
+    let dir = TestDir::new("fork-identical-open");
     let path = dir.vault_path();
     let (mut vault, _code) =
         Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
@@ -603,36 +605,18 @@ fn identical_bodies_in_a_fork_resolve_on_open_with_one_record() {
     let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
     records.push(&forked);
     let bytes = sealed_file(&vault, &records);
-    fs::write(&path, &bytes).expect("write the forked file");
+    fs::write(&path, &bytes).expect("write the file with two equal heads");
 
     drop(vault);
-    let reopened = load_bytes(&path, &bytes, &key).expect("an identical-body fork opens");
-    drop(reopened);
-    let settled = fs::read(&path).expect("read");
-    let on_disk = file::parse(&settled).expect("parse");
-    assert_eq!(
-        on_disk.records.len(),
-        3,
-        "one resolution record is appended"
-    );
-    let resolution = &on_disk.records[2];
-    let mut expected_parents = vec![root_id, RecordId([0xF0; 16])];
-    expected_parents.sort_by_key(|id| id.0);
-    assert_eq!(
-        resolution.parents, expected_parents,
-        "the resolution lists every head"
-    );
-    assert_eq!(
-        resolution.revision, 2,
-        "the resolution is one revision above the heads"
-    );
-
-    // A settled vault opens without writing, and the item accepts an edit again.
-    let mut again = Vault::open(&path, secret(PASSWORD)).expect("the settled vault opens");
+    let mut again = load_bytes(&path, &bytes, &key).expect("equal heads open");
     assert_eq!(
         fs::read(&path).expect("read"),
-        settled,
-        "a settled vault opens without writing"
+        bytes,
+        "opening writes nothing"
+    );
+    assert!(
+        again.forked_items().is_empty(),
+        "equal heads are not a fork"
     );
     assert_eq!(
         again
@@ -641,15 +625,30 @@ fn identical_bodies_in_a_fork_resolve_on_open_with_one_record() {
             .port,
         22
     );
+    assert_eq!(
+        again.fork_heads(ItemId([5; 16])).err(),
+        Some(VaultError::NotForked)
+    );
+
     again
         .put_host(host_with(5, 25))
-        .expect("the item is no longer forked");
+        .expect("the next edit closes both heads");
+    let on_disk = file::parse(&fs::read(&path).expect("read")).expect("parse");
+    assert_eq!(on_disk.records.len(), 3, "the edit adds one record");
+    let mut expected_parents = vec![root_id, RecordId([0xF0; 16])];
+    expected_parents.sort_by_key(|id| id.0);
+    assert_eq!(
+        on_disk.records.last().expect("the edit").parents,
+        expected_parents,
+        "the edit names every head"
+    );
 }
 
 #[test]
-fn settling_a_fork_follows_its_definition_for_each_shape() {
-    // Forks of 2 to 4 heads, with equal bodies (even cases) and different bodies (odd cases). The file holds only
-    // the heads, so every case has the same header and Vault Key and needs no Argon2id run.
+fn heads_follow_the_definition_of_a_fork_for_each_shape() {
+    // Forks of 2 to 4 heads, with equal bodies (even cases) and different bodies (odd cases). Equal heads are one version,
+    // and different bodies are a fork. Neither is written on open (ADR 0012). The file holds only the heads, so every case
+    // has the same header and Vault Key and needs no Argon2id run.
     let dir = TestDir::new("fork-shapes");
     let path = dir.vault_path();
     let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
@@ -673,24 +672,20 @@ fn settling_a_fork_follows_its_definition_for_each_shape() {
         let case_path = dir.other_path(&format!("case-{case}.bmv"));
         fs::write(&case_path, &bytes).expect("write the case file");
 
-        let opened = load_bytes(&case_path, &bytes, &key).expect("the fork opens");
+        let opened = load_bytes(&case_path, &bytes, &key).expect("the heads open");
         let on_disk = file::parse(&fs::read(&case_path).expect("read")).expect("parse");
-        let mut heads: Vec<RecordId> = roots.iter().map(|root| root.record_id).collect();
-        heads.sort_by_key(|id| id.0);
+        assert_eq!(
+            on_disk.records.len(),
+            usize::from(count),
+            "case {case}: opening writes nothing"
+        );
         if identical {
-            assert_eq!(on_disk.records.len(), usize::from(count) + 1, "case {case}");
-            assert_eq!(
-                on_disk.records.last().expect("the resolution").parents,
-                heads,
-                "case {case}"
+            assert!(
+                opened.forked_items().is_empty(),
+                "case {case}: equal heads are one version"
             );
             assert!(opened.get_host(ItemId([5; 16])).is_ok(), "case {case}");
         } else {
-            assert_eq!(
-                on_disk.records.len(),
-                usize::from(count),
-                "case {case}: a fork with different bodies writes nothing"
-            );
             assert_eq!(
                 opened.get_host(ItemId([5; 16])).err(),
                 Some(VaultError::Fork),
@@ -2407,12 +2402,13 @@ fn a_tombstone_chosen_head_deletes_the_item() {
 }
 
 #[test]
-fn an_identical_body_fork_is_settled_and_the_fork_calls_leave_it_alone() {
+fn equal_heads_of_one_item_are_not_a_fork_beside_a_real_one() {
+    // Item 5 has two heads with equal bodies, which are one version. Item 6 has two heads with different bodies, which
+    // are a fork. Opening writes nothing, and the fork calls refuse the item that is not a fork.
     let dir = TestDir::new("fork-identical-other");
     let path = dir.vault_path();
     let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
     let key = copy_key(&vault.vault_key);
-    // Item 5 has two heads with equal bodies, and item 6 has two heads with different bodies.
     let bytes = write_with(
         &vault,
         &path,
@@ -2425,12 +2421,12 @@ fn an_identical_body_fork_is_settled_and_the_fork_calls_leave_it_alone() {
     );
     drop(vault);
     let mut vault = load_bytes(&path, &bytes, &key).expect("the file opens");
-    let settled_file = fs::read(&path).expect("read");
     assert_eq!(
-        vault.records.len(),
-        5,
-        "the identical fork settles with one record on open"
+        fs::read(&path).expect("read"),
+        bytes,
+        "opening writes nothing"
     );
+    assert_eq!(vault.records.len(), 4, "no record is added on open");
     assert_eq!(
         vault.forked_items(),
         vec![ForkedItem {
@@ -2439,14 +2435,11 @@ fn an_identical_body_fork_is_settled_and_the_fork_calls_leave_it_alone() {
         }],
         "only the item with different bodies is forked"
     );
-
-    // A settled item has one head now, so a choice made from the old two heads is stale.
-    let settled_head = vault
-        .entries
-        .iter()
-        .find(|entry| entry.item_id == ItemId([5; 16]))
-        .expect("item 5")
-        .head;
+    assert_eq!(
+        vault.fork_heads(ItemId([5; 16])).err(),
+        Some(VaultError::NotForked),
+        "equal heads have no fork to choose from"
+    );
     assert_eq!(
         vault
             .resolve_fork(
@@ -2455,35 +2448,13 @@ fn an_identical_body_fork_is_settled_and_the_fork_calls_leave_it_alone() {
                 RecordId([0xA1; 16]),
             )
             .err(),
-        Some(VaultError::ForkChanged)
+        Some(VaultError::NotForked)
     );
     assert_eq!(
-        vault
-            .resolve_fork(ItemId([5; 16]), &[settled_head], settled_head)
-            .err(),
-        Some(VaultError::NotForked),
-        "a settled item has no fork to choose from"
+        fs::read(&path).expect("read"),
+        bytes,
+        "the refused choice writes nothing"
     );
-    assert_eq!(fs::read(&path).expect("read"), settled_file);
-    let before = vault.record_bytes().expect("records");
-
-    // Resolving item 6 writes one record, and leaves item 5's records as they were.
-    let heads6 = vault.fork_heads(ItemId([6; 16])).expect("forked");
-    let seen6: Vec<RecordId> = heads6.iter().map(|head| head.record_id).collect();
-    let chosen6 = heads6
-        .iter()
-        .find(|head| port_of(head) == 23)
-        .expect("the head on port 23")
-        .record_id;
-    vault
-        .resolve_fork(ItemId([6; 16]), &seen6, chosen6)
-        .expect("item 6 resolves");
-    let after = vault.record_bytes().expect("records");
-    assert_eq!(after.len(), before.len() + 1);
-    assert_eq!(&after[..before.len()], before.as_slice());
-    assert!(vault.forked_items().is_empty());
-    assert_eq!(vault.get_host(ItemId([5; 16])).expect("reads").port, 22);
-    assert_eq!(vault.get_host(ItemId([6; 16])).expect("reads").port, 23);
 }
 
 #[test]
@@ -2700,4 +2671,41 @@ fn the_lock_is_released_when_the_vault_is_locked_and_the_lock_file_stays() {
     let again = Vault::open(&path, secret(PASSWORD)).expect("open after lock");
     again.lock();
     assert!(path.with_file_name(".vault.bmv.lock").exists());
+}
+
+#[test]
+fn a_fork_is_marked_exactly_when_the_heads_hold_different_bodies() {
+    // A seeded property of the index (ADR 0012, CLAUDE.md rule 3): for every set of heads of one item, the item is
+    // marked forked exactly when two heads hold different bodies. Each case is a file with only the heads, so no
+    // Argon2id run is needed.
+    let dir = TestDir::new("fork-property");
+    let (vault, _code) =
+        Vault::create_with_kdf(&dir.vault_path(), secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    for case in 0..128_u64 {
+        let mut rng = Rng(case + 1);
+        let count = 2 + rng.below(3);
+        let choices = 1 + rng.below(3);
+        let mut drawn: Vec<u16> = Vec::new();
+        let roots: Vec<Payload> = (0..count)
+            .map(|_| {
+                let port = 22 + u16::try_from(rng.below(choices)).expect("small");
+                drawn.push(port);
+                root_of(5, RecordId(rng.bytes::<16>()), port)
+            })
+            .collect();
+        let mut ports = drawn;
+        ports.sort_unstable();
+        ports.dedup();
+        let case_path = dir.other_path(&format!("property-{case}.bmv"));
+        let bytes = write_with(&vault, &case_path, &roots);
+
+        let opened = load_bytes(&case_path, &bytes, &key).expect("the heads open");
+        assert_eq!(
+            !opened.forked_items().is_empty(),
+            ports.len() > 1,
+            "case {case}: {count} heads with {} distinct bodies",
+            ports.len()
+        );
+    }
 }

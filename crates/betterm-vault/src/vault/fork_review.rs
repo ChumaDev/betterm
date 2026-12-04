@@ -1,6 +1,6 @@
 //! Choosing a version of a fork (ADR 0007, Forks and resolution). The user sees the heads of a forked item, picks the
-//! body of one of them, and one resolution record closes the fork. The record is written by `write_resolution`, the
-//! same path that settles an identical-body fork on open.
+//! body of one of them, and one resolution record closes the fork. Heads with equal bodies are not a fork and are never
+//! resolved (ADR 0012).
 //!
 //! A resolution checks the heads the user was shown against the heads the item has now. A fork that changed since
 //! then is refused, and nothing is written. No revision number is read to decide anything (CLAUDE.md rule 12).
@@ -107,6 +107,47 @@ impl Vault {
             .ok_or(VaultError::HeadNotSeen)?;
         let refs: Vec<&Payload> = heads.iter().collect();
         self.write_resolution(chosen, &refs)
+    }
+
+    /// Writes the record that closes a fork with different bodies (ADR 0007, Forks and resolution). Its body is a copy of
+    /// `chosen`'s body, its parents are all of `heads` in byte order, and its revision is one more than the largest revision
+    /// of `heads`. It is sealed and committed like any record, so the item has one head after the write.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the seal or of the write. Nothing changes on error.
+    pub(super) fn write_resolution(
+        &mut self,
+        chosen: &Payload,
+        heads: &[&Payload],
+    ) -> Result<(), VaultError> {
+        let mut parents: Vec<RecordId> = heads.iter().map(|payload| payload.record_id).collect();
+        parents.sort_by_key(|id| id.0);
+        let revision = heads
+            .iter()
+            .map(|payload| payload.revision)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(VaultError::Format)?;
+        // The body is copied through the codec, because a payload is not Clone (CLAUDE.md rule 11).
+        let mut resolved = decode_payload(encode_payload(chosen)?.as_slice())?;
+        resolved.record_id = RecordId(random_array::<16>()?);
+        resolved.parents = parents;
+        resolved.revision = revision;
+
+        let envelope = self.seal_payload(&resolved)?;
+        let entry = Entry {
+            item_id: resolved.item_id,
+            item_type: resolved.item_type,
+            head: resolved.record_id,
+            heads: vec![resolved.record_id],
+            head_index: self.records.len(),
+            revision,
+            live: matches!(resolved.body, Body::Item(_)),
+            forked: false,
+        };
+        self.commit(envelope, entry)
     }
 
     /// The index entry of an item.

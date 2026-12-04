@@ -43,7 +43,7 @@ pub(super) struct Coverage {
     pub(super) puts_checked: usize,
     pub(super) removals_checked: usize,
     pub(super) resolutions_checked: usize,
-    pub(super) settles: usize,
+    pub(super) equal_heads: usize,
 }
 
 impl Coverage {
@@ -51,7 +51,7 @@ impl Coverage {
         self.puts_checked += checked.puts;
         self.removals_checked += checked.removals;
         self.resolutions_checked += checked.resolutions;
-        self.settles += checked.settles;
+        self.equal_heads += checked.equal_heads;
     }
 
     pub(super) fn assert_exercised(&self) {
@@ -59,7 +59,7 @@ impl Coverage {
             ("withheld deliveries", self.withheld),
             ("duplicated deliveries", self.duplicated),
             ("pending deliveries", self.pending),
-            ("settled identical forks", self.settles),
+            ("items with equal heads", self.equal_heads),
             ("steps with a fork", self.fork_steps),
             ("resolutions", self.resolves),
             ("removals checked", self.removals_checked),

@@ -9,7 +9,7 @@ impl Vault {
         let (parents, revision) = match self.entries.iter().find(|entry| entry.item_id == item_id) {
             Some(existing) if existing.forked => return Err(VaultError::Fork),
             Some(existing) if existing.item_type == item_type => (
-                vec![existing.head],
+                existing.heads.clone(),
                 existing.revision.checked_add(1).ok_or(VaultError::Format)?,
             ),
             Some(_) => return Err(VaultError::AlreadyExists),
