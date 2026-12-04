@@ -7,9 +7,9 @@
 //!
 //! Known gaps in this pass, all Planned in the ADRs: the file holds no manifest and no high-water mark,
 //! so dropping whole records or rolling the file back is not detected here (ADR 0007, Manifest and
-//! High-water marks); a fork whose bodies differ stays open, because the user's choice of a body is not
-//! built (ADR 0007, Forks and resolution); key rotation is not implemented (key epoch 0 only). A fork whose
-//! heads hold equal bodies is settled on open (`vault/settle.rs`).
+//! High-water marks); key rotation is not implemented (key epoch 0 only). A fork whose heads hold equal
+//! bodies is settled on open (`vault/settle.rs`). A fork whose bodies differ is shown by its heads, and the
+//! user's choice of a body closes it (`vault/fork_review.rs`).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -96,10 +96,12 @@ impl fmt::Debug for Vault {
 
 mod accept;
 mod folder_header;
+mod fork_review;
 mod join;
 mod manifest;
 
 pub use accept::AcceptOutcome;
+pub use fork_review::{ForkHead, ForkedItem};
 pub use manifest::ManifestCheck;
 mod index;
 mod items;
@@ -171,3 +173,6 @@ pub fn new_writer() -> Result<WriterId, VaultError> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod sim;

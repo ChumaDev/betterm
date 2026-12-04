@@ -32,6 +32,7 @@ mod sync_retry;
 pub use folder_pass::FolderSyncPass;
 pub use folder_timer::{FolderSyncTimer, SyncTrigger};
 pub use sync_retry::{PROPOSED_RETRY, RetryPolicy};
+mod fork;
 mod hosts;
 mod import;
 mod known;

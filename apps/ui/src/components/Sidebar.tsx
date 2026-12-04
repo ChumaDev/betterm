@@ -1,10 +1,12 @@
-// The sidebar (docs/DESIGN.md sections 3 and 5.1): brand, the New host split button, the search field, the hosts (see
-// SidebarHostList) and the entries for Keychain, Known hosts and Settings (see SidebarNav). Keychain and Settings are
-// still Planned (M1), so they show a planned screen, not an error. The search and the tag filter combine.
+// The sidebar (docs/DESIGN.md sections 3, 5.1 and 5.14): brand, the conflict banner, the New host split button, the search
+// field, the hosts (see SidebarHostList) and the entries for Keychain, Known hosts and Settings (see SidebarNav).
+// Keychain and Settings are still Planned (M1), so they show a planned screen, not an error. The search and the tag
+// filter combine.
 import type { KeyboardEvent } from 'react';
 import type { HostView } from '../api/types';
 import { useI18n } from '../i18n/loader';
 import { CURRENT_PLATFORM, shortcutLabel } from '../state/shortcuts';
+import { ForkBanner } from './ForkBanner';
 import { MenuButton, type MenuItem } from './Menu';
 import { SidebarHostList } from './SidebarHostList';
 import { SidebarNav } from './SidebarNav';
@@ -32,6 +34,9 @@ interface SidebarProps {
   onOpenPalette: () => void;
   /** Locks the vault. The footer button shows only when the shell has a lock action. */
   onLock?: () => void;
+  /** The number of forks that need review. The banner shows only when a review action is given and the count is not zero. */
+  forkCount?: number;
+  onReviewForks?: () => void;
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -52,6 +57,8 @@ export function Sidebar(props: SidebarProps) {
     onRemove,
     onOpenPalette,
     onLock,
+    forkCount,
+    onReviewForks,
   } = props;
 
   function handleSearchKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -79,6 +86,8 @@ export function Sidebar(props: SidebarProps) {
       <div className="brand">
         <span className="wordmark">{t('app-name')}</span>
       </div>
+
+      {onReviewForks && <ForkBanner count={forkCount ?? 0} onReview={onReviewForks} />}
 
       <div className="hosts-tools">
         <div className="split-btn" role="group" aria-label={t('hosts-toolbar-label')}>

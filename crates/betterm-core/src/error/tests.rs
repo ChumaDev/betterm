@@ -135,6 +135,7 @@ fn every_code_serializes_as_its_contract_string() {
         ErrorCode::RecoveryInvalid,
         ErrorCode::VaultIntegrity,
         ErrorCode::VaultFork,
+        ErrorCode::ForkChanged,
         ErrorCode::VaultIo,
     ];
     for code in codes {
@@ -159,6 +160,9 @@ fn every_vault_error_maps_to_its_code_with_no_detail() {
         (VaultError::InUse, "invalid-input"),
         (VaultError::AlreadyExists, "vault-exists"),
         (VaultError::Fork, "vault-fork"),
+        (VaultError::ForkChanged, "fork-changed"),
+        (VaultError::NotForked, "invalid-input"),
+        (VaultError::HeadNotSeen, "invalid-input"),
         (VaultError::Io(std::io::ErrorKind::Other), "vault-io"),
         (VaultError::Format, "vault-integrity"),
         (VaultError::Integrity, "vault-integrity"),

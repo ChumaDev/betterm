@@ -35,6 +35,30 @@ export function validateSecret(auth: HostAuthInput): void {
   if (auth.kind === 'key' && !auth.keyPem.includes('PRIVATE KEY')) invalid();
 }
 
+/** True for a UUID in its hyphenated form, which is how the core writes every id. */
+export function isUuid(text: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(text);
+}
+
+const HYPHENATED = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SIMPLE = /^[0-9a-f]{32}$/;
+
+/**
+ * The lower-case hyphenated form of an id in a form the core parses: hyphenated, simple (32 digits), `urn:uuid:` followed by
+ * the hyphenated form, or braces around the hyphenated form. Any other text gives null, which the core reads as not found.
+ */
+export function canonicalUuid(text: string): string | null {
+  const lower = text.toLowerCase();
+  if (lower.startsWith('urn:uuid:') || (lower.startsWith('{') && lower.endsWith('}'))) {
+    const inner = lower.startsWith('{') ? lower.slice(1, -1) : lower.slice('urn:uuid:'.length);
+    return HYPHENATED.test(inner) ? inner : null;
+  }
+  if (SIMPLE.test(lower)) {
+    return `${lower.slice(0, 8)}-${lower.slice(8, 12)}-${lower.slice(12, 16)}-${lower.slice(16, 20)}-${lower.slice(20)}`;
+  }
+  return HYPHENATED.test(lower) ? lower : null;
+}
+
 /** The recovery code as the core compares it: no hyphens or spaces, and upper case. */
 export function canonicalRecoveryCode(code: string): string {
   return code.replace(/[\s-]/g, '').toUpperCase();

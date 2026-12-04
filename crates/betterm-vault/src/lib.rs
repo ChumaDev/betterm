@@ -10,7 +10,7 @@
 //!
 //! The local vault file (`Vault`) is the M1 folder-vault store: one header, then the records.
 //! Forks are never resolved by dropping a side. The user picks the body, and the resolution
-//! is a new record (M1 sync work, not in this pass).
+//! is a new record (`vault/fork_review.rs`).
 
 mod codec;
 mod error;
@@ -32,4 +32,6 @@ pub use model::{
 };
 pub use record::{Body, Item, Payload};
 pub use store::VaultStore;
-pub use vault::{AcceptOutcome, ManifestCheck, RecoveryCode, Vault, new_writer};
+pub use vault::{
+    AcceptOutcome, ForkHead, ForkedItem, ManifestCheck, RecoveryCode, Vault, new_writer,
+};

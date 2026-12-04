@@ -23,7 +23,7 @@ use crate::{
     Body, Group, Host, HostAuth, Item, ItemId, ItemType, KnownHost, Payload, SshKey, VaultError,
 };
 
-const PASSWORD: &str = "correct horse battery staple";
+pub(super) const PASSWORD: &str = "correct horse battery staple";
 const SECRET_PASSWORD: &str = "hunter2-correct-horse-0451";
 const HOSTNAME_NEEDLE: &str = "h7.example.test";
 /// A PEM body with a distinctive run of bytes, so a plaintext copy in the file is easy to find.
@@ -32,7 +32,7 @@ const PASSPHRASE_NEEDLE: &str = "passphrase-needle-4d2b";
 const GROUP_NAME_NEEDLE: &str = "group-name-needle-7a3f";
 
 /// The production floor for Argon2id (ADR 0009).
-fn floor() -> KdfParams {
+pub(super) fn floor() -> KdfParams {
     KdfParams {
         memory_kib: ARGON2ID_FLOOR_MEMORY_KIB,
         iterations: ARGON2ID_FLOOR_ITERATIONS,
@@ -40,7 +40,7 @@ fn floor() -> KdfParams {
     }
 }
 
-fn secret(text: &str) -> SecretString {
+pub(super) fn secret(text: &str) -> SecretString {
     SecretString::new(text.to_owned())
 }
 
@@ -51,10 +51,10 @@ fn copy_key(key: &VaultKey) -> VaultKey {
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
 /// A scratch directory, removed when the test ends.
-struct TestDir(PathBuf);
+pub(super) struct TestDir(PathBuf);
 
 impl TestDir {
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let n = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
             "betterm-vault-test-{}-{n}-{name}",
@@ -65,11 +65,11 @@ impl TestDir {
         Self(dir)
     }
 
-    fn vault_path(&self) -> PathBuf {
+    pub(super) fn vault_path(&self) -> PathBuf {
         self.0.join("vault.bmv")
     }
 
-    fn other_path(&self, name: &str) -> PathBuf {
+    pub(super) fn other_path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }
@@ -190,7 +190,7 @@ fn random_host(rng: &mut Rng, id: [u8; 16]) -> Host {
 }
 
 /// Every non-secret and secret field, as one comparable line.
-fn summary(host: &Host) -> String {
+pub(super) fn summary(host: &Host) -> String {
     let auth = match &host.auth {
         HostAuth::Prompt => "prompt".to_owned(),
         HostAuth::Agent => "agent".to_owned(),
@@ -216,7 +216,7 @@ fn sealed_file(vault: &Vault, records: &[&RecordEnvelope]) -> Vec<u8> {
     file::encode(&header, records).expect("encode")
 }
 
-fn load_bytes(path: &Path, bytes: &[u8], key: &VaultKey) -> Result<Vault, VaultError> {
+pub(super) fn load_bytes(path: &Path, bytes: &[u8], key: &VaultKey) -> Result<Vault, VaultError> {
     let file = file::parse(bytes)?;
     Vault::load(path, file, copy_key(key))
 }
@@ -2127,5 +2127,506 @@ fn the_heads_a_manifest_lists_are_the_heads_of_the_merge_definition_on_forked_hi
                 "round {round}: the index heads are the merge heads"
             );
         }
+    }
+}
+
+/// A record of item `item` with no parent, holding a host on `port`. Two of them with different ports are a fork.
+fn root_of(item: u8, record_id: RecordId, port: u16) -> Payload {
+    Payload {
+        record_id,
+        item_id: ItemId([item; 16]),
+        item_type: ItemType::Host,
+        parents: Vec::new(),
+        revision: 1,
+        body: Body::Item(Item::Host(host_with(item, port))),
+    }
+}
+
+/// A deletion of item `item` with no parent.
+fn tombstone_of(item: u8, record_id: RecordId) -> Payload {
+    Payload {
+        record_id,
+        item_id: ItemId([item; 16]),
+        item_type: ItemType::Host,
+        parents: Vec::new(),
+        revision: 1,
+        body: Body::Tombstone,
+    }
+}
+
+/// The port of a host head, for the assertions.
+fn port_of(head: &ForkHead) -> u16 {
+    match &head.body {
+        Body::Item(Item::Host(host)) => host.port,
+        _ => panic!("the head is not a host"),
+    }
+}
+
+/// Writes a file that holds the records of `vault` and `extra`, and returns its bytes. The bytes are not opened here.
+fn write_with(vault: &Vault, path: &Path, extra: &[Payload]) -> Vec<u8> {
+    let sealed: Vec<RecordEnvelope> = extra
+        .iter()
+        .map(|payload| vault.seal_payload(payload).expect("seal"))
+        .collect();
+    let mut records: Vec<&RecordEnvelope> = vault.records.iter().collect();
+    records.extend(sealed.iter());
+    let bytes = sealed_file(vault, &records);
+    fs::write(path, &bytes).expect("write the file");
+    bytes
+}
+
+/// Fisher-Yates over the test's own generator. The order of the shown heads must not change the result.
+fn shuffle<T>(items: &mut [T], rng: &mut Rng) {
+    for index in (1..items.len()).rev() {
+        items.swap(index, rng.below(index + 1));
+    }
+}
+
+#[test]
+fn fork_heads_returns_each_head_with_its_body() {
+    let dir = TestDir::new("fork-heads");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xF1; 16]), 22),
+            root_of(5, RecordId([0xF2; 16]), 23),
+        ],
+    );
+
+    let reopened = load_bytes(&path, &bytes, &key).expect("a fork with different bodies opens");
+    let heads = reopened
+        .fork_heads(ItemId([5; 16]))
+        .expect("the item is forked");
+    let ids: Vec<RecordId> = heads.iter().map(|head| head.record_id).collect();
+    assert_eq!(
+        ids,
+        vec![RecordId([0xF1; 16]), RecordId([0xF2; 16])],
+        "the heads come in record id order"
+    );
+    let ports: Vec<u16> = heads.iter().map(port_of).collect();
+    assert_eq!(ports, vec![22, 23], "each head carries its own body");
+    assert!(heads.iter().all(|head| !head.is_tombstone()));
+    assert_eq!(
+        reopened.forked_items(),
+        vec![ForkedItem {
+            item_id: ItemId([5; 16]),
+            item_type: ItemType::Host,
+        }]
+    );
+    assert_eq!(
+        reopened.fork_heads(ItemId([9; 16])).err(),
+        Some(VaultError::NotFound),
+        "an unknown item has no heads"
+    );
+}
+
+#[test]
+fn resolve_fork_closes_the_fork_with_the_chosen_body() {
+    let dir = TestDir::new("fork-resolve");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xF1; 16]), 22),
+            root_of(5, RecordId([0xF2; 16]), 23),
+        ],
+    );
+    let mut forked = load_bytes(&path, &bytes, &key).expect("the fork opens");
+    let heads = forked.fork_heads(ItemId([5; 16])).expect("forked");
+    let seen: Vec<RecordId> = heads.iter().map(|head| head.record_id).collect();
+    let chosen = heads
+        .iter()
+        .find(|head| port_of(head) == 23)
+        .expect("the head on port 23")
+        .record_id;
+
+    forked
+        .resolve_fork(ItemId([5; 16]), &seen, chosen)
+        .expect("the shown heads resolve");
+    assert!(forked.forked_items().is_empty(), "the fork is closed");
+    assert_eq!(
+        forked.get_host(ItemId([5; 16])).expect("reads").port,
+        23,
+        "the item reads with the chosen body"
+    );
+    assert_eq!(forked.revision(ItemId([5; 16])).expect("revision"), 2);
+
+    let on_disk = file::parse(&fs::read(&path).expect("read")).expect("parse");
+    assert_eq!(on_disk.records.len(), 3, "one resolution record is written");
+    let resolution = &on_disk.records[2];
+    assert_eq!(
+        resolution.parents, seen,
+        "the resolution lists every shown head, in byte order"
+    );
+    assert_eq!(resolution.revision, 2, "one above the largest head");
+
+    let reopened =
+        load_bytes(&path, &fs::read(&path).expect("read"), &key).expect("the resolved file opens");
+    assert_eq!(reopened.get_host(ItemId([5; 16])).expect("reads").port, 23);
+    assert!(reopened.forked_items().is_empty());
+}
+
+#[test]
+fn a_stale_seen_set_is_fork_changed_and_leaves_the_file_byte_identical() {
+    let dir = TestDir::new("fork-stale");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xF1; 16]), 22),
+            root_of(5, RecordId([0xF2; 16]), 23),
+        ],
+    );
+    let mut forked = load_bytes(&path, &bytes, &key).expect("the fork opens");
+    let seen: Vec<RecordId> = forked
+        .fork_heads(ItemId([5; 16]))
+        .expect("forked")
+        .iter()
+        .map(|head| head.record_id)
+        .collect();
+    let before = fs::read(&path).expect("read");
+
+    // One head the user never saw is in the set, and one head the user saw is missing.
+    let missing_one = vec![seen[0]];
+    let extra_one = vec![seen[0], seen[1], RecordId([0xE9; 16])];
+    for stale in [missing_one, extra_one] {
+        assert_eq!(
+            forked.resolve_fork(ItemId([5; 16]), &stale, seen[0]).err(),
+            Some(VaultError::ForkChanged)
+        );
+        assert_eq!(
+            fs::read(&path).expect("read"),
+            before,
+            "a stale resolution writes nothing"
+        );
+    }
+    assert_eq!(
+        forked.forked_items().len(),
+        1,
+        "the fork is still open for the caller to show again"
+    );
+}
+
+#[test]
+fn a_chosen_head_that_was_not_seen_is_refused_and_writes_nothing() {
+    let dir = TestDir::new("fork-unseen");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xF1; 16]), 22),
+            root_of(5, RecordId([0xF2; 16]), 23),
+        ],
+    );
+    let mut forked = load_bytes(&path, &bytes, &key).expect("the fork opens");
+    let seen = vec![RecordId([0xF1; 16]), RecordId([0xF2; 16])];
+
+    assert_eq!(
+        forked
+            .resolve_fork(ItemId([5; 16]), &seen, RecordId([0xE7; 16]))
+            .err(),
+        Some(VaultError::HeadNotSeen),
+        "a head outside the shown set is refused"
+    );
+    assert_eq!(
+        fs::read(&path).expect("read"),
+        bytes,
+        "a refused choice writes nothing"
+    );
+    assert_eq!(forked.forked_items().len(), 1);
+}
+
+#[test]
+fn a_tombstone_chosen_head_deletes_the_item() {
+    let dir = TestDir::new("fork-tombstone");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xF1; 16]), 22),
+            tombstone_of(5, RecordId([0xF2; 16])),
+        ],
+    );
+    let mut forked = load_bytes(&path, &bytes, &key).expect("a live body and a deletion fork");
+    let heads = forked.fork_heads(ItemId([5; 16])).expect("forked");
+    assert_eq!(
+        heads.iter().filter(|head| head.is_tombstone()).count(),
+        1,
+        "one head is the deletion"
+    );
+    let seen: Vec<RecordId> = heads.iter().map(|head| head.record_id).collect();
+
+    forked
+        .resolve_fork(ItemId([5; 16]), &seen, RecordId([0xF2; 16]))
+        .expect("the deletion is chosen");
+    assert_eq!(
+        forked.get_host(ItemId([5; 16])).err(),
+        Some(VaultError::NotFound),
+        "the item is deleted"
+    );
+    assert!(forked.hosts().expect("hosts").is_empty());
+    assert!(forked.forked_items().is_empty());
+
+    let reopened = load_bytes(&path, &fs::read(&path).expect("read"), &key).expect("reopens");
+    assert!(reopened.hosts().expect("hosts").is_empty());
+}
+
+#[test]
+fn an_identical_body_fork_is_settled_and_the_fork_calls_leave_it_alone() {
+    let dir = TestDir::new("fork-identical-other");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    // Item 5 has two heads with equal bodies, and item 6 has two heads with different bodies.
+    let bytes = write_with(
+        &vault,
+        &path,
+        &[
+            root_of(5, RecordId([0xA1; 16]), 22),
+            root_of(5, RecordId([0xA2; 16]), 22),
+            root_of(6, RecordId([0xB1; 16]), 22),
+            root_of(6, RecordId([0xB2; 16]), 23),
+        ],
+    );
+    let mut vault = load_bytes(&path, &bytes, &key).expect("the file opens");
+    let settled_file = fs::read(&path).expect("read");
+    assert_eq!(
+        vault.records.len(),
+        5,
+        "the identical fork settles with one record on open"
+    );
+    assert_eq!(
+        vault.forked_items(),
+        vec![ForkedItem {
+            item_id: ItemId([6; 16]),
+            item_type: ItemType::Host,
+        }],
+        "only the item with different bodies is forked"
+    );
+
+    // A settled item has one head now, so a choice made from the old two heads is stale.
+    let settled_head = vault
+        .entries
+        .iter()
+        .find(|entry| entry.item_id == ItemId([5; 16]))
+        .expect("item 5")
+        .head;
+    assert_eq!(
+        vault
+            .resolve_fork(
+                ItemId([5; 16]),
+                &[RecordId([0xA1; 16]), RecordId([0xA2; 16])],
+                RecordId([0xA1; 16]),
+            )
+            .err(),
+        Some(VaultError::ForkChanged)
+    );
+    assert_eq!(
+        vault
+            .resolve_fork(ItemId([5; 16]), &[settled_head], settled_head)
+            .err(),
+        Some(VaultError::NotForked),
+        "a settled item has no fork to choose from"
+    );
+    assert_eq!(fs::read(&path).expect("read"), settled_file);
+    let before = vault.record_bytes().expect("records");
+
+    // Resolving item 6 writes one record, and leaves item 5's records as they were.
+    let heads6 = vault.fork_heads(ItemId([6; 16])).expect("forked");
+    let seen6: Vec<RecordId> = heads6.iter().map(|head| head.record_id).collect();
+    let chosen6 = heads6
+        .iter()
+        .find(|head| port_of(head) == 23)
+        .expect("the head on port 23")
+        .record_id;
+    vault
+        .resolve_fork(ItemId([6; 16]), &seen6, chosen6)
+        .expect("item 6 resolves");
+    let after = vault.record_bytes().expect("records");
+    assert_eq!(after.len(), before.len() + 1);
+    assert_eq!(&after[..before.len()], before.as_slice());
+    assert!(vault.forked_items().is_empty());
+    assert_eq!(vault.get_host(ItemId([5; 16])).expect("reads").port, 22);
+    assert_eq!(vault.get_host(ItemId([6; 16])).expect("reads").port, 23);
+}
+
+#[test]
+fn fork_calls_refuse_an_item_with_no_fork_and_an_unknown_item() {
+    let dir = TestDir::new("fork-not-forked");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    vault.put_host(host_with(5, 22)).expect("put");
+    let head = vault.records[0].record_id;
+    let before = fs::read(&path).expect("read");
+
+    assert_eq!(
+        vault.fork_heads(ItemId([5; 16])).err(),
+        Some(VaultError::NotForked)
+    );
+    assert_eq!(
+        vault.resolve_fork(ItemId([5; 16]), &[head], head).err(),
+        Some(VaultError::NotForked),
+        "one head is no fork"
+    );
+    assert_eq!(
+        vault.resolve_fork(ItemId([9; 16]), &[head], head).err(),
+        Some(VaultError::NotFound)
+    );
+    assert_eq!(fs::read(&path).expect("read"), before, "nothing is written");
+}
+
+#[test]
+fn a_resolution_that_arrives_before_its_parent_waits_as_pending() {
+    let dir = TestDir::new("fork-pending");
+    let path = dir.vault_path();
+    let (mut vault, _code) =
+        Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+    vault.put_host(host_with(5, 22)).expect("put");
+    let base = vault.records[0].record_id;
+
+    // Device C holds only the base record, and device A forks the item with a second head and resolves it.
+    let base_records: Vec<&RecordEnvelope> = vault.records.iter().collect();
+    let c_bytes = sealed_file(&vault, &base_records);
+    let c_path = dir.other_path("device-c.bmv");
+    fs::write(&c_path, &c_bytes).expect("write device C");
+    let mut device_c = load_bytes(&c_path, &c_bytes, &key).expect("device C opens");
+    assert_eq!(device_c.records.len(), 1);
+    assert_eq!(device_c.records[0].record_id, base);
+
+    let bytes = write_with(&vault, &path, &[root_of(5, RecordId([0xF1; 16]), 23)]);
+    let mut device_a = load_bytes(&path, &bytes, &key).expect("device A's fork opens");
+    let seen: Vec<RecordId> = device_a
+        .fork_heads(ItemId([5; 16]))
+        .expect("forked")
+        .iter()
+        .map(|head| head.record_id)
+        .collect();
+    device_a
+        .resolve_fork(ItemId([5; 16]), &seen, RecordId([0xF1; 16]))
+        .expect("device A resolves");
+    let records = device_a.record_bytes().expect("records");
+    let (_, h1_bytes) = &records[1];
+    let (_, resolution_bytes) = &records[2];
+
+    assert_eq!(
+        device_c
+            .accept_record_bytes(resolution_bytes)
+            .expect("accepted"),
+        AcceptOutcome::Pending,
+        "the resolution waits for its parent on device C"
+    );
+    assert_eq!(
+        device_c.accept_record_bytes(h1_bytes).expect("accepted"),
+        AcceptOutcome::Accepted
+    );
+    assert_eq!(
+        device_c
+            .accept_record_bytes(resolution_bytes)
+            .expect("accepted"),
+        AcceptOutcome::Accepted,
+        "with its parents held, the resolution applies"
+    );
+    assert!(device_c.forked_items().is_empty());
+    assert_eq!(device_c.get_host(ItemId([5; 16])).expect("reads").port, 23);
+}
+
+#[test]
+fn resolving_a_fork_follows_its_definition_for_each_shape() {
+    // Forks of 2 to 4 heads with different bodies. Each case shows the heads in a shuffled order, and then chooses
+    // one. A stale set is refused before any write, and the full set resolves to the chosen body.
+    let dir = TestDir::new("fork-resolve-shapes");
+    let path = dir.vault_path();
+    let (vault, _code) = Vault::create_with_kdf(&path, secret(PASSWORD), floor()).expect("create");
+    let key = copy_key(&vault.vault_key);
+
+    for case in 0..30_u8 {
+        let mut rng = Rng(u64::from(case) + 1);
+        let count = 2 + usize::from(case % 3);
+        let roots: Vec<Payload> = (0..count)
+            .map(|index| {
+                // Each head has its own port band, so the bodies always differ and the fork stays open.
+                let port = u16::try_from(index).expect("small") * 1000
+                    + u16::try_from(rng.below(1000)).expect("below 1000");
+                root_of(5, RecordId(rng.bytes::<16>()), port)
+            })
+            .collect();
+        let bytes = write_with(&vault, &path, &roots);
+        let mut case_vault = load_bytes(&path, &bytes, &key).expect("the fork opens");
+
+        let heads = case_vault.fork_heads(ItemId([5; 16])).expect("forked");
+        assert_eq!(heads.len(), count, "case {case}: every root is a head");
+        let mut seen: Vec<RecordId> = heads.iter().map(|head| head.record_id).collect();
+        shuffle(&mut seen, &mut rng);
+        let chosen = seen[rng.below(count)];
+        let expected_port = heads
+            .iter()
+            .find(|head| head.record_id == chosen)
+            .map(port_of)
+            .expect("the chosen head is one of the heads");
+
+        let before = fs::read(&path).expect("read");
+        let stale = seen[1..].to_vec();
+        assert_eq!(
+            case_vault
+                .resolve_fork(ItemId([5; 16]), &stale, chosen)
+                .err(),
+            Some(VaultError::ForkChanged),
+            "case {case}: a set that misses a head is stale"
+        );
+        assert_eq!(
+            fs::read(&path).expect("read"),
+            before,
+            "case {case}: nothing written"
+        );
+
+        let before_records = case_vault.record_bytes().expect("records");
+        case_vault
+            .resolve_fork(ItemId([5; 16]), &seen, chosen)
+            .expect("the full shown set resolves");
+        assert!(case_vault.forked_items().is_empty(), "case {case}: closed");
+        assert_eq!(
+            case_vault.get_host(ItemId([5; 16])).expect("reads").port,
+            expected_port,
+            "case {case}: the chosen body"
+        );
+
+        let on_disk_bytes = fs::read(&path).expect("read");
+        let on_disk = file::parse(&on_disk_bytes).expect("parse");
+        assert_eq!(on_disk.records.len(), count + 1, "case {case}: one record");
+        let resolution = on_disk.records.last().expect("the resolution");
+        let mut sorted = seen.clone();
+        sorted.sort_by_key(|id| id.0);
+        assert_eq!(
+            resolution.parents, sorted,
+            "case {case}: all heads, in byte order"
+        );
+        assert_eq!(resolution.revision, 2, "case {case}: one above the heads");
+        let after_records = case_vault.record_bytes().expect("records");
+        assert_eq!(&after_records[..count], before_records.as_slice());
+
+        let reopened = load_bytes(&path, &on_disk_bytes, &key).expect("the resolved file opens");
+        assert_eq!(
+            reopened.get_host(ItemId([5; 16])).expect("reads").port,
+            expected_port,
+            "case {case}: the reopened vault reads the chosen body"
+        );
     }
 }

@@ -17,7 +17,9 @@ export type DialogState =
   | { kind: 'import-result'; result: ImportResult }
   | { kind: 'host-picker' }
   /** `replaceTabId` names a tab that the connection replaces, such as a failed Quick connect tab being reconnected. */
-  | { kind: 'quick-connect'; initial: string; replaceTabId: string | null };
+  | { kind: 'quick-connect'; initial: string; replaceTabId: string | null }
+  /** The conflict review (docs/DESIGN.md section 5.14). */
+  | { kind: 'fork-review' };
 
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
@@ -28,6 +30,10 @@ export interface ShellState {
   readonly onLock: (() => Promise<void>) | undefined;
   readonly hosts: HostView[];
   readonly setHosts: Setter<HostView[]>;
+  /** The number of forked items. The banner in the sidebar shows it. */
+  readonly forkCount: number;
+  /** Reloads the host list and the fork count after a fork is chosen, since a fork hides the list until then. */
+  readonly forksChanged: () => void;
   readonly loadError: string | null;
   readonly hostById: (hostId: string) => HostView | undefined;
   readonly tabs: TabsState;

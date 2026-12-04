@@ -38,6 +38,7 @@ export const MESSAGE_IDS = [
   "action-restore-with-code",
   "action-restoring",
   "action-retry",
+  "action-review",
   "action-save-host",
   "action-show-sidebar",
   "action-trust-and-connect",
@@ -56,6 +57,7 @@ export const MESSAGE_IDS = [
   "empty-title",
   "error-address-required",
   "error-auth-failed",
+  "error-fork-changed",
   "error-host-key-changed",
   "error-host-key-rejected",
   "error-invalid-input",
@@ -106,6 +108,62 @@ export const MESSAGE_IDS = [
   "field-tags",
   "field-tags-hint",
   "field-username",
+  "fork-auth-agent",
+  "fork-auth-key",
+  "fork-auth-password",
+  "fork-auth-prompt",
+  "fork-banner-count",
+  "fork-delete-body",
+  "fork-delete-title",
+  "fork-deleted",
+  "fork-empty",
+  "fork-field-algorithm",
+  "fork-field-auth",
+  "fork-field-bind-address",
+  "fork-field-bind-port",
+  "fork-field-body",
+  "fork-field-fingerprint",
+  "fork-field-first-seen",
+  "fork-field-group",
+  "fork-field-host",
+  "fork-field-hostname",
+  "fork-field-key",
+  "fork-field-kind",
+  "fork-field-label",
+  "fork-field-last-verified",
+  "fork-field-name",
+  "fork-field-passphrase",
+  "fork-field-password",
+  "fork-field-pem",
+  "fork-field-port",
+  "fork-field-public-key",
+  "fork-field-replaced-at",
+  "fork-field-secret",
+  "fork-field-ssh-key",
+  "fork-field-tags",
+  "fork-field-target-host",
+  "fork-field-target-port",
+  "fork-field-username",
+  "fork-field-value",
+  "fork-forward-local",
+  "fork-forward-remote",
+  "fork-intro",
+  "fork-item",
+  "fork-kind-group",
+  "fork-kind-host",
+  "fork-kind-identity",
+  "fork-kind-known-host",
+  "fork-kind-other",
+  "fork-kind-port-forward",
+  "fork-kind-setting",
+  "fork-kind-snippet",
+  "fork-kind-ssh-key",
+  "fork-list-label",
+  "fork-load-failed",
+  "fork-loading",
+  "fork-title",
+  "fork-use",
+  "fork-version",
   "host-key-body",
   "host-key-changed-body",
   "host-key-changed-close",
@@ -354,6 +412,7 @@ export interface MessageVariables {
   "action-restore-with-code": Record<never, never>;
   "action-restoring": Record<never, never>;
   "action-retry": Record<never, never>;
+  "action-review": Record<never, never>;
   "action-save-host": Record<never, never>;
   "action-show-sidebar": Record<never, never>;
   "action-trust-and-connect": Record<never, never>;
@@ -372,6 +431,7 @@ export interface MessageVariables {
   "empty-title": Record<never, never>;
   "error-address-required": Record<never, never>;
   "error-auth-failed": { host: string };
+  "error-fork-changed": Record<never, never>;
   "error-host-key-changed": { host: string };
   "error-host-key-rejected": { host: string };
   "error-invalid-input": Record<never, never>;
@@ -422,6 +482,62 @@ export interface MessageVariables {
   "field-tags": Record<never, never>;
   "field-tags-hint": Record<never, never>;
   "field-username": Record<never, never>;
+  "fork-auth-agent": Record<never, never>;
+  "fork-auth-key": Record<never, never>;
+  "fork-auth-password": Record<never, never>;
+  "fork-auth-prompt": Record<never, never>;
+  "fork-banner-count": { count: number };
+  "fork-delete-body": Record<never, never>;
+  "fork-delete-title": { item: string };
+  "fork-deleted": Record<never, never>;
+  "fork-empty": Record<never, never>;
+  "fork-field-algorithm": Record<never, never>;
+  "fork-field-auth": Record<never, never>;
+  "fork-field-bind-address": Record<never, never>;
+  "fork-field-bind-port": Record<never, never>;
+  "fork-field-body": Record<never, never>;
+  "fork-field-fingerprint": Record<never, never>;
+  "fork-field-first-seen": Record<never, never>;
+  "fork-field-group": Record<never, never>;
+  "fork-field-host": Record<never, never>;
+  "fork-field-hostname": Record<never, never>;
+  "fork-field-key": Record<never, never>;
+  "fork-field-kind": Record<never, never>;
+  "fork-field-label": Record<never, never>;
+  "fork-field-last-verified": Record<never, never>;
+  "fork-field-name": Record<never, never>;
+  "fork-field-passphrase": Record<never, never>;
+  "fork-field-password": Record<never, never>;
+  "fork-field-pem": Record<never, never>;
+  "fork-field-port": Record<never, never>;
+  "fork-field-public-key": Record<never, never>;
+  "fork-field-replaced-at": Record<never, never>;
+  "fork-field-secret": Record<never, never>;
+  "fork-field-ssh-key": Record<never, never>;
+  "fork-field-tags": Record<never, never>;
+  "fork-field-target-host": Record<never, never>;
+  "fork-field-target-port": Record<never, never>;
+  "fork-field-username": Record<never, never>;
+  "fork-field-value": Record<never, never>;
+  "fork-forward-local": Record<never, never>;
+  "fork-forward-remote": Record<never, never>;
+  "fork-intro": Record<never, never>;
+  "fork-item": { index: string; kind: string };
+  "fork-kind-group": Record<never, never>;
+  "fork-kind-host": Record<never, never>;
+  "fork-kind-identity": Record<never, never>;
+  "fork-kind-known-host": Record<never, never>;
+  "fork-kind-other": Record<never, never>;
+  "fork-kind-port-forward": Record<never, never>;
+  "fork-kind-setting": Record<never, never>;
+  "fork-kind-snippet": Record<never, never>;
+  "fork-kind-ssh-key": Record<never, never>;
+  "fork-list-label": Record<never, never>;
+  "fork-load-failed": Record<never, never>;
+  "fork-loading": Record<never, never>;
+  "fork-title": Record<never, never>;
+  "fork-use": Record<never, never>;
+  "fork-version": { index: string };
   "host-key-body": Record<never, never>;
   "host-key-changed-body": Record<never, never>;
   "host-key-changed-close": Record<never, never>;

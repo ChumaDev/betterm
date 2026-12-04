@@ -14,7 +14,11 @@ const NEW_CODES: Array<[string, string]> = [
   ],
   [
     'vault-fork',
-    'Two versions of this item differ. Betterm kept both and changed nothing. Choosing one is not available in this version yet.',
+    'Two versions of this item differ. Betterm kept both and changed nothing. Review the conflicts to choose one.',
+  ],
+  [
+    'fork-changed',
+    'The versions changed while you were reviewing them. Nothing was changed. Review the current versions, then choose again.',
   ],
   ['vault-io', 'Betterm could not read or write the vault. Check that its folder is available, then try again.'],
 ];

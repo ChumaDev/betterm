@@ -3,7 +3,8 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cx } from './primitives';
 
-export type DialogVariant = 'center' | 'panel' | 'palette';
+/** `wide` holds two or more columns side by side, such as the conflict review. */
+export type DialogVariant = 'center' | 'panel' | 'palette' | 'wide';
 
 interface DialogProps {
   labelledBy: string;

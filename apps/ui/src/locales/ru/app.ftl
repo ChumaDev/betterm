@@ -138,6 +138,72 @@ known-remove-confirm = Удалить
 known-gone = Этот сохранённый ключ уже не существует. Список обновлён.
 known-load-failed = Не удалось загрузить сохранённые ключи. Попробуйте ещё раз.
 
+## Проверка конфликтов (docs/DESIGN.md, раздел 5.14)
+
+fork-banner-count = { $count ->
+    [one] { NUMBER($count) } конфликт требует проверки
+    [few] { NUMBER($count) } конфликта требуют проверки
+    [many] { NUMBER($count) } конфликтов требуют проверки
+   *[other] { NUMBER($count) } конфликта требуют проверки
+}
+action-review = Проверить
+fork-title = Проверка конфликтов
+fork-intro = Два устройства изменили эти элементы. Выберите версию, которую нужно сохранить. Каждая версия показана так, как она была сохранена, и ничего не объединяется.
+fork-list-label = Конфликты
+fork-item = { $kind }: конфликт { $index }
+fork-version = Версия { $index }
+fork-field-secret = сохранено, не показано
+fork-deleted = Эта версия удаляет элемент.
+fork-use = Использовать эту версию
+fork-loading = Загрузка…
+fork-empty = Конфликтов для проверки нет.
+fork-load-failed = Не удалось загрузить конфликты. Попробуйте ещё раз.
+fork-kind-group = Группа
+fork-kind-host = Хост
+fork-kind-identity = Учётная запись
+fork-kind-ssh-key = SSH-ключ
+fork-kind-snippet = Фрагмент
+fork-kind-known-host = Известный хост
+fork-kind-port-forward = Проброс порта
+fork-kind-setting = Настройка
+fork-kind-other = Элемент
+fork-delete-title = Удалить { $item }?
+fork-delete-body = Элемент будет удалён. Каждая версия сохранится в его истории.
+fork-field-name = Название
+fork-field-hostname = Адрес
+fork-field-port = Порт
+fork-field-tags = Метки
+fork-field-username = Имя пользователя
+fork-field-group = Группа
+fork-field-key = Ключ
+fork-field-auth = Способ входа
+fork-field-label = Метка
+fork-field-ssh-key = SSH-ключ
+fork-field-password = Пароль
+fork-field-pem = Приватный ключ
+fork-field-passphrase = Парольная фраза
+fork-field-body = Содержимое
+fork-field-algorithm = Алгоритм
+fork-field-public-key = Открытый ключ
+fork-field-fingerprint = Отпечаток
+fork-field-first-seen = Впервые подтверждён
+fork-field-last-verified = Последняя проверка
+fork-field-replaced-at = Заменён
+fork-field-host = Хост
+fork-field-kind = Тип
+fork-field-bind-address = Адрес привязки
+fork-field-bind-port = Порт привязки
+fork-field-target-host = Целевой хост
+fork-field-target-port = Целевой порт
+fork-field-value = Значение
+fork-auth-prompt = Запрос при входе
+fork-auth-agent = Агент SSH
+fork-auth-password = Пароль
+fork-auth-key = Приватный ключ
+fork-forward-local = Локальный
+fork-forward-remote = Удалённый
+error-fork-changed = Версии изменились, пока вы их проверяли. Ничего не изменено. Проверьте текущие версии и выберите снова.
+
 ## Проверка ключа хоста
 
 host-key-title = Проверьте ключ хоста { $host }.
@@ -390,5 +456,5 @@ error-vault-exists = Хранилище уже существует. Разбл�
 error-wrong-password = Не удалось разблокировать с этим паролем.
 error-recovery-invalid = Этот код восстановления не совпадает с этим хранилищем.
 error-vault-integrity = Betterm не смог проверить хранилище, поэтому не открыл его. Ничего не изменено. Проверьте папку хранилища и повторите попытку.
-error-vault-fork = Две версии этого элемента различаются. Betterm сохранил обе и ничего не изменил. Выбор одной версии пока недоступен.
+error-vault-fork = Две версии этого элемента различаются. Betterm сохранил обе и ничего не изменил. Проверьте конфликты, чтобы выбрать одну.
 error-vault-io = Betterm не смог прочитать или записать хранилище. Проверьте, что его папка доступна, и повторите попытку.

@@ -1,0 +1,122 @@
+/* The conflict review and its banner (docs/DESIGN.md section 5.14). Colors and spacing come from tokens.css. The versions
+   sit side by side and scroll in their own row, so a wide version never pushes the dialog wider than the window. */
+.banner-warning {
+  background: var(--color-warning-subtle);
+  color: var(--color-text-primary);
+}
+
+.banner-warning .banner-icon {
+  color: var(--color-warning-default);
+}
+
+.fork-banner {
+  align-items: center;
+  margin: 0 12px 8px;
+}
+
+.dialog.dialog-wide {
+  width: min(880px, calc(100vw - 32px));
+}
+
+.fork-body {
+  min-width: 0;
+}
+
+.fork-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-danger-subtle);
+  color: var(--color-text-primary);
+}
+
+.fork-notice .banner-icon {
+  color: var(--color-danger-default);
+}
+
+.fork-layout {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.fork-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fork-item {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fork-item:hover {
+  background: var(--color-bg-3);
+  color: var(--color-text-primary);
+}
+
+.fork-item[aria-pressed='true'] {
+  background: var(--color-accent-subtle);
+  border-color: var(--color-accent-default);
+  color: var(--color-text-primary);
+}
+
+.fork-heads {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(200px, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.fork-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-default);
+}
+
+.fork-head-title {
+  margin: 0;
+  font: 600 14px/20px var(--font-ui);
+}
+
+.fork-fields {
+  display: grid;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0;
+  min-width: 0;
+}
+
+.fork-field dt {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fork-field dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

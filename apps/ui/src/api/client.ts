@@ -11,6 +11,8 @@ import {
   type BettermApi,
   type HostInput,
   type HostView,
+  type ForkReview,
+  type ForkSummary,
   type ImportResult,
   type KnownHostView,
   type RecoveryCodeView,
@@ -89,6 +91,9 @@ export function createTauriBackend(): BettermApi {
       call<void>('join_from_sync_folder', { recoveryCode, newPassword }),
     restoreFromSyncFolder: (recoveryCode, newPassword) =>
       call<void>('restore_from_sync_folder', { recoveryCode, newPassword }),
+    listForks: () => call<ForkSummary[]>('list_forks'),
+    forkReview: (itemId) => call<ForkReview>('fork_review', { itemId }),
+    resolveFork: (itemId, seenHeads, chosenHead) => call<void>('resolve_fork', { itemId, seenHeads, chosenHead }),
     listKnownHosts: () => call<KnownHostView[]>('list_known_hosts'),
     resetKnownHost: (knownId) => call<void>('reset_known_host', { knownId }),
     removeKnownHost: (knownId) => call<void>('remove_known_host', { knownId }),

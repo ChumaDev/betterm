@@ -17,6 +17,7 @@
 
 mod error;
 mod facade;
+mod fork;
 mod host;
 mod i18n;
 mod idle;
@@ -33,6 +34,7 @@ pub use error::{CoreError, ErrorCode};
 pub use facade::{
     Betterm, FolderSyncPass, FolderSyncTimer, PROPOSED_RETRY, RetryPolicy, SyncTrigger,
 };
+pub use fork::{FieldView, ForkHeadView, ForkKind, ForkReview, ForkSummary};
 pub use host::{AuthKind, HostAuth, HostInput, HostView};
 pub use i18n::describe_sync_error;
 pub use known_hosts::KnownHostView;

@@ -3,6 +3,7 @@
 import { AddHostDialog } from '../components/AddHostDialog';
 import { CommandPalette } from '../components/CommandPalette';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ForkReviewDialog } from '../components/ForkReviewDialog';
 import { HostKeyDialog } from '../components/HostKeyDialog';
 import { HostPickerDialog } from '../components/HostPickerDialog';
 import { ImportResultDialog } from '../components/ImportResultDialog';
@@ -22,7 +23,7 @@ interface AppDialogsProps {
 }
 
 export function AppDialogs({ shell, tabs, hostActions, connections, palette }: AppDialogsProps) {
-  const { dialog, setDialog, hosts, paletteOpen, setPaletteOpen, t } = shell;
+  const { dialog, setDialog, hosts, paletteOpen, setPaletteOpen, t, forksChanged } = shell;
   const groups = [...new Set(hosts.map((host) => host.group).filter((group): group is string => !!group))];
 
   return (
@@ -91,6 +92,9 @@ export function AppDialogs({ shell, tabs, hostActions, connections, palette }: A
           onNewHost={() => setDialog({ kind: 'add-host', presetName: '' })}
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog?.kind === 'fork-review' && (
+        <ForkReviewDialog onClose={() => setDialog(null)} onChanged={forksChanged} />
       )}
       {dialog?.kind === 'quick-connect' && (
         <QuickConnectDialog

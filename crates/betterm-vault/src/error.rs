@@ -27,6 +27,16 @@ pub enum VaultError {
     /// (ADR 0007, Forks and resolution). The file is kept as it is.
     #[error("the item has a fork that needs a choice")]
     Fork,
+    /// The item has one head, so there is no fork to choose from. Nothing was written.
+    #[error("the item has no fork")]
+    NotForked,
+    /// The heads of the fork are not the heads the caller was shown: a head was added or the fork was closed since.
+    /// Nothing was written, and the caller shows the heads again (ADR 0007, Forks and resolution).
+    #[error("the fork changed since it was shown")]
+    ForkChanged,
+    /// The chosen head is not one of the heads the caller was shown. Nothing was written.
+    #[error("the chosen head was not one of the shown heads")]
+    HeadNotSeen,
     /// A vault already exists at the path. Nothing was written.
     #[error("a vault already exists at this path")]
     AlreadyExists,

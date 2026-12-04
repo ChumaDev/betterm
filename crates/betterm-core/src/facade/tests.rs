@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::session_io::live_shell;
 use super::*;
+use crate::fork::{ForkHeadView, ForkKind};
 use crate::host::{self, HostInput};
 use crate::host::{AuthKind, HostAuth};
 use crate::session::{SessionEntry, SessionState};
@@ -1294,4 +1295,239 @@ fn an_attempt_checks_the_vault_and_its_target_after_it_registers() {
     assert_eq!(betterm.may_go_on(saved, false), Ok(()));
     betterm.lock_vault();
     assert_eq!(betterm.may_go_on(saved, false), Err(ErrorCode::VaultLocked));
+}
+
+/// The input of a host with a password, on `port`, for the fork tests.
+fn input_with_secret(port: u16, secret: &str) -> HostInput {
+    HostInput {
+        auth: Some(HostAuth::Password(SecretString::new(secret.to_owned()))),
+        ..input_for(port)
+    }
+}
+
+/// Reopens the vault of `scratch` as a new facade, locked until the password unlocks it.
+fn reopen(scratch: &Scratch) -> Betterm {
+    let betterm = Betterm::with_test_vault(vault_path(scratch), test_kdf());
+    betterm
+        .unlock_vault(password(PASSWORD))
+        .expect("the password unlocks");
+    betterm
+}
+
+/// The records of another device that edited the host `host_id` from a copy of `base`. The copy is named `name` in
+/// the scratch folder. The records are returned as bytes, and they are not in the vault.
+fn other_device_edit(
+    scratch: &Scratch,
+    base: &Path,
+    name: &str,
+    host_id: &str,
+    port: u16,
+    secret: &str,
+) -> Vec<Vec<u8>> {
+    let copy = scratch.path().join(name);
+    std::fs::copy(base, &copy).expect("the base copy is copied");
+    let mut device = Vault::open(&copy, password(PASSWORD)).expect("the copy opens");
+    device
+        .put_host(VaultHost {
+            id: host::item_id(Uuid::parse_str(host_id).expect("a UUID")),
+            name: "unit".to_owned(),
+            group: None,
+            hostname: "127.0.0.1".to_owned(),
+            port,
+            username: Some("unit-user".to_owned()),
+            tags: vec![],
+            auth: VaultAuth::Password(password(secret)),
+        })
+        .expect("the device edits the host");
+    device
+        .record_bytes()
+        .expect("the records are encoded")
+        .into_iter()
+        .map(|(_, bytes)| bytes)
+        .collect()
+}
+
+/// Accepts the record bytes into the vault file of `scratch`, past the facade. The facade must be dropped first.
+fn accept_into_vault(scratch: &Scratch, records: &[Vec<u8>]) {
+    let mut raw = raw_vault(scratch);
+    for bytes in records {
+        raw.accept_record_bytes(bytes)
+            .expect("the record is accepted");
+    }
+}
+
+/// A host of the vault with two versions: this device's edit (password `a_secret`, port 2200) and another device's
+/// edit (password `b_secret`, port 2201). Returns the open facade and the host id. The host is forked.
+fn forked_host(scratch: &Scratch, a_secret: &str, b_secret: &str) -> (Betterm, String) {
+    let betterm = unlocked(scratch);
+    let view = betterm.add_host(input_for(22)).expect("the host is added");
+    let base = scratch.path().join("base.betterm");
+    std::fs::copy(vault_path(scratch), &base).expect("the base copy is made");
+    let b_records = other_device_edit(scratch, &base, "device-b.betterm", &view.id, 2201, b_secret);
+    betterm
+        .update_host(&view.id, input_with_secret(2200, a_secret))
+        .expect("this device edits the host");
+    drop(betterm);
+    accept_into_vault(scratch, &b_records);
+    (reopen(scratch), view.id)
+}
+
+/// The text of one non-secret field of a head.
+fn field_value(head: &ForkHeadView, name: &str) -> String {
+    head.fields
+        .iter()
+        .find(|field| field.name == name)
+        .map(|field| field.value.clone())
+        .expect("the head has the field")
+}
+
+#[test]
+fn fork_review_shows_each_head_and_never_a_secret_value() {
+    let scratch = Scratch::new("fork-review-secret");
+    let (betterm, host_id) = forked_host(&scratch, "review-a-secret-91c2", "review-b-secret-7f3e");
+
+    let review = betterm.fork_review(&host_id).expect("the fork is reviewed");
+    assert_eq!(review.kind, ForkKind::Host);
+    assert_eq!(review.heads.len(), 2, "both versions are shown");
+    for head in &review.heads {
+        assert!(!head.deleted);
+        assert_eq!(
+            head.secret_fields,
+            vec!["password".to_owned()],
+            "the password is named, with no value"
+        );
+        assert_eq!(field_value(head, "hostname"), "127.0.0.1");
+    }
+    let mut ports: Vec<String> = review
+        .heads
+        .iter()
+        .map(|head| field_value(head, "port"))
+        .collect();
+    ports.sort();
+    assert_eq!(ports, vec!["2200".to_owned(), "2201".to_owned()]);
+
+    let serialized = serde_json::to_string(&review).expect("the review serializes");
+    let debug = format!("{review:?}");
+    for secret in [
+        "review-a-secret-91c2",
+        "review-b-secret-7f3e",
+        "base-secret",
+    ] {
+        assert!(
+            !serialized.contains(secret),
+            "the serialized review holds no secret value"
+        );
+        assert!(
+            !debug.contains(secret),
+            "the debug text holds no secret value"
+        );
+    }
+    assert_eq!(
+        betterm
+            .fork_review("not-a-uuid")
+            .expect_err("not a UUID")
+            .code(),
+        ErrorCode::NotFound
+    );
+}
+
+#[test]
+fn resolve_fork_closes_the_fork_and_the_host_reads_with_the_chosen_head() {
+    let scratch = Scratch::new("fork-resolve-happy");
+    let (betterm, host_id) = forked_host(&scratch, "happy-a-secret", "happy-b-secret");
+    let forks = betterm.list_forks().expect("the vault is open");
+    assert_eq!(forks.len(), 1, "the one forked host is listed");
+    assert_eq!(forks[0].item_id, host_id);
+    assert_eq!(forks[0].kind, ForkKind::Host);
+
+    let review = betterm.fork_review(&host_id).expect("the fork is reviewed");
+    let seen: Vec<String> = review
+        .heads
+        .iter()
+        .map(|head| head.head_id.clone())
+        .collect();
+    let chosen = review
+        .heads
+        .iter()
+        .find(|head| field_value(head, "port") == "2201")
+        .expect("the other device's version")
+        .head_id
+        .clone();
+
+    // A head the user was not shown is refused, and nothing is written.
+    let before = std::fs::read(vault_path(&scratch)).expect("the vault file is read");
+    let refused = betterm
+        .resolve_fork(&host_id, &seen, &Uuid::nil().to_string())
+        .expect_err("a head that was not shown");
+    assert_eq!(refused.code(), ErrorCode::InvalidInput);
+    assert_eq!(
+        std::fs::read(vault_path(&scratch)).expect("the vault file is read"),
+        before,
+        "a refused choice writes nothing"
+    );
+
+    betterm
+        .resolve_fork(&host_id, &seen, &chosen)
+        .expect("the shown heads resolve");
+    assert!(betterm.list_forks().expect("the vault is open").is_empty());
+    let hosts = betterm.list_hosts().expect("the host reads");
+    assert_eq!(hosts.len(), 1);
+    assert_eq!(hosts[0].hostname, "127.0.0.1");
+    assert_eq!(hosts[0].port, 2201, "the chosen version is the one kept");
+    assert_eq!(
+        betterm
+            .fork_review(&host_id)
+            .expect_err("no fork now")
+            .code(),
+        ErrorCode::InvalidInput
+    );
+}
+
+#[test]
+fn a_resolve_from_heads_that_changed_is_fork_changed_and_writes_nothing() {
+    let scratch = Scratch::new("fork-resolve-stale");
+    let (betterm, host_id) = forked_host(&scratch, "stale-a-secret", "stale-b-secret");
+    let seen: Vec<String> = betterm
+        .fork_review(&host_id)
+        .expect("the fork is reviewed")
+        .heads
+        .iter()
+        .map(|head| head.head_id.clone())
+        .collect();
+    let chosen = seen[0].clone();
+    drop(betterm);
+
+    // A third device edits the host from the same base, after the review was shown.
+    let base = scratch.path().join("base.betterm");
+    let third = other_device_edit(
+        &scratch,
+        &base,
+        "device-c.betterm",
+        &host_id,
+        2202,
+        "c-secret",
+    );
+    accept_into_vault(&scratch, &third);
+
+    let betterm = reopen(&scratch);
+    let before = std::fs::read(vault_path(&scratch)).expect("the vault file is read");
+    let error = betterm
+        .resolve_fork(&host_id, &seen, &chosen)
+        .expect_err("the heads changed");
+    assert_eq!(error.code(), ErrorCode::ForkChanged);
+    assert_eq!(error.detail(), None, "the code carries no detail");
+    assert_eq!(
+        std::fs::read(vault_path(&scratch)).expect("the vault file is read"),
+        before,
+        "a stale choice writes nothing"
+    );
+    assert_eq!(
+        betterm
+            .fork_review(&host_id)
+            .expect("the fork is still open")
+            .heads
+            .len(),
+        3,
+        "the new version is shown on the next review"
+    );
 }

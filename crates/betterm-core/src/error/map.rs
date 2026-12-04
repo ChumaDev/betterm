@@ -13,7 +13,8 @@ use super::{CoreError, ErrorCode};
 /// `NotFound` maps to `not-found`, which is right for an item. Opening or restoring a vault maps a missing file to
 /// `vault-absent` before this mapping runs. A failed random source is `vault-io`, and every other crypto failure is
 /// `vault-integrity`, because the file or its keys did not check out. A fork is `vault-fork`, not an integrity
-/// failure: the file is sound, and the user chooses a body.
+/// failure: the file is sound, and the user chooses a body. A choice made from heads that have changed is
+/// `fork-changed`. A choice for an item with no fork, or for a head the user was not shown, is `invalid-input`.
 impl From<VaultError> for CoreError {
     fn from(error: VaultError) -> Self {
         let code = match error {
@@ -26,6 +27,8 @@ impl From<VaultError> for CoreError {
             VaultError::InUse => ErrorCode::InvalidInput,
             VaultError::AlreadyExists => ErrorCode::VaultExists,
             VaultError::Fork => ErrorCode::VaultFork,
+            VaultError::ForkChanged => ErrorCode::ForkChanged,
+            VaultError::NotForked | VaultError::HeadNotSeen => ErrorCode::InvalidInput,
             VaultError::Io(_) | VaultError::Crypto(CryptoError::RandomSource) => ErrorCode::VaultIo,
             VaultError::Format | VaultError::Integrity | VaultError::Crypto(_) => {
                 ErrorCode::VaultIntegrity

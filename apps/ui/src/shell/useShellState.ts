@@ -6,6 +6,7 @@ import type { MainView } from '../components/Sidebar';
 import type { TranslateFn } from '../i18n/loader';
 import { SessionIO } from '../state/sessionIO';
 import { activeTab, initialTabsState, tabsReducer } from '../state/tabs';
+import { useForkCount } from './useForkCount';
 import { useHostList } from './useHostList';
 import type { DialogState, ShellState } from './types';
 
@@ -16,7 +17,8 @@ export function useShellState(api: BettermApi, t: TranslateFn, onLock: (() => Pr
   useEffect(() => {
     tabsRef.current = tabs;
   });
-  const { hosts, setHosts, loadError } = useHostList(api);
+  const { hosts, setHosts, loadError, reloadHosts } = useHostList(api);
+  const { forkCount, reloadForks } = useForkCount(api);
   const [view, setView] = useState<MainView>('sessions');
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -44,6 +46,11 @@ export function useShellState(api: BettermApi, t: TranslateFn, onLock: (() => Pr
     onLock,
     hosts,
     setHosts,
+    forkCount,
+    forksChanged: () => {
+      void reloadHosts();
+      void reloadForks();
+    },
     loadError,
     hostById: (hostId) => hosts.find((host) => host.id === hostId),
     tabs,

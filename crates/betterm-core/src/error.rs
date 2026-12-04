@@ -63,6 +63,9 @@ pub enum ErrorCode {
     /// The item has two versions whose bodies differ. Nothing was changed, and the user has to choose one. The
     /// detail is always absent.
     VaultFork,
+    /// The fork's versions changed after the user was shown them, so the choice was not written. Nothing was changed,
+    /// and the UI shows the versions again. The detail is always absent.
+    ForkChanged,
     /// The vault file could not be read or written, or the operating system random source failed. The detail is
     /// always absent.
     VaultIo,
@@ -94,6 +97,7 @@ impl ErrorCode {
             Self::RecoveryInvalid => "recovery-invalid",
             Self::VaultIntegrity => "vault-integrity",
             Self::VaultFork => "vault-fork",
+            Self::ForkChanged => "fork-changed",
             Self::VaultIo => "vault-io",
         }
     }

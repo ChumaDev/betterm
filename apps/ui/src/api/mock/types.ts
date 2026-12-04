@@ -1,5 +1,5 @@
 // The shapes the in-memory backend keeps. They are internal to the mock. The contract types are in ../types.ts.
-import type { HostView, KnownHostView, SessionState, VaultStatus } from '../types';
+import type { ForkKind, HostView, KnownHostView, SessionState, VaultStatus } from '../types';
 
 export interface MockHost {
   view: HostView;
@@ -42,6 +42,28 @@ export interface SftpCall {
   isDir?: boolean;
 }
 
+/** One head of a forked item the mock starts with. Its secret fields are named only: the mock keeps no secret value. */
+export interface MockForkHeadSeed {
+  /** The head id, as a UUID string. */
+  headId: string;
+  /** True for a deletion. A deletion has no fields, so `fields` and `secretFields` are ignored. */
+  deleted?: boolean;
+  fields?: readonly { name: string; value: string }[];
+  secretFields?: readonly string[];
+}
+
+/**
+ * An item the mock starts with, and its heads. The item id is a UUID string. A forked item has at least two heads. An item
+ * with `forked: false` exists with one head and has no fork, so a review and a choice on it are invalid input.
+ */
+export interface MockForkSeed {
+  itemId: string;
+  kind: ForkKind;
+  heads: readonly MockForkHeadSeed[];
+  /** False for an item that exists with one head and is not forked. Defaults to true. */
+  forked?: boolean;
+}
+
 export interface MockOptions {
   /** Delay before a session reaches "connected", in milliseconds. Tests pass 0. */
   latencyMs?: number;
@@ -61,4 +83,9 @@ export interface MockOptions {
    * trusts.
    */
   knownHosts?: readonly KnownHostView[];
+  /**
+   * Forked items the mock starts with, for tests. Without it the mock has no fork, as in normal use. A fork of a host or a
+   * group makes listHosts fail with vault-fork, as the core does.
+   */
+  forks?: readonly MockForkSeed[];
 }

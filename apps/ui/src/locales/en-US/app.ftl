@@ -139,6 +139,70 @@ known-remove-confirm = Remove
 known-gone = That saved key no longer exists. The list has been refreshed.
 known-load-failed = The saved keys could not be loaded. Try again.
 
+## Conflict review (docs/DESIGN.md section 5.14)
+
+fork-banner-count = { $count ->
+    [one] { NUMBER($count) } conflict needs review
+   *[other] { NUMBER($count) } conflicts need review
+}
+action-review = Review
+fork-title = Review conflicts
+fork-intro = Two devices changed these items. Choose the version to keep. Each version is shown as it was saved, and nothing is merged.
+fork-list-label = Conflicts
+fork-item = { $kind }: conflict { $index }
+fork-version = Version { $index }
+fork-field-secret = stored, not shown
+fork-deleted = This version deletes the item.
+fork-use = Use this version
+fork-loading = Loading…
+fork-empty = No conflicts need review.
+fork-load-failed = The conflicts could not be loaded. Try again.
+fork-kind-group = Group
+fork-kind-host = Host
+fork-kind-identity = Identity
+fork-kind-ssh-key = SSH key
+fork-kind-snippet = Snippet
+fork-kind-known-host = Known host
+fork-kind-port-forward = Port forward
+fork-kind-setting = Setting
+fork-kind-other = Item
+fork-delete-title = Delete { $item }?
+fork-delete-body = The item is removed. Every version stays in its history.
+fork-field-name = Name
+fork-field-hostname = Address
+fork-field-port = Port
+fork-field-tags = Tags
+fork-field-username = Username
+fork-field-group = Group
+fork-field-key = Key
+fork-field-auth = Authentication
+fork-field-label = Label
+fork-field-ssh-key = SSH key
+fork-field-password = Password
+fork-field-pem = Private key
+fork-field-passphrase = Passphrase
+fork-field-body = Body
+fork-field-algorithm = Algorithm
+fork-field-public-key = Public key
+fork-field-fingerprint = Fingerprint
+fork-field-first-seen = First verified
+fork-field-last-verified = Last verified
+fork-field-replaced-at = Replaced
+fork-field-host = Host
+fork-field-kind = Kind
+fork-field-bind-address = Bind address
+fork-field-bind-port = Bind port
+fork-field-target-host = Target host
+fork-field-target-port = Target port
+fork-field-value = Value
+fork-auth-prompt = Prompt
+fork-auth-agent = Agent
+fork-auth-password = Password
+fork-auth-key = Private key
+fork-forward-local = Local
+fork-forward-remote = Remote
+error-fork-changed = The versions changed while you were reviewing them. Nothing was changed. Review the current versions, then choose again.
+
 ## Host-key verification (docs/DESIGN.md sections 5.7 and 5.8)
 
 host-key-title = Verify the host key for { $host }.
@@ -387,5 +451,5 @@ error-vault-exists = A vault already exists. Unlock it instead.
 error-wrong-password = Could not unlock with this password.
 error-recovery-invalid = That recovery code does not match this vault.
 error-vault-integrity = Betterm could not verify this vault, so it did not open it. Nothing was changed. Check the vault folder, then try again.
-error-vault-fork = Two versions of this item differ. Betterm kept both and changed nothing. Choosing one is not available in this version yet.
+error-vault-fork = Two versions of this item differ. Betterm kept both and changed nothing. Review the conflicts to choose one.
 error-vault-io = Betterm could not read or write the vault. Check that its folder is available, then try again.

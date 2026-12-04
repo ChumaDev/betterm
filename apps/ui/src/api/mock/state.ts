@@ -2,6 +2,7 @@
 import type { HostView, KnownHostView, SessionEvent, VaultStatus } from '../types';
 import { DEMO_HOSTS, MOCK_MODIFIED_MS } from './data';
 import { seedSftpTree } from './paths';
+import { seedForks, type MockFork } from './forkSeed';
 import { cloneView } from './validate';
 import type { MockHost, MockNode, MockOptions, MockSession, MockSftpSession, SftpCall } from './types';
 
@@ -19,6 +20,11 @@ export interface MockState {
   knownKeys: Map<string, string>;
   /** The stored host keys, current and replaced, as the Known hosts screen lists them (DESIGN 5.13). */
   knownHosts: KnownHostView[];
+  /**
+   * The items the fork methods answer for, keyed by item id: the forked ones and any item seeded as not forked. Empty
+   * unless the options seed one (docs/DESIGN.md section 5.14).
+   */
+  forks: Map<string, MockFork>;
   sessions: Map<string, MockSession>;
   sftpSessions: Map<string, MockSftpSession>;
   tree: Map<string, MockNode>;
@@ -60,6 +66,7 @@ export function createMockState(options: MockOptions): MockState {
     hosts: new Map(),
     knownKeys: new Map(),
     knownHosts: (options.knownHosts ?? []).map((view) => ({ ...view })),
+    forks: seedForks(options.forks),
     sessions: new Map(),
     sftpSessions: new Map(),
     tree: seedSftpTree(),

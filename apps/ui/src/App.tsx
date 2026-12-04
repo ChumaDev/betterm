@@ -36,6 +36,7 @@ export function App({ onLock }: AppProps = {}) {
   const shell = useShellState(api, t, onLock);
   const { hosts, tabs, current, view, setView, setDialog, setPaletteOpen, sidebarHidden, query, setQuery } = shell;
   const { notice, setNotice, loadError, sftpTabs, modalOpen, io, setPanelModal, setKnownModal, hostById } = shell;
+  const { forkCount } = shell;
 
   useSessionEvents(shell);
   const tabActions = useTabActions(shell);
@@ -82,6 +83,8 @@ export function App({ onLock }: AppProps = {}) {
           onRemove={(host) => setDialog({ kind: 'remove-host', host })}
           onOpenPalette={() => setPaletteOpen(true)}
           onLock={onLock ? () => void lockNow() : undefined}
+          forkCount={forkCount}
+          onReviewForks={() => setDialog({ kind: 'fork-review' })}
         />
       )}
 

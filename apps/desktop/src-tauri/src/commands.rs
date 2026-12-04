@@ -1,5 +1,5 @@
 //! The IPC commands of the contract that the shell registers, grouped by area: the vault, the hosts, the
-//! sessions, SFTP, the Known hosts, and the sync folder. Each one is a thin wrapper: it calls [`betterm_core::Betterm`]
+//! sessions, SFTP, the Known hosts, the sync folder, and the forks. Each one is a thin wrapper: it calls [`betterm_core::Betterm`]
 //! and returns its result, which Tauri serializes to JSON. Argument names are snake_case here and camelCase in
 //! JavaScript, which is how Tauri maps them.
 //!
@@ -13,6 +13,7 @@
 //! file allows for open and save only.
 
 mod activity;
+mod forks;
 mod hosts;
 mod known;
 mod sessions;
@@ -62,6 +63,9 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         sync::sync_now,
         sync::join_from_sync_folder,
         sync::restore_from_sync_folder,
+        forks::list_forks,
+        forks::fork_review,
+        forks::resolve_fork,
         activity::report_activity
     ]
 }

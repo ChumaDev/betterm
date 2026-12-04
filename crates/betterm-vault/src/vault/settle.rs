@@ -39,33 +39,50 @@ impl Vault {
             if !identical {
                 continue;
             }
-
-            let revision = head_payloads
-                .iter()
-                .map(|payload| payload.revision)
-                .max()
-                .unwrap_or(0)
-                .checked_add(1)
-                .ok_or(VaultError::Format)?;
-            // The body is copied through the codec, because a payload is not Clone (CLAUDE.md rule 11).
-            let mut resolved = decode_payload(encode_payload(first)?.as_slice())?;
-            resolved.record_id = RecordId(random_array::<16>()?);
-            resolved.parents = head_ids;
-            resolved.revision = revision;
-
-            let envelope = self.seal_payload(&resolved)?;
-            let entry = Entry {
-                item_id,
-                item_type: resolved.item_type,
-                head: resolved.record_id,
-                heads: vec![resolved.record_id],
-                head_index: self.records.len(),
-                revision,
-                live: matches!(resolved.body, Body::Item(_)),
-                forked: false,
-            };
-            self.commit(envelope, entry)?;
+            self.write_resolution(first, &head_payloads)?;
         }
         Ok(())
+    }
+
+    /// Writes the record that closes a fork (ADR 0007, Forks and resolution). Its body is a copy of `chosen`'s body,
+    /// its parents are all of `heads` in byte order, and its revision is one more than the largest revision of
+    /// `heads`. It is sealed and committed like any record, so the item has one head after the write. The settle
+    /// on open and the user's choice (`fork_review.rs`) both write through here.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error of the seal or of the write. Nothing changes on error.
+    pub(super) fn write_resolution(
+        &mut self,
+        chosen: &Payload,
+        heads: &[&Payload],
+    ) -> Result<(), VaultError> {
+        let mut parents: Vec<RecordId> = heads.iter().map(|payload| payload.record_id).collect();
+        parents.sort_by_key(|id| id.0);
+        let revision = heads
+            .iter()
+            .map(|payload| payload.revision)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or(VaultError::Format)?;
+        // The body is copied through the codec, because a payload is not Clone (CLAUDE.md rule 11).
+        let mut resolved = decode_payload(encode_payload(chosen)?.as_slice())?;
+        resolved.record_id = RecordId(random_array::<16>()?);
+        resolved.parents = parents;
+        resolved.revision = revision;
+
+        let envelope = self.seal_payload(&resolved)?;
+        let entry = Entry {
+            item_id: resolved.item_id,
+            item_type: resolved.item_type,
+            head: resolved.record_id,
+            heads: vec![resolved.record_id],
+            head_index: self.records.len(),
+            revision,
+            live: matches!(resolved.body, Body::Item(_)),
+            forked: false,
+        };
+        self.commit(envelope, entry)
     }
 }

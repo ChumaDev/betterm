@@ -2,7 +2,9 @@
 // camelCase JSON. The Rust side is the other writer of this contract, so change it in both places or not at all.
 
 export * from './syncTypes';
+export * from './forkTypes';
 import type { BettermSyncApi } from './syncTypes';
+import type { ForkReview, ForkSummary } from './forkTypes';
 
 export type AuthKind = 'password' | 'key';
 
@@ -58,6 +60,7 @@ export type CoreErrorCode =
   | 'recovery-invalid'
   | 'vault-integrity'
   | 'vault-fork'
+  | 'fork-changed'
   | 'vault-io';
 
 /** Whether a vault exists and whether it is open. `absent` means no vault has been created in this profile. */
@@ -181,6 +184,12 @@ export interface BettermApi extends BettermSyncApi {
   resetKnownHost(knownId: string): Promise<void>;
   /** Deletes a stored record. Deleting the current key makes the next connection to its host ask for trust again. */
   removeKnownHost(knownId: string): Promise<void>;
+  /** Lists the forked items. Fails with vault-locked or vault-absent when the vault is not open. */
+  listForks(): Promise<ForkSummary[]>;
+  /** Returns the heads of a forked item. A secret value is never in it. Fails with invalid-input for an item with no fork. */
+  forkReview(itemId: string): Promise<ForkReview>;
+  /** Closes a fork with the chosen head. Fails with fork-changed when the heads changed after the review was shown. */
+  resolveFork(itemId: string, seenHeads: string[], chosenHead: string): Promise<void>;
   /** Reports that the user is active, which restarts the auto-lock count. The UI sends it at most every few seconds. */
   reportActivity(): Promise<void>;
   /** Subscribes to the event the shell sends when auto-lock locks the vault. Returns the function that unsubscribes. */

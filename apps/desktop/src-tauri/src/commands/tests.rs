@@ -614,3 +614,92 @@ fn sync_commands_use_the_contract_names_and_arguments() {
         Err(json!({ "code": "recovery-invalid", "detail": null }))
     );
 }
+
+#[test]
+fn fork_commands_use_the_contract_names_and_arguments() {
+    // A new vault has no forks, so the list is empty. An unknown item is not found, for review and for a choice.
+    let (_app, window) = test_window();
+    assert_eq!(call(&window, "list_forks", json!({})), Ok(json!([])));
+    assert_eq!(
+        call(&window, "fork_review", json!({ "itemId": NO_SUCH_ID })),
+        Err(json!({ "code": "not-found", "detail": null }))
+    );
+    assert_eq!(
+        call(
+            &window,
+            "resolve_fork",
+            json!({ "itemId": NO_SUCH_ID, "seenHeads": [], "chosenHead": NO_SUCH_ID })
+        ),
+        Err(json!({ "code": "not-found", "detail": null }))
+    );
+    // A missing argument is refused by Tauri before the core is called.
+    assert!(is_argument_error(&call(&window, "fork_review", json!({}))));
+    assert!(is_argument_error(&call(
+        &window,
+        "resolve_fork",
+        json!({ "itemId": NO_SUCH_ID, "seenHeads": [] })
+    )));
+}
+
+#[test]
+fn a_host_with_one_version_is_not_a_fork() {
+    // The review and the choice both refuse an item with no fork as invalid input, and nothing is written.
+    let (_app, window) = test_window();
+    let host_id = stored_host_id(&window, 1);
+    assert_eq!(call(&window, "list_forks", json!({})), Ok(json!([])));
+    assert_eq!(
+        call(&window, "fork_review", json!({ "itemId": host_id })),
+        Err(json!({ "code": "invalid-input", "detail": null }))
+    );
+    assert_eq!(
+        call(&window, "list_hosts", json!({}))
+            .expect("listed")
+            .as_array()
+            .map(Vec::len),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_head_id_that_is_not_a_uuid_is_not_found() {
+    let (_app, window) = test_window();
+    let host_id = stored_host_id(&window, 1);
+    assert_eq!(
+        call(
+            &window,
+            "resolve_fork",
+            json!({ "itemId": host_id, "seenHeads": ["not-a-uuid"], "chosenHead": "not-a-uuid" })
+        ),
+        Err(json!({ "code": "not-found", "detail": null }))
+    );
+    assert_eq!(
+        call(&window, "fork_review", json!({ "itemId": "not-a-uuid" })),
+        Err(json!({ "code": "not-found", "detail": null }))
+    );
+}
+
+#[test]
+fn fork_commands_on_a_locked_or_absent_vault_say_so() {
+    let (_app, window) = test_window();
+    assert_eq!(call(&window, "lock_vault", json!({})), Ok(Value::Null));
+    let locked = json!({ "code": "vault-locked", "detail": null });
+    assert_eq!(call(&window, "list_forks", json!({})), Err(locked.clone()));
+    assert_eq!(
+        call(&window, "fork_review", json!({ "itemId": NO_SUCH_ID })),
+        Err(locked.clone())
+    );
+    assert_eq!(
+        call(
+            &window,
+            "resolve_fork",
+            json!({ "itemId": NO_SUCH_ID, "seenHeads": [], "chosenHead": NO_SUCH_ID })
+        ),
+        Err(locked)
+    );
+
+    let (_app, absent) = test_window_with(Betterm::new());
+    assert_eq!(
+        call(&absent, "list_forks", json!({})),
+        Err(json!({ "code": "vault-absent", "detail": null }))
+    );
+}

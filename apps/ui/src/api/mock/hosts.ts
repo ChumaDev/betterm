@@ -1,4 +1,5 @@
 // The hosts methods of the mock backend.
+import { CoreErrorException } from '../errors';
 import type { BettermApi, HostView, ImportResult } from '../types';
 import { SSH_CONFIG_NEW_HOSTS, SSH_CONFIG_SKIPPED } from './data';
 import type { MockHelpers } from './helpers';
@@ -6,11 +7,15 @@ import type { MockState } from './state';
 import { cloneView, invalid, normalizeGroup, normalizeTags, validateFields, validateSecret } from './validate';
 
 export function hostsMethods(state: MockState, helpers: MockHelpers): Pick<BettermApi, 'listHosts' | 'addHost' | 'updateHost' | 'removeHost' | 'stageQuickConnect' | 'discardQuickConnect' | 'importSshConfig'> {
-  const { hosts, knownKeys } = state;
+  const { hosts, knownKeys, forks } = state;
   const { requireUnlocked, requireStoredHost, forgetStaged, cancelConnecting } = helpers;
   return {
     async listHosts() {
       requireUnlocked();
+      // Like the core, a fork of a host or a group makes the list fail, so the shell shows the conflict, not an empty list.
+      for (const fork of forks.values()) {
+        if (fork.open && (fork.kind === 'host' || fork.kind === 'group')) throw new CoreErrorException('vault-fork', null);
+      }
       return [...hosts.values()].filter((host) => !host.temporary).map((host) => cloneView(host.view));
     },
     async addHost(input) {
