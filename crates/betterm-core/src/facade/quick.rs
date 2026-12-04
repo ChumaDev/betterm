@@ -1,7 +1,7 @@
 //! Quick connect in the facade (docs/DESIGN.md section 5.1). A staged target is a host that is never saved. Its
 //! password stays in memory until its connection opens, fails for good, is discarded, or the vault locks. The host
-//! entry and the password never reach the vault file. One exception: a host key the user trusts for the target is
-//! stored as a known host. That record outlives the discard, and the Known hosts screen lists it. A discard or a lock
+//! entry and the password never reach the vault file. A host key the user trusts for the target is kept for that
+//! connection only and is not stored (ARCHITECTURE question 27). A discard or a lock
 //! stops every later connect from using the target, and it cancels an attempt that is still connecting, before the
 //! attempt hands its password to the SSH layer. A password handed over before that is not recalled, and the SSH layer
 //! may still write it.

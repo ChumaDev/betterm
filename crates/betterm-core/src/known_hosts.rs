@@ -21,12 +21,23 @@ pub use manage::KnownHostView;
 #[cfg(test)]
 mod tests;
 
-/// Decides what to do with `presented` for `host` and `port`, and stores a confirmed key in the vault.
+/// Where a key that the user confirms is kept.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Keep {
+    /// The vault stores the key as a known host, so later connections trust it.
+    Vault,
+    /// Nothing is stored. The key is trusted for the connection that the confirmation belongs to, and no later one.
+    SessionOnly,
+}
+
+/// Decides as [`decide_keeping`] does with [`Keep::Vault`]: a confirmed key is stored as a known host. The connection
+/// path uses `decide_keeping` directly, so this wrapper is for the tests only.
 ///
 /// A stored key with the same algorithm and bytes is trusted. A different stored key is `Changed`, and nothing is
 /// stored. With no stored key, the key is stored and trusted only when `confirmed` equals its fingerprint, which is
 /// the fingerprint the user saw. Otherwise the answer is `Unknown` and nothing is stored. A locked vault, and a
 /// failed read or write, reject the key.
+#[cfg(test)]
 pub(crate) fn decide(
     vault: &VaultSlot,
     host: &str,
@@ -34,18 +45,31 @@ pub(crate) fn decide(
     presented: &HostKey,
     confirmed: Option<&str>,
 ) -> HostKeyStatus {
+    decide_keeping(vault, host, port, presented, confirmed, Keep::Vault)
+}
+
+/// The decision of [`decide`], with a confirmed key kept as `keep` says. A stored key decides the same way for both.
+pub(crate) fn decide_keeping(
+    vault: &VaultSlot,
+    host: &str,
+    port: u16,
+    presented: &HostKey,
+    confirmed: Option<&str>,
+    keep: Keep,
+) -> HostKeyStatus {
     vault
-        .with_open(|open| decide_in(open, host, port, presented, confirmed))
+        .with_open(|open| decide_in(open, host, port, presented, confirmed, keep))
         .unwrap_or(HostKeyStatus::Reject)
 }
 
-/// The decision of [`decide`], on an open vault.
+/// The decision of [`decide_keeping`], on an open vault.
 fn decide_in(
     open: &mut Vault,
     host: &str,
     port: u16,
     presented: &HostKey,
     confirmed: Option<&str>,
+    keep: Keep,
 ) -> Result<HostKeyStatus, CoreError> {
     let stored = open.known_hosts()?.into_iter().find(|known| {
         known.replaced_at.is_none()
@@ -63,7 +87,9 @@ fn decide_in(
             expected_fingerprint: known.fingerprint,
         }),
         None if confirmed == Some(presented.fingerprint()) => {
-            open.put_known_host(new_known_host(host, port, presented)?)?;
+            if keep == Keep::Vault {
+                open.put_known_host(new_known_host(host, port, presented)?)?;
+            }
             Ok(HostKeyStatus::Trusted)
         }
         None => Ok(HostKeyStatus::Unknown {
@@ -100,27 +126,45 @@ fn unix_now() -> i64 {
 }
 
 /// The verifier for one connection. `confirmed` is the fingerprint the user saw in the last `host-key-unknown`
-/// error. When it is set, an unknown key with that fingerprint is stored and trusted, and any other key is refused
-/// as unknown. A trust decision therefore applies only to the key the user confirmed.
+/// error. When it is set, an unknown key with that fingerprint is trusted, and any other key is refused as unknown.
+/// A trust decision therefore applies only to the key the user confirmed. The trusted key is stored as a known host,
+/// unless the verifier is session-only.
 pub(crate) struct ConnectVerifier {
     vault: Arc<VaultSlot>,
     confirmed: Option<String>,
+    keep: Keep,
 }
 
 impl ConnectVerifier {
+    /// A verifier whose confirmed key is stored as a known host.
     pub(crate) fn new(vault: Arc<VaultSlot>, confirmed: Option<String>) -> Self {
-        Self { vault, confirmed }
+        Self {
+            vault,
+            confirmed,
+            keep: Keep::Vault,
+        }
+    }
+
+    /// A verifier for a staged Quick connect target. A confirmed key is trusted for this connection, and nothing is
+    /// stored.
+    pub(crate) fn new_session_only(vault: Arc<VaultSlot>, confirmed: Option<String>) -> Self {
+        Self {
+            vault,
+            confirmed,
+            keep: Keep::SessionOnly,
+        }
     }
 }
 
 impl HostKeyVerifier for ConnectVerifier {
     fn verify(&self, host: &str, port: u16, presented: &HostKey) -> HostKeyStatus {
-        decide(
+        decide_keeping(
             &self.vault,
             host,
             port,
             presented,
             self.confirmed.as_deref(),
+            self.keep,
         )
     }
 }

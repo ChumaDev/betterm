@@ -54,7 +54,7 @@ impl Betterm {
         if let Err(code) = self.may_go_on(host, staged) {
             return Err(CoreError::of(code));
         }
-        let verifier = self.verifier_for(host, trust_host_key);
+        let verifier = self.verifier_for(host, staged, trust_host_key);
 
         let session = Uuid::now_v7();
         let session_id = session.to_string();

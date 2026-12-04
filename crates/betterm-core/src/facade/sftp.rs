@@ -32,7 +32,7 @@ impl Betterm {
         // A lock cancels this handshake too, so the password is not sent after it.
         let mut attempt = self.attempts.begin(host, false);
         self.may_go_on(host, false).map_err(CoreError::of)?;
-        let verifier = self.verifier_for(host, trust_host_key);
+        let verifier = self.verifier_for(host, false, trust_host_key);
         match attempt.run(SftpClient::connect(options, verifier)).await {
             Err(code) => Err(CoreError::of(code)),
             Ok(Ok(client)) => match self.sftp.insert_while(client, || self.vault_is_open()) {

@@ -158,6 +158,38 @@ fn a_connect_verifier_without_confirmation_stores_nothing() {
 }
 
 #[test]
+fn a_session_only_verifier_trusts_the_confirmed_key_and_stores_nothing() {
+    let scratch = Scratch::new("known-session-only");
+    let slot = created(&scratch);
+    let a = key(KEY_A);
+    let verifier =
+        ConnectVerifier::new_session_only(Arc::clone(&slot), Some(a.fingerprint().to_owned()));
+    assert_eq!(verifier.verify(HOST, PORT, &a), HostKeyStatus::Trusted);
+    assert_eq!(stored_count(&slot), 0);
+    // A later connection that is not confirmed asks again, because nothing was kept.
+    assert!(matches!(
+        decide(&slot, HOST, PORT, &a, None),
+        HostKeyStatus::Unknown { .. }
+    ));
+}
+
+#[test]
+fn a_session_only_verifier_still_refuses_a_changed_stored_key() {
+    let scratch = Scratch::new("known-session-changed");
+    let slot = created(&scratch);
+    let a = key(KEY_A);
+    let b = key(KEY_B);
+    trust(&slot, &a);
+    let verifier =
+        ConnectVerifier::new_session_only(Arc::clone(&slot), Some(b.fingerprint().to_owned()));
+    assert!(matches!(
+        verifier.verify(HOST, PORT, &b),
+        HostKeyStatus::Changed { .. }
+    ));
+    assert_eq!(stored_count(&slot), 1);
+}
+
+#[test]
 fn a_trusted_key_survives_a_restart_of_the_vault() {
     let scratch = Scratch::new("known-restart");
     let path = scratch.path().join("vault.betterm");

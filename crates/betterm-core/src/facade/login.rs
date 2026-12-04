@@ -42,14 +42,25 @@ impl Betterm {
     }
 
     /// The verifier for one login to `host`. With `trust_host_key`, it trusts the fingerprint from the last
-    /// unknown-key failure of that host, and the failure is consumed here, so one confirmation covers one attempt.
-    pub(super) fn verifier_for(&self, host: Uuid, trust_host_key: bool) -> Arc<ConnectVerifier> {
+    /// unknown-key failure of that host, and the failure is consumed here, so one confirmation covers one attempt. A
+    /// staged target's confirmed key is trusted for that connection only, and nothing is stored.
+    pub(super) fn verifier_for(
+        &self,
+        host: Uuid,
+        staged: bool,
+        trust_host_key: bool,
+    ) -> Arc<ConnectVerifier> {
         let confirmed = if trust_host_key {
             locked(&self.pending_trust).remove(&host)
         } else {
             None
         };
-        Arc::new(ConnectVerifier::new(Arc::clone(&self.vault), confirmed))
+        let vault = Arc::clone(&self.vault);
+        Arc::new(if staged {
+            ConnectVerifier::new_session_only(vault, confirmed)
+        } else {
+            ConnectVerifier::new(vault, confirmed)
+        })
     }
 
     /// Keeps the fingerprint of an unknown key, so a confirmed retry can trust it. A staged target keeps it only while it
